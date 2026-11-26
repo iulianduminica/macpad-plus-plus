@@ -1,0 +1,137 @@
+name: macpad-ci
+
+# Builds MacPad++ for Windows (.exe, installer, portable zip) and macOS
+# (.app bundle, .dmg). The macOS job is the only way to produce a .dmg:
+# `hdiutil` and the Apple toolchain only exist on macOS.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  MACPAD_VERSION: 0.1.0
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Large-document timings
+        run: cargo test -p macpad-core --release --test perf -- --ignored --nocapture
+      - name: Shell script syntax
+        shell: bash
+        run: bash -n tools/package-macos.sh
+
+  windows:
+    name: Windows exe, installer, zip
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release
+        run: cargo build --release -p macpad-app
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - name: Plugin host test (loads a real DLL)
+        shell: pwsh
+        run: ./tools/test-plugins.ps1
+      - name: Package (portable zip + installer)
+        shell: pwsh
+        run: |
+          $env:PATH += ";C:\Program Files (x86)\NSIS"
+          ./tools/package.ps1 -Version $env:MACPAD_VERSION
+      - name: Installer smoke test (per-user, silent)
+        shell: pwsh
+        run: |
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          $ver = $env:MACPAD_VERSION
+          & $nsis "/DMACPAD_VERSION=$ver-smoke" "/DMACPAD_EXE=$PWD\target\release\macpad.exe" `
+              "/DMACPAD_ROOT=$PWD" "/DMACPAD_OUT=$PWD\dist\smoke" "/DMACPAD_PERUSER" "installer\macpad.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          $dir = Join-Path $env:TEMP "MacPadSmoke"
+          $p = Start-Process "dist\smoke\MacPad-$ver-smoke-win64-Setup.exe" -ArgumentList '/S',"/D=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "silent install failed: $($p.ExitCode)" }
+          foreach ($f in @('macpad.exe','LICENSE','README.md','uninstall.exe','localization\de.json')) {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "installer did not place $f" }
+          }
+          $app = Start-Process (Join-Path $dir 'macpad.exe') -PassThru
+          Start-Sleep -Seconds 6
+          if ($app.HasExited) { throw "the installed exe did not stay running" }
+          Stop-Process -Id $app.Id -Force
+          $u = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "silent uninstall failed: $($u.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $dir) { throw "the uninstaller left $dir behind" }
+          Remove-Item "dist\smoke" -Recurse -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macpad-windows
+          path: |
+            dist/*.zip
+            dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS app bundle and dmg
+    runs-on: macos-14
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build arm64
+        run: cargo build --release -p macpad-app --target aarch64-apple-darwin
+      - name: Build x86_64
+        run: cargo build --release -p macpad-app --target x86_64-apple-darwin
+      - name: Bundle, sign ad-hoc, make dmg
+        run: bash tools/package-macos.sh "$MACPAD_VERSION"
+      - name: Verify the bundle
+        run: |
+          set -euo pipefail
+          plutil -lint dist/MacPad.app/Contents/Info.plist
+          test -x dist/MacPad.app/Contents/MacOS/macpad
+          # A universal binary: both Apple Silicon and Intel.
+          lipo -archs dist/MacPad.app/Contents/MacOS/macpad | grep -q arm64
+          lipo -archs dist/MacPad.app/Contents/MacOS/macpad | grep -q x86_64
+          test -f dist/MacPad.app/Contents/Resources/localization/de.json
+          codesign --verify --deep --strict --verbose=2 dist/MacPad.app
+      - name: Verify the dmg by mounting it
+        run: |
+          set -euo pipefail
+          DMG="dist/MacPad-$MACPAD_VERSION-universal.dmg"
+          test -f "$DMG"
+          hdiutil verify "$DMG"
+          # Mount at a known path: the volume name contains a space, so parsing
+          # hdiutil's output would be fragile.
+          MOUNT="$RUNNER_TEMP/macpad-mnt"
+          rm -rf "$MOUNT"; mkdir -p "$MOUNT"
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT" "$DMG"
+          test -d "$MOUNT/MacPad.app/Contents/MacOS"
+          test -x "$MOUNT/MacPad.app/Contents/MacOS/macpad"
+          test -e "$MOUNT/Applications"
+          test -f "$MOUNT/MacPad.app/Contents/Resources/localization/de.json"
+          hdiutil detach "$MOUNT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macpad-macos
+          path: dist/*.dmg
+          if-no-files-found: error

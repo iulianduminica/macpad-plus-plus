@@ -1,0 +1,15 @@
+[package]
+name = "macpad-plugins"
+description = "MacPad++ best-effort host for Notepad++ C-ABI plugin DLLs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "macpad_plugins"
+path = "src/lib.rs"
+
+[dependencies]
+libloading = "0.8.9"

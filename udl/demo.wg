@@ -1,0 +1,22 @@
+// A demo of MacPad++'s user-defined language support.
+// The "Widget" language is defined in udl/userDefineLang.xml, in Notepad++'s
+// own userDefineLang.xml format: keywords, operators, comments and strings,
+// each with its own colour.
+
+widget main => panel {
+    id = "root"
+    label = 'Main panel'
+    width = 640
+    enabled = true
+}
+
+/* Block comments span lines and keep their colour,
+   so the parser state carries across them. */
+
+include theme.wg as skin
+
+button save => field {
+    on_click => submit
+    label = "Save, with a comma inside a string"
+    // line comments stay grey to the end of the line
+}

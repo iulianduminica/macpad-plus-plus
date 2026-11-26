@@ -1,0 +1,97 @@
+; MacPad++ — Windows installer (NSIS).
+;
+; Build:
+;   makensis /DMACPAD_VERSION=0.1.0 /DMACPAD_EXE=..\target\release\macpad.exe ^
+;          /DMACPAD_ROOT=.. /DMACPAD_OUT=..\dist installer\macpad.nsi
+; tools\package.ps1 does that for you. Add /DMACPAD_PERUSER for a per-user
+; install that needs no elevation.
+
+!include "MUI2.nsh"
+!include "x64.nsh"
+
+!ifndef MACPAD_VERSION
+  !define MACPAD_VERSION "0.1.0"
+!endif
+!ifndef MACPAD_EXE
+  !define MACPAD_EXE "..\target\release\macpad.exe"
+!endif
+!ifndef MACPAD_ROOT
+  !define MACPAD_ROOT ".."
+!endif
+!ifndef MACPAD_OUT
+  !define MACPAD_OUT "..\dist"
+!endif
+
+!define APP_NAME    "MacPad++"
+!define EXE_NAME    "macpad.exe"
+!define UNINST_KEY  "Software\Microsoft\Windows\CurrentVersion\Uninstall\MacPad"
+
+; MACPAD_PERUSER installs into %LOCALAPPDATA% and writes HKCU, so it needs no
+; elevation. That is a supported install mode, and it is what an automated
+; test can exercise without a UAC prompt.
+!ifdef MACPAD_PERUSER
+  !define REG_ROOT  HKCU
+  !define INST_DIR_DEFAULT "$LOCALAPPDATA\Programs\${APP_NAME}"
+  RequestExecutionLevel user
+!else
+  !define REG_ROOT  HKLM
+  !define INST_DIR_DEFAULT "$PROGRAMFILES64\${APP_NAME}"
+  RequestExecutionLevel admin
+!endif
+
+Name "${APP_NAME} ${MACPAD_VERSION}"
+OutFile "${MACPAD_OUT}\MacPad-${MACPAD_VERSION}-win64-Setup.exe"
+InstallDir "${INST_DIR_DEFAULT}"
+InstallDirRegKey ${REG_ROOT} "${UNINST_KEY}" "InstallLocation"
+SetCompressor /SOLID lzma
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Section "MacPad++ (required)"
+  SectionIn RO
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "${APP_NAME} is 64-bit only."
+    Abort
+  ${EndIf}
+
+  SetOutPath "$INSTDIR"
+  File "${MACPAD_EXE}"
+  ; MACPAD_ROOT is the macpad folder; package.ps1 passes it as an absolute
+  ; path so these resolve whatever the working directory is.
+  File "${MACPAD_ROOT}\README.md"
+  File "${MACPAD_ROOT}\..\LICENSE"
+  ; UI dictionaries: the app looks for a `localization` folder next to the
+  ; exe, so set it as the output path rather than relying on /r.
+  SetOutPath "$INSTDIR\localization"
+  File "${MACPAD_ROOT}\localization\*.json"
+  SetOutPath "$INSTDIR"
+
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "DisplayVersion" "${MACPAD_VERSION}"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "Publisher" "MacPad++ contributors"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "URLInfoAbout" "https://notepad-plus-plus.org"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegDWORD ${REG_ROOT} "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD ${REG_ROOT} "${UNINST_KEY}" "NoRepair" 1
+
+  CreateDirectory "$SMPROGRAMS\${APP_NAME}"
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${EXE_NAME}"
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\Uninstall.lnk" "$INSTDIR\uninstall.exe"
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${EXE_NAME}"
+SectionEnd
+
+Section "Uninstall"
+  RMDir /r "$INSTDIR"
+  Delete "$DESKTOP\${APP_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${APP_NAME}"
+  DeleteRegKey ${REG_ROOT} "${UNINST_KEY}"
+  ; Settings live in %APPDATA%\MacPad++ and are left alone, as Notepad++ does.
+SectionEnd

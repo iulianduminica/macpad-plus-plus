@@ -1,0 +1,531 @@
+# MacPad++
+
+A text editor for developers, rewritten in Rust from Notepad++ — the same
+ideas, key bindings and file formats, no shared code. Notepad++ is GPL v3, so
+MacPad++ is **GPL-3.0-or-later** as well.
+
+The goal is a native Windows `.exe` and a macOS `.dmg`. Linux is not a target.
+
+## Why a rewrite instead of a port
+
+The upstream C++ is about 250k lines: 162k of application, 30k of Scintilla,
+19k of Lexilla, 37k of Boost.Regex, and it is Win32/GDI through and through.
+A line-by-line translation is a multi-year job. MacPad++ instead re-implements
+the parts that matter in idiomatic Rust — the document model, the editor
+widget, search, settings — and keeps the ideas, key bindings and file formats
+that make Notepad++ feel like Notepad++.
+
+No C++ is compiled here, and no Notepad++ source file is in this tree: it is
+Rust only. Upstream is kept as a separate reference checkout, untouched.
+
+## Layout
+
+| Path | Crate | What it does |
+| --- | --- | --- |
+| `crates/core` | `macpad-core` | Rope, line index, edits, undo/redo, encodings, EOL, `Document` |
+| `crates/search` | `macpad-search` | Literal / extended / regex matching, replace, find in files, document-level find |
+| `crates/syntax` | `macpad-syntax` | Syntax highlighting: syntect grammars, style runs, incremental cache, worker-thread passes |
+| `app` | `macpad-app` → `macpad.exe` | egui shell: menus, tabs, status bar, dialogs, the editor widget |
+| `localization/` | shipped beside the app | UI dictionaries: de, fr, zh-CN (English is built in) |
+| `app/src/session.rs` | `macpad-app` → `macpad.exe` | Session file: open tabs, positions, unsaved buffers, restore plan |
+| `app/src/split.rs` | `macpad-app` → `macpad.exe` | Split view: panes, tab lists, move/close/divider bookkeeping |
+| `crates/syntax/src/udl.rs` | `macpad-syntax` | Notepad++ `userDefineLang.xml`: parse, detect, tokenize |
+| `crates/plugins` | `macpad-plugins` | Notepad++ C-ABI plugin host: entry points, handshake, menu |
+| `crates/plugins/test-plugin` | `macpad_test_plugin.dll` | A plugin built to the ABI, used to test the host |
+| `app/src/wrap.rs` | `macpad-app` → `macpad.exe` | Soft wrap: visual rows, caret and click mapping |
+| `app/src/keymap.rs` | `macpad-app` → `macpad.exe` | Shortcut Mapper: accelerators, defaults, conflicts, `shortcuts.toml` |
+| `app/src/tray.rs` | `macpad-app` → `macpad.exe` | System tray: code-drawn icon, menu, show/hide, close-to-tray |
+| `udl/` | read at startup | Sample user-defined language (`userDefineLang.xml`, `demo.wg`) |
+| `tools/shot.ps1` | — | Launches the built exe, types into it, saves a PNG of the window |
+| `tools/test-plugins.ps1` | — | Builds the test plugin and runs the host against the real DLL |
+
+The editor widget (`app/src/textarea.rs`) is the piece Scintilla normally
+provides: a virtualised view over the rope with caret, selection, mouse and
+keyboard handling, a line-number gutter and horizontal scrolling. Only visible
+lines are laid out, so a 10k-line file costs the same per frame as a 100-line
+one.
+
+The document model keeps `\n` as the only in-memory line terminator; CRLF and
+CR are detected on load and restored on save, and the encoding (UTF-8, UTF-8
+BOM, UTF-16 LE/BE, ANSI code pages) round-trips.
+
+## Build and run
+
+```sh
+rustup default stable-msvc        # needs the VS 2022 C++ tools for the linker
+cargo run -p macpad-app           # debug build
+cargo build --release -p macpad-app
+.\target\release\macpad.exe README.md
+```
+
+Tests:
+
+```sh
+cargo test --workspace
+```
+
+Visual check (Windows): launches the app, types into it, writes a screenshot.
+`@x,y` in `-Keys` clicks inside the window, so dialogs can be driven too.
+
+```sh
+powershell -ExecutionPolicy Bypass -File tools\shot.ps1 -Keys 'hello|{ENTER}|world' -Out shot.png
+powershell -ExecutionPolicy Bypass -File tools\shot.ps1 -File README.md -Keys '^+f|rope|@747,252'
+```
+
+Packaging:
+
+```sh
+# Windows: portable zip + NSIS installer (needs makensis on PATH)
+powershell -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.1.0
+
+# a per-user installer that needs no elevation
+makensis /DMACPAD_VERSION=0.1.0 /DMACPAD_EXE=...\macpad.exe ^
+         /DMACPAD_ROOT=.. /DMACPAD_OUT=..\dist /DMACPAD_PERUSER installer\macpad.nsi
+
+# macOS: universal .app bundle and .dmg (needs both Apple targets built)
+./tools/package-macos.sh 0.1.0
+```
+
+The installer writes the usual `Uninstall` registry entry, Start Menu and
+desktop shortcuts, and the `localization` folder next to the exe; the
+uninstaller removes all of it and leaves `%APPDATA%\MacPad++` alone, as
+Notepad++ does. `RequestExecutionLevel admin` is the default; `/DMACPAD_PERUSER`
+installs under `%LOCALAPPDATA%` with HKCU, which is what the CI smoke test uses
+because it needs no elevation.
+
+`.github/workflows/macpad.yml` runs the same steps: a `test` job
+(`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`), a `windows`
+job producing the zip and the NSIS setup — including a silent install, a run of
+the installed exe and a silent uninstall as a smoke test — and a `macos-14` job
+producing `MacPad-<version>-universal.dmg`. A `.dmg` can only be made on macOS —
+`hdiutil` and `codesign` are Apple tools — which is why that job exists.
+`MACPAD_STUB=1 ./tools/package-macos.sh` exercises everything up to those Apple
+tools on any machine, which is how the bundle layout and `Info.plist` are
+checked without a runner.
+
+The tree is under git with a single initial commit; push it to GitHub (a fork of
+notepad-plus-plus) to run the workflow.
+
+## macOS: what is proven where
+
+The `.dmg` is the one artifact this machine cannot produce, so it is worth being
+precise about what has been checked and what only a runner can answer.
+
+Proven locally: `cargo check --target aarch64-apple-darwin --workspace` passes,
+which type-checks the `#[cfg]` paths the macOS build takes, not just the shared
+code. `MACPAD_STUB=1 ./tools/package-macos.sh` assembles the real bundle layout
+and `Info.plist` and stages the disk image, skipping only `lipo`, `codesign` and
+`hdiutil`; the file assertions from the CI bundle-verification step were run
+against that output and pass.
+
+Proven by inspection: the Apple dependency graph is 187 packages with **no C
+toolchain dependency anywhere** — no `cc`, `cmake`, `pkg-config`, `bindgen`,
+`ring`, `openssl-sys` or compression sys-crates — and **no third-party build
+script pulling in dependencies**. What links against system frameworks is the
+usual egui set: `objc2`, `objc-sys`, `core-foundation-sys`, `core-graphics`,
+`cgl`, `glutin`, `winit`, and `muda` under `tray-icon`. That is the dependency
+shape a `macos-14` runner builds routinely.
+
+Only the runner can answer: that the two targets link, that `lipo` produces a
+universal binary, that the ad-hoc signature verifies, and that the image mounts.
+The job now checks each of those and fails if one is missing, rather than
+uploading an artifact that is merely present.
+
+Keyboard: `Cmd` is treated as `Ctrl` throughout, in the built-in chords and in
+user bindings saved as `Ctrl+…`, so the shortcuts work on a Mac keyboard. The
+native application menu is the minimal one `winit` installs (Quit ⌘Q and the
+standard app items); eframe 0.32 exposes no API to extend it, and the app's own
+commands live in the in-window menu bar.
+
+## Localization
+
+The UI strings live in one key table (`app/src/i18n.rs`) with English built in.
+A locale file translates any subset of it and missing keys fall back to
+English, so a partial dictionary is always usable:
+
+```json
+{ "lang": "de", "strings": { "menu.file": "Datei", "file.save": "Speichern" } }
+```
+
+Dictionaries are looked up in `<config>/MacPad++/localization`, in a
+`localization` folder next to the executable (the Windows zip and NSIS
+installer and the macOS bundle all ship one; on macOS that is
+`Contents/Resources/localization`), and in `macpad/localization` during
+development. Pick the language under **Settings ▸ Language**; it is stored in
+`settings.toml` as `language = "de"`.
+
+`localization/` ships German, French and Simplified Chinese, each covering all
+183 keys, so no part of the UI falls back to English mid-sentence.
+
+**CJK needs a font.** egui's bundled face covers Latin only, so the language
+menu's own entry for Simplified Chinese rendered as `□□□□`, and choosing it
+would have boxed the whole UI. At startup the app loads the platform's CJK face
+as a fallback — Microsoft YaHei on Windows, PingFang or Hiragino Sans GB on
+macOS, Noto Sans CJK on Linux — and skips quietly where none exists. A `.ttc`
+is a collection, so it is loaded with a face index; egui 0.32 exposes that as
+the plain `FontData::index` field. Verified: the Chinese UI renders 文件 编辑
+视图 语言 编码 设置 帮助 and `行 10, 列 1 … 已保存`, and German renders the
+whole Encoding menu and `Symbol im Infobereich bereit`.
+
+`tools/add-strings.ps1` appends `key<TAB>value` lines to a dictionary and
+validates that the result parses; `tools/{de,fr,zh}-new.tsv` are the strings it
+added. Values use typographic quotes, so no JSON escaping is needed. A test scans the
+UI sources for every `i18n::t("...")` key and fails if the English table lacks
+it, and validates every shipped dictionary, so a typo in a key is a build
+failure rather than a blank menu.
+
+## User-defined languages
+
+MacPad++ reads Notepad++'s `userDefineLang.xml` and highlights those languages
+with its own tokenizer, so a language defined for Notepad++ works unchanged.
+Files are looked for in, in order:
+
+- `<config>/MacPad++/userDefineLang.xml`
+- `<config>/Notepad++/userDefineLang.xml` — a real Notepad++ installation
+- `macpad/udl/userDefineLang.xml` — the source tree, for development
+
+The supported subset is what carries most of the weight: `name`, `ext`,
+keyword lists `0`..`7` (list 0 is the instruction list), the comment slots
+`00` line, `01`/`02` block open/close and `03`..`06` two string pairs,
+`caseIgnored`, and the style colours for default, comments, numbers,
+instructions, operators, strings and the keyword lists. Block-comment state
+carries across lines, and a user language that claims an extension wins over a
+built-in grammar. `udl/userDefineLang.xml` ships a "Widget" example, with
+`udl/demo.wg` to open.
+
+## Keyboard shortcuts
+
+**Settings ▸ Shortcut Mapper** lists every command with its accelerator. Click
+`Set`, press the keys you want, and the binding is live immediately and written
+to `<config>/MacPad++/shortcuts.toml`. `Clear` unbinds a command, `Reset all to
+defaults` starts over.
+
+The file records only what differs from the built-in defaults, including
+unbinds, which are written as an empty command so a cleared default stays
+cleared:
+
+Bare function keys answer whatever has focus, so F3 in the Find field searches
+again — a text field swallows them, and before this they did nothing there.
+Chords with Ctrl stay with the focused widget, because those edit text: Ctrl+Z
+in a field undoes the field, not the document. The editor and this global path
+consult the same map, and a command the editor already took is not queued
+twice, so one F3 is one match. Esc closes the Find and Replace panels.
+
+```toml
+[[shortcut]]
+key = "F8"
+command = "select_all"
+
+[[shortcut]]
+key = "Ctrl+A"
+command = ""
+```
+
+A command can carry more than one accelerator (the defaults give Redo both
+`Ctrl+Y` and `Ctrl+Shift+Z`) and the mapper shows them all. Binding a chord
+moves the command off its old one, and if the chord already belonged to another
+command that command is left unbound and the mapper says so. A cleared built-in
+chord swallows the key: `Ctrl+S` that does nothing beats `Ctrl+S` that moves
+the caret.
+
+## Plugins (best effort)
+
+MacPad++ loads Notepad++'s C-ABI plugin DLLs. The host resolves the
+MSVC-decorated entry points a real plugin exports
+(`?setInfoCallback@@YAXU_NppPlugin_@@Z`, `?getInfoCallback@@YAXPAUNbFuncItem_@@Z`,
+falling back to the plain C names), calls `setInfoCallback(NppData)` with the
+window handles, then `getInfoCallback(NbFuncItem*)` to read the plugin's name
+and command table, and puts the commands in a **Plugins** menu.
+
+What works: a plugin whose commands do their work inside the DLL — text
+conversion, dialogs of its own, file tools. What cannot work: a plugin that
+drives the editor through Scintilla messages, because MacPad++ draws its own
+text and has no Scintilla window to message. Those commands are listed and
+marked "needs Scintilla", never invoked. Only the 64-bit ABI is implemented.
+
+Plugin loading is off by default — switch it on under **Settings**, and put the
+DLLs in `<config>/MacPad++/plugins`.
+
+`crates/plugins/test-plugin` is a plugin built to the same ABI, and
+`tools/test-plugins.ps1` builds it and runs the host against it:
+
+```sh
+powershell -ExecutionPolicy Bypass -File tools\test-plugins.ps1
+```
+
+## Large documents
+
+`crates/core/tests/perf.rs` measures the paths a big file exercises. Run it with:
+
+```sh
+cargo test -p macpad-core --release --test perf -- --ignored --nocapture
+```
+
+On a 200 000-line / 4.1 MB document, release build, one machine:
+
+| Operation | Time |
+| --- | --- |
+| Open and build the rope | 3 ms |
+| One keystroke (edit, line index, caret math) | 0.24 ms |
+| Count a literal over the whole document | 17 ms |
+| Count a regex over the whole document | 24 ms |
+| Read every line once (a full scroll) | 316 ms |
+| Save / load round trip | 12 / 13 ms |
+
+The same app, opening a 10.5 MiB / 516 482-line file: window painted in
+**407 ms**, jump to the last line and typing at it work, with the modified flag
+and highlighting intact.
+
+Three things were found and fixed to get there. `Matcher::find_all` rebuilt the
+character view of the whole document once per match, so counting a common word
+cost 183 seconds; it is now a single pass at 17 ms. Case-insensitive literal
+matching allocated two lowercase `String`s per position; it compares
+character by character with an ASCII fast path. `Rope::locate` walked every
+chunk and decoded it to count characters, making each line read O(document) —
+a full scroll cost 11.3 seconds; chunk lengths are now prefix-summed and
+binary-searched, and the line index is patched in place on edit instead of
+rebuilt, which took a keystroke from 2.6 ms to 0.24 ms.
+
+`rope.rs` has a property test that applies 3 000 pseudo-random inserts and
+deletions and compares the incrementally patched line index against a
+from-scratch rebuild after every step.
+
+## Replace
+
+`Ctrl+H`. In Regular expression mode the replacement template supports `$1`
+groups, and the panel says so. Replace All is **one undo step**: three
+replacements from `(\w+) (\w+)` to `$2 $1` turned `alpha one / beta two / gamma
+three` into `one alpha / two beta / three gamma`, the status read "Replaced 3
+occurrence(s)", and a single Ctrl+Z put all three lines back.
+
+## Find in Files
+
+`Ctrl+Shift+F` opens the panel with the active file's folder already filled in.
+A scan runs on a worker thread and reports progress as it goes — `4 match(es)
+in 4 file(s), 5 ms` — and the results panel lists `file:line:col` with the
+matching line. Clicking a row opens that file, in a new tab if it is not open,
+and selects the match: `Ln 4, Col 27 | Sel 23` for a hit reported at `4:4`.
+
+## Find
+
+Find Next walks the rope from the caret, a line at a time, so a nearby match
+costs the text between the caret and that match — 0.026 ms per press on a
+200 000-line document, against ~10 ms when the search copied the whole file
+first. The walk is bounded to 2 000 lines: when it runs out, the exact
+whole-document search takes over, so a term that is far away or absent costs
+about 14 ms rather than the 150 ms a full rope walk would. Patterns that can
+span a newline — a literal `\n`, `(?s)`, `\s`, a character class, ". matches
+newline" — skip the walk and go straight to the exact search. The two paths are
+compared offset by offset in the tests, on documents on both sides of the
+2 000-line boundary.
+
+Enter in the Find field repeats the search and keeps the field focused, so
+pressing Enter again steps to the next match.
+
+## Theme
+
+Not egui's stock look. The dark theme is layered — canvas `#0b0b0d`, panels
+`#151518`, dialogs `#1c1c21` with a visible stroke — so surfaces read as being
+above one another, and one accent (`#2f7df6`) carries selection, the active tab,
+the focused field, the checked box and the active mode chip. Widgets get a 6 px
+corner radius, windows 10, menus 8, and the spacing is a little more generous
+than egui's default. The light theme is the same layering in reverse.
+
+The **code colours follow the UI theme**: a dark UI gets `base16-ocean.dark`, a
+light UI gets `base16-ocean.light`. Pairing a dark code theme with a light
+canvas leaves the text a washed-out grey, which is what the first cut did.
+Switching themes drops the highlight caches, since they are keyed on the text
+and not on the theme.
+
+Settings ▸ Theme switches live, and the choice persists.
+
+## Clipboard
+
+Ctrl+C, Ctrl+X and Ctrl+V cross to the **system** clipboard in both directions,
+verified against it: selecting all and copying leaves the document text on the
+OS clipboard, text placed there by another program pastes in, Ctrl+X empties
+the document and fills the clipboard, and one Ctrl+Z puts it all back.
+
+The reason this is worth writing down: egui-winit intercepts those three
+combinations and pushes `Event::Copy`, `Event::Cut` and `Event::Paste(text)`
+instead of a key event, then returns. A widget that only matches `Event::Key`
+never sees them, so copy, cut and paste worked from the Edit menu and were dead
+from the keyboard — while Ctrl+Z, Ctrl+A and the rest, which egui does not
+intercept, worked fine. The asymmetry is the tell.
+
+## Clicking and dropping
+
+A single click places the caret, a **double click selects the word** under it,
+a triple click selects the line. The word rule is the core's `select_word_at`,
+which has existed for a while — the widget simply never called it on the second
+click, so a double click did exactly what a single one did. The classification
+is a small pure function (`click_generation`) with its own tests, because a
+real triple click cannot be synthesised reliably: Windows folds rapid clicks
+into double-click messages, so the harness can prove the double and the unit
+test proves the rest.
+
+**Files dropped on the window open in tabs**, as they do in Notepad++. winit
+reports a pending drop on every frame, so the list is cleared after handling —
+without that a single drop would reopen the file each frame.
+
+## Closing with unsaved work
+
+The window's X no longer throws work away. Closing with modified documents
+cancels the close and asks — **Save all / Don't save / Cancel** — naming how
+many buffers are dirty. Save all writes them and exits only if every one
+reached disk; a failed save leaves the document modified and the app open.
+Cancel returns to editing. File ▸ Exit goes through the same prompt, so the two
+paths behave alike instead of one nagging in the status bar.
+
+Both this and the tab-close prompt shared a bug worth naming: the modal's
+fall-through arm cleared the "ask me" flag on the frame the dialog appeared, so
+the prompt flashed once and the action went ahead unanswered. The flag is now
+cleared only when the user answers. A modal queued by a command also needs a
+repaint, because the command dispatch runs after the modal pass in the same
+frame.
+
+## Files changed by someone else
+
+The app notices when a file it has open is written by another program. Each
+document records the size and modification time of the bytes it read or wrote;
+every two seconds the watcher stats the file and compares.
+
+- **Buffer with no edits of its own** — it takes the new bytes, re-detects the
+  language, drops the style cache, and the status bar says
+  `Reloaded 1 file(s) changed on disk`. Nothing is asked, because nothing is
+  lost.
+- **Buffer with unsaved edits** — a modal asks per file: *Reload* takes the disk
+  content, *Keep my edits* keeps the buffer and records the file's current
+  state as seen, so the prompt does not return every two seconds — only when
+  the disk moves again.
+
+A file that has gone missing counts as changed, so you hear about it then
+rather than on save. An equal-length write is caught by the modification time,
+not the size. **File ▸ Reload from Disk** does it by hand; on a dirty buffer it
+goes through the same prompt rather than discarding edits on a menu click.
+
+## Status
+
+Working, with tests and a running window to prove it:
+
+- Rope with chunked storage, character offsets, cached line index.
+- Undo/redo with typing-burst coalescing and a Scintilla-style save point, so
+  undoing back to the saved state clears the modified flag.
+- Open, save, save as, save all, close with an unsaved-changes prompt, recent
+  files, multiple tabs, files on the command line.
+- Encodings: UTF-8, UTF-8 BOM, UTF-16 LE/BE (with and without BOM), ANSI
+  code pages via `encoding_rs`; EOL styles LF/CRLF/CR. Converting to an ANSI
+  code page follows the WHATWG Encoding Standard, which `encoding_rs`
+  implements: a character the code page cannot represent is written as an XML
+  numeric character reference, so `☃` becomes `&#9731;` rather than the `?`
+  Notepad++ writes. The bytes are the standard's, and the file reads back with
+  the character visible.
+- Editor widget: caret, selection, click / drag / double-click / triple-click,
+  word and line motion, page up/down, Home/End, Tab and Shift+Tab block
+  indent/outdent, Enter with auto-indent, Ctrl+D duplicate line, Ctrl+L delete
+  line, Alt+Up/Down move line, bookmarks, line-number gutter, scrollbars.
+- Menus (File, Edit, View, Language, Encoding, Settings, ?), status bar with
+  Ln/Col/selection/line count/EOL/encoding/language/size/modified, dark and
+  light themes (see Theme above), settings persisted as TOML.
+- Syntax highlighting: syntect's Sublime grammars on a pure-Rust regex engine
+  (no onig, no C), detected from the file extension and then the first line,
+  with a Language menu listing every grammar and Auto-detect. The scope stack
+  flows line to line, so multi-line comments colour correctly. Documents up to
+  1,200 lines are highlighted inline; bigger ones are highlighted on a worker
+  thread while the previous styles stay on screen; above 20,000 lines or 4 MiB
+  highlighting turns off, as Notepad++ does.
+- Search engine: literal, extended (`\n`, `\t`, ...) and regex with
+  look-around, case sensitivity, whole word, replace with `$1` groups,
+  find in files with masks, recursion, gitignore-aware walking, streamed results.
+- Find / Replace / Find in Files dialogs: `Ctrl+F`, `Ctrl+H`, `Ctrl+Shift+F`,
+  `F3` / `Shift+F3`, Count, Wrap around, `. matches newline`, search history,
+  pattern pre-filled from the selection, and a results panel where clicking a
+  row opens that file, scrolls to the line and selects the match.
+- Find in files excludes build output by default (`target;node_modules;.git;
+  build;out;dist`), and the exclude field accepts both plain directory names
+  and `*.log` style globs.
+- User-defined languages: Notepad++'s `userDefineLang.xml` is parsed and
+  highlighted by a tokenizer of its own — keywords per list, operators by
+  longest match, line and block comments, string pairs, per-class colours.
+- Localization: English built in, JSON dictionaries with per-key fallback,
+  Settings ▸ Language picker, persisted in `settings.toml`. German, French and
+  Simplified Chinese ship in `localization/` and travel with the packaged app.
+- Split view: **View ▸ Split into Two Views** (`Ctrl+Shift+Right`) or **Split
+  Stacked** (`Ctrl+Shift+Down`) puts a second pane beside the first, with a
+  draggable divider. Each pane has its own tab strip; **Move to Other View**
+  (`Ctrl+Alt+Right`) sends the current file across, **Switch Pane**
+  (`Ctrl+Tab`) moves the keyboard, and **Close Other View** merges the panes
+  back. The layout is saved with the session and comes back on restart.
+- Session restore: the open tabs, caret, scroll position, encoding, EOL,
+  read-only flag, bookmarks, grammar and pane layout are written to
+  `session.toml` on exit and on a timer, and reopened at startup. Buffers with
+  unsaved changes are stored as text and come back marked modified, so a crash
+  loses at most one autosave interval; files that no longer exist are skipped.
+
+- Word wrap: a long line is drawn as several visual rows, and the caret,
+  clicks, `Home`/`End` and the arrow keys all work a row at a time. The model is
+  `app/src/wrap.rs`, which has no UI in it and degenerates to one row per line
+  when wrap is off, so the unwrapped path is unchanged. Verified in the app on a
+  584-character line: it renders as five rows with the gutter numbered once, a
+  click on the fourth row reports `Ln 3, Col 420`, `End` moves to the end of
+  that row (`Col 517`) rather than the end of the line, and with wrap off the
+  same line is one clipped row with a horizontal scrollbar.
+- Large files: the status bar reports the grammar, encoding, EOL, size and
+  modified state, and says when highlighting was switched off for size. It
+  reads the rope's character count rather than materialising the document, so
+  it costs nothing per frame.
+- Shortcut mapper: Settings ▸ Shortcut Mapper, with the bindings in
+  `app/src/keymap.rs` and `<config>/MacPad++/shortcuts.toml`. Verified in the
+  running app: binding Select All to `F8` (and unbinding `Ctrl+A`) selected the
+  whole 303-line document on the next press, and the file recorded both the new
+  chord and the unbind.
+- Plugin host: loads a Notepad++ C-ABI DLL, completes the `setInfoCallback` /
+  `getInfoCallback` handshake, and puts the plugin's commands in a Plugins menu.
+  Verified against a plugin built to the same ABI, in the running app.
+- System tray: an icon drawn in code (no asset file) with a menu — show/hide,  New, Open, Quit — and a tooltip that follows the active file. Left-click
+  toggles the window; **Settings ▸ Close button hides to tray** makes the title
+  bar's X hide the window instead of quitting, using egui's `CancelClose`.
+  Windows keeps new tray icons in the hidden-icons flyout (the `^` on the task
+  bar) until you pin them.
+
+Not built yet:
+
+- macOS `.dmg` — needs the `macos-14` runner (see Status).
+
+Packaging, as far as it has been proven:
+
+- Portable Windows zip: built here, and the `macpad.exe` inside it was launched
+  and driven, so the artifact is real.
+- NSIS installer: built here with NSIS 3.13 and **installed and uninstalled
+  silently**. The install produced `macpad.exe`, `README.md`, `LICENSE` and
+  `localization\{de,fr,zh-CN}.json` in the right layout, wrote the
+  `Uninstall` registry keys, created Start Menu and desktop shortcuts pointing
+  at the installed exe, and the installed app was launched and rendered German
+  from its sidecar dictionaries. The uninstaller removed the directory, the
+  registry key and all shortcuts, and kept the user's settings.
+- macOS: `cargo check --target aarch64-apple-darwin --workspace` passes, so the
+  code compiles for Apple Silicon. The `.app`/`.dmg` script and the `macos-14`
+  CI job exist, but no `.dmg` has been produced — that needs a macOS machine,
+  which is what the runner provides.
+
+## Known gaps in the current build
+
+- Find Next and Find Previous walk the rope (0.026 ms per press on a 200k-line
+  file). **Count** and **Replace All** still build the whole text once per
+  operation — about 15 ms on 4 MB. That is deliberate: measured both ways, a
+  full-document scan line by line costs ~149 ms, because the per-line
+  allocations outweigh the one copy. A bulk operation should copy once.
+- syntect's parser state is opaque, so a highlight pass always starts at line
+  0. A 11k-line file takes ~450 ms in release, which is why passes are
+  debounced 150 ms after the last keystroke and run off the UI thread. Above
+  20 000 lines or 4 MiB the cache switches highlighting off, as Notepad++ does,
+  and the status bar says so: `Rust · no highlighting: file too large`.
+- `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
+  widget has to do that explicitly in egui 0.32.
+- The tray's **restore** click has not been exercised by automation: a tray icon
+  may sit in Explorer's overflow, so synthesising that click is unreliable. The
+  icon is built, close-to-tray hides the window (verified with `IsWindowVisible`
+  from a separate process), and the menu's Show/Hide, New, Open and Quit are
+  wired.
+- The `.dmg` has never been produced: it needs the `macos-14` runner, which
+  needs the repo pushed to GitHub. See *macOS: what is proven where*.

@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+    "app",
+    "crates/core",
+    "crates/syntax",
+    "crates/search",
+    "crates/plugins",
+    "crates/plugins/test-plugin",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[profile.dev]
+opt-level = 1

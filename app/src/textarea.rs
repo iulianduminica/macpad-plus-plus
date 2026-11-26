@@ -1,0 +1,1181 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The text editor widget, written from scratch on top of egui's painter.
+//!
+//! This is the piece Notepad++ gets from Scintilla: a virtualised view over a
+//! rope with a caret, selection, mouse and keyboard handling, a line-number
+//! gutter and horizontal scrolling. Only the visible lines are laid out, so a
+//! million-line file costs the same per frame as a hundred-line one.
+
+use std::time::Instant;
+
+use egui::text::LayoutJob;
+use egui::{
+    Color32, CursorIcon, Event, FontId, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect,
+    Sense, Stroke, TextFormat, Ui,
+};
+use macpad_core::Document;
+use macpad_syntax::{SyntaxCache, SyntaxEngine};
+
+use crate::commands::Command;
+
+/// Appearance and behaviour knobs for the editor view.
+#[derive(Clone, Debug)]
+pub struct EditorOptions {
+    pub font_size: f32,
+    pub tab_width: usize,
+    pub show_line_numbers: bool,
+    pub wrap: bool,
+    pub highlight_current_line: bool,
+}
+
+impl Default for EditorOptions {
+    fn default() -> Self {
+        Self {
+            font_size: 14.0,
+            tab_width: 4,
+            show_line_numbers: true,
+            wrap: false,
+            highlight_current_line: true,
+        }
+    }
+}
+
+/// Per-view scroll and caret state. Two split views of one document each have
+/// their own `EditorState`. Not `Clone`: it owns the highlighting cache, which
+/// owns a worker channel.
+#[derive(Debug)]
+pub struct EditorState {
+    pub top_line: usize,
+    pub h_scroll: f32,
+    /// Column the caret wants when moving up/down through shorter lines.
+    pub target_col: usize,
+    pub blink_on: bool,
+    pub last_blink: f64,
+    pub dragging: bool,
+    pub last_click: Option<(f64, usize)>,
+    /// Consecutive clicks at the same offset, within the double-click window:
+    /// 1 places the caret, 2 selects the word, 3 selects the line.
+    pub click_count: usize,
+    /// Ask for keyboard focus on the next frame. True for a fresh view, and
+    /// set again whenever the app switches tabs or runs a command, so typing
+    /// always lands in the editor.
+    pub wants_focus: bool,
+    /// Highlighting for the document this view shows.
+    pub syntax: SyntaxCache,
+    /// Index of the grammar in the engine's syntax list.
+    pub syntax_idx: usize,
+    /// Grammar name for the status bar and the Language menu.
+    pub syntax_name: String,
+    /// Re-detect the grammar from the file name when a file is opened.
+    pub auto_detect: bool,
+    /// With soft wrap, the row within `top_line` that the window starts on.
+    pub top_row: usize,
+    /// The visual rows the last frame showed, in painting order. Clicks map
+    /// through this, so a click lands on the row under the pointer.
+    pub rows: Vec<crate::wrap::VPos>,
+}
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self {
+            top_line: 0,
+            h_scroll: 0.0,
+            target_col: 0,
+            blink_on: true,
+            last_blink: 0.0,
+            dragging: false,
+            last_click: None,
+            click_count: 0,
+            wants_focus: true,
+            syntax: SyntaxCache::new(),
+            syntax_idx: usize::MAX,
+            syntax_name: String::from("Plain Text"),
+            auto_detect: true,
+            top_row: 0,
+            rows: Vec::new(),
+        }
+    }
+}
+
+/// Caret motion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Motion {
+    CharLeft,
+    CharRight,
+    WordLeft,
+    WordRight,
+    LineStart,
+    LineEnd,
+    DocumentStart,
+    DocumentEnd,
+    PageUp,
+    PageDown,
+    LineUp,
+    LineDown,
+}
+
+/// Metrics derived from the font, shared by painting and hit-testing.
+#[derive(Clone, Copy, Debug)]
+pub struct Metrics {
+    pub line_height: f32,
+    pub char_width: f32,
+    pub gutter_w: f32,
+    pub view_rows: usize,
+    /// Tab expansion, needed to measure a line's visual width.
+    pub tab_width: usize,
+    /// Characters per visual row when soft wrap is on, `usize::MAX` when it is
+    /// off. Every wrap helper degenerates to the unwrapped behaviour at
+    /// `usize::MAX`, so the code paths do not need to branch on the setting.
+    pub wrap_cols: usize,
+}
+
+/// Draw the editor and drive the document from keyboard and mouse input.
+///
+/// Editing happens here; anything that needs the application (files, dialogs,
+/// settings) is pushed onto `cmds`.
+pub fn show(
+    ui: &mut Ui,
+    doc: &mut Document,
+    state: &mut EditorState,
+    opts: &EditorOptions,
+    engine: &SyntaxEngine,
+    keymap: &crate::keymap::Keymap,
+    cmds: &mut Vec<Command>,
+) {
+    let ctx = ui.ctx().clone();
+    let font_id = FontId::monospace(opts.font_size);
+    let line_height = (opts.font_size * 1.45).max(10.0);
+    let char_width = ui.fonts(|f| f.glyph_width(&font_id, 'M')).max(1.0);
+    let digits = doc.line_count().to_string().len().max(2);
+    let gutter_w = if opts.show_line_numbers {
+        (digits as f32 + 1.6) * char_width
+    } else {
+        12.0
+    };
+
+    let avail = ui.available_size();
+    let view_rows = (avail.y / line_height).floor() as usize + 1;
+    let mut metrics = Metrics {
+        line_height,
+        char_width,
+        gutter_w,
+        view_rows,
+        tab_width: opts.tab_width,
+        wrap_cols: usize::MAX,
+    };
+
+    let (rect, resp) = ui.allocate_at_least(avail, Sense::click_and_drag());
+    if !rect.is_positive() {
+        return;
+    }
+
+    // Soft wrap: how many characters fit on a row, and the visual rows the
+    // window shows. With wrap off this is one row per document line.
+    let cols = if opts.wrap {
+        (((rect.width() - gutter_w) / char_width).floor() as usize).max(1)
+    } else {
+        usize::MAX
+    };
+    metrics.wrap_cols = cols;
+    state.rows = crate::wrap::walk(
+        crate::wrap::VPos {
+            line: state.top_line,
+            row: state.top_row,
+        },
+        doc.line_count(),
+        cols,
+        view_rows,
+        |l| visual_len(doc, l, opts.tab_width),
+    );
+    if state.wants_focus {
+        resp.request_focus();
+        state.wants_focus = false;
+    }
+    // egui decides where Tab and the arrow keys go at the start of the frame,
+    // before our handlers run. Locking the filter keeps them in the editor
+    // instead of walking the focus ring to the tab strip.
+    ctx.memory_mut(|mem| {
+        mem.set_focus_lock_filter(
+            resp.id,
+            egui::EventFilter {
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: true,
+            },
+        );
+    });
+    let painter = ui.painter().with_clip_rect(rect);
+    let theme = ui.visuals().clone();
+    let bg = theme.faint_bg_color;
+    let text_color = theme.text_color();
+    let sel_fill = theme.selection.bg_fill;
+    let sel_text = theme.selection.stroke.color;
+    let gutter_bg = theme.faint_bg_color;
+    let gutter_fg = theme.weak_text_color();
+    let current_line = theme.faint_bg_color;
+    let bar_color = theme.widgets.inactive.bg_fill;
+
+    let focused = resp.has_focus();
+    let events: Vec<Event> = ctx.input(|i| i.events.clone());
+
+    // ---- mouse ----------------------------------------------------------
+
+    for ev in &events {
+        match ev {
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            } => {
+                if rect.contains(*pos) {
+                    resp.request_focus();
+                    let off = pos_to_offset(doc, rect, state, &metrics, *pos);
+                    if *pressed {
+                        let now = ctx.input(|i| i.time);
+                        state.click_count =
+                            click_generation(state.last_click, now, off, state.click_count);
+                        state.last_click = Some((now, off));
+                        if modifiers.shift {
+                            doc.caret = off;
+                            state.target_col = doc.rope.offset_to_line_col(off).col;
+                        } else if state.click_count >= 3 {
+                            doc.select_line_at(off);
+                        } else if state.click_count == 2 {
+                            // The core has had select_word_at all along; the
+                            // widget simply never called it, so a double click
+                            // did what a single one did.
+                            doc.select_word_at(off);
+                        } else if doc.rope.char_at(off) == Some('\n') && off > doc.caret {
+                            doc.set_caret(off + 1);
+                        } else {
+                            doc.set_caret(off);
+                            state.target_col = doc.rope.offset_to_line_col(off).col;
+                        }
+                        state.dragging = true;
+                        auto_scroll(doc, state, rect, &metrics);
+                    } else {
+                        state.dragging = false;
+                    }
+                } else if *pressed {
+                    resp.surrender_focus();
+                }
+            }
+            Event::PointerMoved(pos) => {
+                if state.dragging && focused && rect.contains(*pos) {
+                    let off = pos_to_offset(doc, rect, state, &metrics, *pos);
+                    doc.caret = off;
+                    state.target_col = doc.rope.offset_to_line_col(off).col;
+                    auto_scroll(doc, state, rect, &metrics);
+                }
+            }
+            Event::MouseWheel { unit, delta, .. } => {
+                let rows = match unit {
+                    MouseWheelUnit::Line => delta.y,
+                    MouseWheelUnit::Point => delta.y / line_height,
+                    MouseWheelUnit::Page => delta.y * view_rows as f32,
+                };
+                let max_top = doc.line_count().saturating_sub(1);
+                state.top_line = (state.top_line as f32 - rows)
+                    .round()
+                    .clamp(0.0, max_top as f32) as usize;
+                if ctx.input(|i| i.modifiers.shift) && !opts.wrap {
+                    state.h_scroll = (state.h_scroll - delta.x).max(0.0);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---- keyboard -------------------------------------------------------
+
+    if focused {
+        let now = Instant::now();
+        for ev in &events {
+            match ev {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
+                    // egui uses Tab/Shift+Tab and the arrows for its own focus
+                    // navigation. While the editor is focused, those keys are
+                    // ours, so take them away from egui before handling them.
+                    for m in [Modifiers::NONE, Modifiers::SHIFT, Modifiers::COMMAND] {
+                        ui.input_mut(|i| {
+                            i.consume_key(m, *key);
+                        });
+                    }
+                    handle_key(
+                        doc,
+                        state,
+                        opts,
+                        cmds,
+                        &KeyEvent {
+                            key: *key,
+                            mods: *modifiers,
+                            now,
+                            metrics: &metrics,
+                            rect,
+                        },
+                        keymap,
+                    );
+                }
+                Event::Text(text) => {
+                    // Printable keys arrive here. Ctrl+C/X/V do not: egui-winit
+                    // turns those combinations into Event::Copy/Cut/Paste and
+                    // stops, so a key table that only matches Event::Key never
+                    // sees them - which is why copy, cut and paste worked from
+                    // the Edit menu and not from the keyboard.
+                    if text.is_empty() {
+                        continue;
+                    }
+                    if doc.read_only {
+                        continue;
+                    }
+                    let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+                    if !clean.is_empty() {
+                        doc.insert_text(&clean, now);
+                        state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
+                        auto_scroll(doc, state, rect, &metrics);
+                    }
+                }
+                Event::Paste(text) => {
+                    // The OS clipboard text, already read by egui-winit and
+                    // normalised to \n. Unlike typed characters, pasted
+                    // newlines are content: they insert lines.
+                    if doc.read_only || text.is_empty() {
+                        continue;
+                    }
+                    let clean: String = text
+                        .chars()
+                        .filter(|c| *c == '\n' || !c.is_control())
+                        .collect();
+                    if !clean.is_empty() {
+                        doc.insert_text(&clean, now);
+                        state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
+                        auto_scroll(doc, state, rect, &metrics);
+                    }
+                }
+                Event::Copy => cmds.push(Command::Copy),
+                Event::Cut => cmds.push(Command::Cut),
+                _ => {}
+            }
+        }
+        ui.output_mut(|o| o.cursor_icon = CursorIcon::Text);
+    }
+
+    // ---- caret blink ----------------------------------------------------
+
+    let t = ctx.input(|i| i.time);
+    if t - state.last_blink > 0.55 {
+        state.blink_on = !state.blink_on;
+        state.last_blink = t;
+    }
+    if focused {
+        ctx.request_repaint_after(std::time::Duration::from_millis(280));
+    }
+
+    // ---- highlighting ---------------------------------------------------
+
+    // A full pass runs at most once per debounce window, never inside the
+    // typing path; the previous styles stay on screen while it is pending.
+    if state.syntax.for_document(
+        doc,
+        engine,
+        state.syntax_idx,
+        Instant::now(),
+        SyntaxCache::DEBOUNCE,
+    ) {
+        ctx.request_repaint();
+    }
+    if state.syntax.is_pending() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(80));
+    }
+
+    // ---- paint ----------------------------------------------------------
+
+    painter.rect_filled(rect, 0.0, bg);
+
+    let caret_lc = doc.rope.offset_to_line_col(doc.caret);
+    let cols = metrics.wrap_cols;
+    let rows = &state.rows;
+    let text_x =
+        |col: usize| -> f32 { rect.left() + gutter_w + col as f32 * char_width - state.h_scroll };
+    let row_y = |i: usize| -> f32 { rect.top() + i as f32 * line_height };
+    let caret_row = crate::wrap::row_of_col(caret_lc.col, cols);
+    let caret_i = rows
+        .iter()
+        .position(|p| p.line == caret_lc.line && p.row == caret_row);
+
+    if opts.highlight_current_line {
+        if let Some(i) = caret_i {
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(rect.left(), row_y(i)),
+                    Pos2::new(rect.right(), row_y(i) + line_height),
+                ),
+                0.0,
+                current_line,
+            );
+        }
+    }
+
+    // Selection, one rectangle per visual row it touches.
+    let sel = doc.selection();
+    if let Some(sel) = sel.as_ref() {
+        for (i, vp) in rows.iter().enumerate() {
+            let ls = doc.rope.line_start(vp.line).unwrap_or(0);
+            let le = doc.rope.line_end(vp.line).unwrap_or(ls);
+            let len = doc.rope.line_len(vp.line);
+            let s = crate::wrap::row_start(vp.row, cols).min(len);
+            let e = crate::wrap::row_end(vp.row, cols, len).min(len);
+            let a = sel.start.max(ls);
+            let b = sel.end.min(le + 1);
+            if a >= b {
+                continue;
+            }
+            let ca = a.saturating_sub(ls).max(s);
+            let cb = (b - ls).min(e);
+            if ca >= cb {
+                continue;
+            }
+            let x0 = text_x(ca).clamp(rect.left() + gutter_w, rect.right());
+            let x1 = text_x(cb).clamp(rect.left() + gutter_w, rect.right());
+            if x1 > x0 {
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        Pos2::new(x0, row_y(i)),
+                        Pos2::new(x1, row_y(i) + line_height),
+                    ),
+                    0.0,
+                    sel_fill,
+                );
+            }
+        }
+    }
+
+    // Text: one style run at a time, over the visual rows the window shows.
+    let view_cols = ((rect.width() - gutter_w) / char_width).ceil() as usize + 2;
+    for (i, vp) in rows.iter().enumerate() {
+        let Some(raw) = doc.rope.line_str(vp.line) else {
+            continue;
+        };
+        let expanded = expand_tabs(&raw, opts.tab_width);
+        let chars: Vec<char> = expanded.chars().collect();
+        let len = chars.len();
+        let s = crate::wrap::row_start(vp.row, cols).min(len);
+        let e = crate::wrap::row_end(vp.row, cols, len).min(len);
+        let (sc, ec) = if cols == usize::MAX {
+            let st = ((state.h_scroll / char_width).floor() as usize).min(len);
+            (st, (st + view_cols).min(len))
+        } else {
+            (s, e)
+        };
+        if sc >= ec {
+            continue;
+        }
+        let line_start = doc.rope.line_start(vp.line).unwrap_or(0);
+        let in_selection = |a: usize, b: usize| -> bool {
+            match sel.as_ref() {
+                Some(sel) => (line_start + a) < sel.end && (line_start + b) > sel.start,
+                None => false,
+            }
+        };
+        let mut job = LayoutJob::default();
+        let runs = state.syntax.get(vp.line).filter(|r| !r.is_empty());
+        if let Some(runs) = runs {
+            for r in runs {
+                let a = r.start.max(sc);
+                let b = r.end.min(ec);
+                if a >= b {
+                    continue;
+                }
+                let text: String = chars[a..b].iter().collect();
+                let color = if in_selection(a, b) {
+                    sel_text
+                } else {
+                    Color32::from_rgb(r.fg[0], r.fg[1], r.fg[2])
+                };
+                job.append(&text, 0.0, TextFormat::simple(font_id.clone(), color));
+            }
+        } else {
+            let text: String = chars[sc..ec].iter().collect();
+            let color = if in_selection(sc, ec) {
+                sel_text
+            } else {
+                text_color
+            };
+            job.append(&text, 0.0, TextFormat::simple(font_id.clone(), color));
+        }
+        if job.is_empty() {
+            continue;
+        }
+        let galley = ui.fonts(|f| f.layout_job(job));
+        let x = if cols == usize::MAX {
+            text_x(sc)
+        } else {
+            text_x(0)
+        };
+        painter.galley(Pos2::new(x, row_y(i)), galley, text_color);
+    }
+
+    // Gutter.
+    if opts.show_line_numbers {
+        painter.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(rect.left(), rect.top()),
+                Pos2::new(rect.left() + gutter_w, rect.bottom()),
+            ),
+            0.0,
+            gutter_bg,
+        );
+        for (i, vp) in rows.iter().enumerate() {
+            // A wrapped line shows its number once, on its first row.
+            if vp.row != 0 {
+                continue;
+            }
+            let label = (vp.line + 1).to_string();
+            let galley = ui.fonts(|f| f.layout(label, font_id.clone(), gutter_fg, f32::INFINITY));
+            let x = rect.left() + gutter_w - galley.size().x - char_width * 0.6;
+            painter.galley(Pos2::new(x, row_y(i)), galley, gutter_fg);
+            if doc.bookmarks.contains(&vp.line) {
+                painter.circle_filled(
+                    Pos2::new(rect.left() + char_width * 0.6, row_y(i) + line_height * 0.5),
+                    char_width * 0.28,
+                    sel_fill,
+                );
+            }
+        }
+        painter.line_segment(
+            [
+                Pos2::new(rect.left() + gutter_w, rect.top()),
+                Pos2::new(rect.left() + gutter_w, rect.bottom()),
+            ],
+            Stroke::new(1.0_f32, theme.window_fill),
+        );
+    }
+
+    // Caret.
+    if focused && state.blink_on {
+        if let Some(i) = caret_i {
+            let col_in_row = if cols == usize::MAX {
+                caret_lc.col
+            } else {
+                caret_lc.col - crate::wrap::row_start(caret_row, cols)
+            };
+            let x = text_x(col_in_row).clamp(rect.left() + gutter_w, rect.right());
+            let y = row_y(i);
+            painter.rect_filled(
+                Rect::from_min_max(Pos2::new(x, y), Pos2::new(x + 2.0, y + line_height)),
+                0.0,
+                text_color,
+            );
+        }
+    }
+
+    draw_vscroll(
+        &painter,
+        rect,
+        state,
+        doc.line_count(),
+        view_rows,
+        bar_color,
+    );
+    if !opts.wrap {
+        draw_hscroll(&painter, rect, state, doc, char_width, bar_color);
+    }
+
+    auto_scroll(doc, state, rect, &metrics);
+}
+
+// ---- geometry ---------------------------------------------------------
+
+/// The width of a line in characters, with tabs expanded: what wrap and the
+/// caret math work in.
+pub fn visual_len(doc: &Document, line: usize, tab_width: usize) -> usize {
+    match doc.rope.line_str(line) {
+        Some(raw) => expand_tabs(&raw, tab_width).chars().count(),
+        None => 0,
+    }
+}
+
+pub fn pos_to_offset(
+    doc: &Document,
+    rect: Rect,
+    state: &EditorState,
+    m: &Metrics,
+    pos: Pos2,
+) -> usize {
+    let i = ((pos.y - rect.top()) / m.line_height).floor() as isize;
+    let cols = m.wrap_cols;
+    // Land on the visual row under the pointer, then on the column within it.
+    let vp = if state.rows.is_empty() {
+        crate::wrap::VPos {
+            line: (state.top_line as isize + i).clamp(0, doc.line_count() as isize - 1) as usize,
+            row: 0,
+        }
+    } else {
+        let i = i.clamp(0, state.rows.len() as isize - 1) as usize;
+        state.rows[i]
+    };
+    let raw = doc.rope.line_str(vp.line).unwrap_or_default();
+    let len = expand_tabs(&raw, m.tab_width).chars().count();
+    let row_start = crate::wrap::row_start(vp.row, cols).min(len);
+    let mut col = ((pos.x - rect.left() - m.gutter_w + state.h_scroll) / m.char_width)
+        .round()
+        .max(0.0) as usize;
+    if cols != usize::MAX {
+        col = row_start + col.min(crate::wrap::row_end(vp.row, cols, len) - row_start);
+    }
+    doc.rope.line_col_to_offset(vp.line, col)
+}
+
+/// How a press at `off` continues the previous one: 1 starts a new sequence,
+/// each press at the same spot within the double-click window adds one. A
+/// single click places the caret, a double selects the word, a triple the line.
+fn click_generation(prev: Option<(f64, usize)>, now: f64, off: usize, count: usize) -> usize {
+    match prev {
+        Some((t, o)) if now - t < 0.45 && o == off => count.saturating_add(1),
+        _ => 1,
+    }
+}
+
+fn expand_tabs(s: &str, tab_width: usize) -> String {
+    if tab_width == 0 || !s.contains('\t') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    let mut col = 0usize;
+    for ch in s.chars() {
+        if ch == '\t' {
+            let pad = tab_width - (col % tab_width);
+            for _ in 0..pad {
+                out.push(' ');
+            }
+            col += pad;
+        } else {
+            out.push(ch);
+            col += 1;
+        }
+    }
+    out
+}
+
+fn auto_scroll(doc: &Document, state: &mut EditorState, rect: Rect, m: &Metrics) {
+    let lc = doc.rope.offset_to_line_col(doc.caret);
+    let cols = m.wrap_cols;
+    let len_of = |l: usize| visual_len(doc, l, m.tab_width);
+    let caret = crate::wrap::VPos {
+        line: lc.line,
+        row: crate::wrap::row_of_col(lc.col, cols),
+    };
+    let top = crate::wrap::VPos {
+        line: state.top_line,
+        row: state.top_row,
+    };
+    if caret < top {
+        state.top_line = caret.line;
+        state.top_row = caret.row;
+    } else {
+        let win = crate::wrap::walk(top, doc.line_count(), cols, m.view_rows, len_of);
+        if !win.contains(&caret) {
+            // Below the window: pull it down so the caret is the last row.
+            let mut p = caret;
+            for _ in 0..m.view_rows.saturating_sub(1) {
+                let up = crate::wrap::row_up(p, cols, len_of(p.line.saturating_sub(1)));
+                if up == p {
+                    break;
+                }
+                p = up;
+            }
+            state.top_line = p.line;
+            state.top_row = p.row;
+        }
+    }
+    if cols == usize::MAX {
+        let x = lc.col as f32 * m.char_width;
+        let visible = rect.width() - m.gutter_w;
+        if x < state.h_scroll {
+            state.h_scroll = x.max(0.0);
+        } else if x > state.h_scroll + visible - m.char_width {
+            state.h_scroll = x - visible + m.char_width;
+        }
+    }
+}
+
+// ---- keyboard ---------------------------------------------------------
+
+/// A key press plus the geometry it needs, bundled so the handler takes a
+/// readable number of arguments.
+#[derive(Clone, Copy)]
+struct KeyEvent<'a> {
+    key: Key,
+    mods: Modifiers,
+    now: Instant,
+    metrics: &'a Metrics,
+    rect: Rect,
+}
+
+fn handle_key(
+    doc: &mut Document,
+    state: &mut EditorState,
+    opts: &EditorOptions,
+    cmds: &mut Vec<Command>,
+    ev: &KeyEvent<'_>,
+    keymap: &crate::keymap::Keymap,
+) {
+    let key = ev.key;
+    let m = ev.mods;
+    let now = ev.now;
+    let metrics = ev.metrics;
+    let rect = ev.rect;
+    let cmd = m.ctrl || m.command;
+    let shift = m.shift;
+
+    // The user's bindings come first, for bare keys as much as for chords:
+    // Notepad++ lets you bind F7, and a cleared built-in chord must swallow
+    // the key rather than fall through to a caret motion.
+    {
+        let accel = crate::keymap::Accel::from_key(key, m);
+        match keymap.get(&accel) {
+            Some(bound) => {
+                cmds.push(bound);
+                return;
+            }
+            None => {
+                if keymap.is_reserved(&accel) {
+                    return;
+                }
+            }
+        }
+    }
+
+    if cmd && !m.alt {
+        match key {
+            Key::A => return cmds.push(Command::SelectAll),
+            Key::C => return cmds.push(Command::Copy),
+            Key::X => return cmds.push(Command::Cut),
+            Key::Z | Key::Y => {
+                return cmds.push(if key == Key::Y && !shift {
+                    Command::Redo
+                } else {
+                    Command::Undo
+                });
+            }
+            Key::S => {
+                return cmds.push(if shift {
+                    Command::SaveAs
+                } else {
+                    Command::Save
+                });
+            }
+            Key::O => return cmds.push(Command::Open),
+            Key::N => return cmds.push(Command::New),
+            Key::W => return cmds.push(Command::Close),
+            Key::F => {
+                return cmds.push(if shift {
+                    Command::FindInFiles
+                } else {
+                    Command::Find
+                });
+            }
+            Key::H => return cmds.push(Command::Replace),
+            Key::G => return cmds.push(Command::GotoLine),
+            Key::D => return cmds.push(Command::DuplicateLine),
+            Key::L => return cmds.push(Command::DeleteLine),
+            Key::M => return cmds.push(Command::ToggleBookmark),
+            _ => {}
+        }
+    }
+
+    if m.alt && !cmd {
+        match key {
+            Key::ArrowUp => return cmds.push(Command::MoveLineUp),
+            Key::ArrowDown => return cmds.push(Command::MoveLineDown),
+            _ => {}
+        }
+    }
+
+    match key {
+        Key::F3 => {
+            return cmds.push(if shift {
+                Command::FindPrev
+            } else {
+                Command::FindNext
+            });
+        }
+        Key::F2 => {
+            return cmds.push(if shift {
+                Command::PrevBookmark
+            } else {
+                Command::NextBookmark
+            });
+        }
+        Key::PageUp if cmd => {
+            state.top_line = state.top_line.saturating_sub(metrics.view_rows);
+            return apply_motion(doc, state, Motion::PageUp, shift, metrics);
+        }
+        Key::PageDown if cmd => {
+            state.top_line += metrics.view_rows;
+            return apply_motion(doc, state, Motion::PageDown, shift, metrics);
+        }
+        Key::PageUp => {
+            state.top_line = state.top_line.saturating_sub(metrics.view_rows);
+            return apply_motion(doc, state, Motion::PageUp, shift, metrics);
+        }
+        Key::PageDown => {
+            state.top_line = (state.top_line + metrics.view_rows).min(doc.line_count());
+            return apply_motion(doc, state, Motion::PageDown, shift, metrics);
+        }
+        // Split-view shortcuts, checked before the motion table so the arrow
+        // keys are not also consumed as cursor moves.
+        Key::ArrowRight if cmd && m.shift => {
+            cmds.push(Command::SplitVertical);
+            return;
+        }
+        Key::ArrowDown if cmd && m.shift => {
+            cmds.push(Command::SplitHorizontal);
+            return;
+        }
+        Key::ArrowRight if cmd && m.alt => {
+            cmds.push(Command::MoveToOtherView);
+            return;
+        }
+        Key::Tab if cmd && !shift => {
+            cmds.push(Command::FocusOtherPane);
+            return;
+        }
+        _ => {}
+    }
+
+    let motion = match key {
+        Key::ArrowLeft if cmd => Some(Motion::WordLeft),
+        Key::ArrowLeft => Some(Motion::CharLeft),
+        Key::ArrowRight if cmd => Some(Motion::WordRight),
+        Key::ArrowRight => Some(Motion::CharRight),
+        Key::Home if cmd => Some(Motion::DocumentStart),
+        Key::Home => Some(Motion::LineStart),
+        Key::End if cmd => Some(Motion::DocumentEnd),
+        Key::End => Some(Motion::LineEnd),
+        Key::ArrowUp if cmd => Some(Motion::DocumentStart),
+        Key::ArrowUp => Some(Motion::LineUp),
+        Key::ArrowDown if cmd => Some(Motion::DocumentEnd),
+        Key::ArrowDown => Some(Motion::LineDown),
+        _ => None,
+    };
+    if let Some(motion) = motion {
+        apply_motion(doc, state, motion, shift, metrics);
+        auto_scroll(doc, state, rect, metrics);
+        return;
+    }
+
+    if doc.read_only {
+        return;
+    }
+    match key {
+        Key::Enter => {
+            let indent = leading_whitespace(doc, doc.caret);
+            let mut text = String::from("\n");
+            text.push_str(&indent);
+            doc.insert_text(&text, now);
+            state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
+        }
+        Key::Backspace => doc.backspace(now),
+        Key::Delete => doc.delete_forward(now),
+        Key::Tab => {
+            if shift {
+                doc.outdent(opts.tab_width, now);
+            } else {
+                doc.indent(now);
+            }
+        }
+        _ => {}
+    }
+    auto_scroll(doc, state, rect, metrics);
+}
+
+fn apply_motion(
+    doc: &mut Document,
+    state: &mut EditorState,
+    motion: Motion,
+    extend: bool,
+    metrics: &Metrics,
+) {
+    let from = if extend { doc.caret } else { caret_edge(doc) };
+    let cols = metrics.wrap_cols;
+    let lc = doc.rope.offset_to_line_col(from);
+    let to = match motion {
+        Motion::CharLeft => from.saturating_sub(1),
+        Motion::CharRight => (from + 1).min(doc.len()),
+        Motion::WordLeft => word_backward(doc, from),
+        Motion::WordRight => word_forward(doc, from),
+        // Home and End mean the start and end of the visual row when a line is
+        // wrapped, so a row in the middle of a long line is reachable.
+        Motion::LineStart => {
+            let row = crate::wrap::row_of_col(lc.col, cols);
+            let len = doc.rope.line_len(lc.line);
+            doc.rope
+                .line_col_to_offset(lc.line, crate::wrap::row_start(row, cols).min(len))
+        }
+        Motion::LineEnd => {
+            let row = crate::wrap::row_of_col(lc.col, cols);
+            let len = doc.rope.line_len(lc.line);
+            doc.rope
+                .line_col_to_offset(lc.line, crate::wrap::row_end(row, cols, len))
+        }
+        Motion::DocumentStart => 0,
+        Motion::DocumentEnd => doc.len(),
+        Motion::PageUp => visual_move(doc, state, lc, -(metrics.view_rows as isize), metrics),
+        Motion::PageDown => visual_move(doc, state, lc, metrics.view_rows as isize, metrics),
+        Motion::LineUp => visual_move(doc, state, lc, -1, metrics),
+        Motion::LineDown => visual_move(doc, state, lc, 1, metrics),
+    };
+    if extend {
+        doc.caret = to;
+    } else {
+        doc.set_caret(to);
+    }
+    // `visual_move` already applied the preferred column, clamped into the row
+    // it landed on; the document jumps keep the old behaviour.
+    let plain_vertical = matches!(motion, Motion::DocumentStart | Motion::DocumentEnd);
+    let lc2 = doc.rope.offset_to_line_col(doc.caret);
+    if plain_vertical {
+        let off = doc.rope.line_col_to_offset(lc2.line, state.target_col);
+        doc.caret = off;
+    } else if !matches!(
+        motion,
+        Motion::LineUp | Motion::LineDown | Motion::PageUp | Motion::PageDown
+    ) {
+        state.target_col = lc2.col;
+    }
+}
+
+/// Move by visual rows, then land on the preferred column within the row.
+/// With wrap off this is exactly a move by document lines.
+fn visual_move(
+    doc: &Document,
+    state: &mut EditorState,
+    lc: macpad_core::LineCol,
+    delta: isize,
+    metrics: &Metrics,
+) -> usize {
+    let cols = metrics.wrap_cols;
+    let len_of = |l: usize| visual_len(doc, l, metrics.tab_width);
+    let mut p = crate::wrap::VPos {
+        line: lc.line,
+        row: crate::wrap::row_of_col(lc.col, cols),
+    };
+    for _ in 0..delta.abs() {
+        p = if delta < 0 {
+            crate::wrap::row_up(p, cols, len_of(p.line.saturating_sub(1)))
+        } else {
+            crate::wrap::row_down(p, cols, len_of(p.line), doc.line_count())
+        };
+    }
+    let len = len_of(p.line);
+    let start = crate::wrap::row_start(p.row, cols).min(len);
+    let col = crate::wrap::clamp_col_to_row(start + state.target_col, p.row, cols, len);
+    doc.rope.line_col_to_offset(p.line, col)
+}
+
+/// Where motion starts: the near end of a selection, so Shift+arrows extend
+/// and plain arrows collapse to that end first.
+fn caret_edge(doc: &Document) -> usize {
+    match doc.selection() {
+        Some(r) => {
+            if doc.caret >= doc.anchor {
+                r.start
+            } else {
+                r.end
+            }
+        }
+        None => doc.caret,
+    }
+}
+
+fn word_forward(doc: &Document, off: usize) -> usize {
+    let len = doc.len();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut i = off;
+    while i < len && !is_word(doc.rope.char_at(i).unwrap_or(' ')) {
+        i += 1;
+    }
+    while i < len && is_word(doc.rope.char_at(i).unwrap_or(' ')) {
+        i += 1;
+    }
+    if i == off {
+        i = (i + 1).min(len);
+    }
+    i
+}
+
+fn word_backward(doc: &Document, off: usize) -> usize {
+    if off == 0 {
+        return 0;
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut i = off;
+    while i > 0 && !is_word(doc.rope.char_at(i - 1).unwrap_or(' ')) {
+        i -= 1;
+    }
+    while i > 0 && is_word(doc.rope.char_at(i - 1).unwrap_or(' ')) {
+        i -= 1;
+    }
+    if i == off {
+        i = i.saturating_sub(1);
+    }
+    i
+}
+
+fn leading_whitespace(doc: &Document, off: usize) -> String {
+    let line = doc.rope.offset_to_line_col(off).line;
+    let text = doc
+        .rope
+        .line_str(line)
+        .map(|s| s.into_owned())
+        .unwrap_or_default();
+    text.chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect()
+}
+
+// ---- scrollbars -------------------------------------------------------
+
+fn draw_vscroll(
+    painter: &egui::Painter,
+    rect: Rect,
+    state: &EditorState,
+    total: usize,
+    visible: usize,
+    color: egui::Color32,
+) {
+    if total <= visible {
+        return;
+    }
+    let track_w = 8.0;
+    let track = Rect::from_min_max(
+        Pos2::new(rect.right() - track_w, rect.top()),
+        Pos2::new(rect.right(), rect.bottom()),
+    );
+    let frac = visible as f32 / total as f32;
+    let thumb_h = (track.height() * frac).max(24.0);
+    let max_top = (total - visible) as f32;
+    let t = if max_top > 0.0 {
+        (state.top_line as f32 / max_top).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let y0 = track.top() + (track.height() - thumb_h) * t;
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(track.left(), y0),
+            Pos2::new(track.right(), y0 + thumb_h),
+        ),
+        2.0,
+        color,
+    );
+}
+
+fn draw_hscroll(
+    painter: &egui::Painter,
+    rect: Rect,
+    state: &EditorState,
+    doc: &Document,
+    char_width: f32,
+    color: egui::Color32,
+) {
+    let content_w = max_line_cols(doc) as f32 * char_width;
+    let view_w = rect.width();
+    if content_w <= view_w {
+        return;
+    }
+    let track_h = 8.0;
+    let track = Rect::from_min_max(
+        Pos2::new(rect.left(), rect.bottom() - track_h),
+        Pos2::new(rect.right(), rect.bottom()),
+    );
+    let frac = (view_w / content_w).min(1.0);
+    let thumb_w = (track.width() * frac).max(24.0);
+    let max_scroll = (content_w - view_w).max(0.0);
+    let t = if max_scroll > 0.0 {
+        (state.h_scroll / max_scroll).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let x0 = track.left() + (track.width() - thumb_w) * t;
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(x0, track.top()),
+            Pos2::new(x0 + thumb_w, track.bottom()),
+        ),
+        2.0,
+        color,
+    );
+}
+
+fn max_line_cols(doc: &Document) -> usize {
+    // Sampling keeps the scrollbar cheap on huge files; the exact maximum is
+    // only needed for pixel-perfect scrolling at the far right.
+    let count = doc.line_count();
+    let mut max = 0usize;
+    let step = (count / 4096).max(1);
+    let mut line = 0usize;
+    while line < count {
+        max = max.max(doc.rope.line_len(line));
+        line += step;
+    }
+    max
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_expand_to_tab_stops() {
+        assert_eq!(expand_tabs("\tx", 4), "    x");
+        assert_eq!(expand_tabs("ab\tc", 4), "ab  c");
+        assert_eq!(expand_tabs("abc\t", 2), "abc ");
+        assert_eq!(expand_tabs("no tabs", 4), "no tabs");
+    }
+
+    #[test]
+    fn word_motion_boundaries() {
+        let mut doc = Document::new();
+        doc.rope = macpad_core::Rope::from_text("foo_bar baz\nqux");
+        assert_eq!(word_forward(&doc, 0), 7);
+        assert_eq!(word_forward(&doc, 8), 11);
+        assert_eq!(word_backward(&doc, 11), 8);
+        assert_eq!(word_backward(&doc, 7), 0);
+    }
+
+    #[test]
+    fn caret_edge_picks_the_near_end() {
+        let mut doc = Document::new();
+        doc.rope = macpad_core::Rope::from_text("0123456789");
+        doc.set_selection(2, 6);
+        assert_eq!(caret_edge(&doc), 2);
+        doc.caret = 2;
+        doc.anchor = 6;
+        assert_eq!(caret_edge(&doc), 6);
+    }
+
+    #[test]
+    fn click_presses_count_up_only_within_the_window_and_at_one_spot() {
+        assert_eq!(click_generation(None, 1.0, 5, 0), 1);
+        assert_eq!(click_generation(Some((1.0, 5)), 1.2, 5, 1), 2);
+        assert_eq!(click_generation(Some((1.2, 5)), 1.4, 5, 2), 3);
+        // Just inside the window, and just past it.
+        assert_eq!(click_generation(Some((1.0, 5)), 1.44, 5, 1), 2);
+        assert_eq!(click_generation(Some((1.0, 5)), 1.46, 5, 1), 1);
+        // Same instant, different character: a caret move, not a word select.
+        assert_eq!(click_generation(Some((1.0, 5)), 1.05, 9, 1), 1);
+    }
+}

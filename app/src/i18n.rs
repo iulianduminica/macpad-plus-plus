@@ -1,0 +1,626 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Localization: a key → string table with English built in and locale files
+//! loaded from disk.
+//!
+//! Notepad++ ships a `localization\` folder of XML dictionaries. MacPad++ uses
+//! the same idea with JSON files: `{ "lang": "de", "strings": { ... } }`,
+//! loaded from `%APPDATA%\MacPad++\localization` (macOS:
+//! `~/Library/Application Support/MacPad++/localization`) and from a
+//! `localization` folder next to the executable. Any key a locale is missing
+//! falls back to English, so a partial translation is always usable.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
+
+use serde::Deserialize;
+
+/// Shape of a locale file.
+#[derive(Clone, Debug, Deserialize)]
+pub struct LocaleFile {
+    pub lang: String,
+    #[serde(default)]
+    pub strings: HashMap<String, String>,
+}
+
+/// One language's strings, with English underneath as a fallback.
+#[derive(Clone, Debug, Default)]
+pub struct Translator {
+    lang: String,
+    strings: HashMap<String, String>,
+}
+
+impl Translator {
+    pub fn english() -> Self {
+        Self {
+            lang: "en".into(),
+            strings: ENGLISH
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        }
+    }
+
+    pub fn lang(&self) -> &str {
+        &self.lang
+    }
+
+    /// English plus one locale file; keys the locale lacks keep English.
+    pub fn with_locale(locale: &LocaleFile) -> Self {
+        let mut strings: HashMap<String, String> = ENGLISH
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect();
+        for (k, v) in &locale.strings {
+            strings.insert(k.clone(), v.clone());
+        }
+        Self {
+            lang: locale.lang.clone(),
+            strings,
+        }
+    }
+
+    /// Look a key up. Returns the key itself when nothing matches, which makes
+    /// a missing translation visible instead of blank.
+    pub fn tr(&self, key: &str) -> String {
+        match self.strings.get(key) {
+            Some(s) => s.clone(),
+            None => key.to_string(),
+        }
+    }
+
+    /// Look up and substitute `{name}` placeholders.
+    pub fn trf(&self, key: &str, args: &[(&str, &str)]) -> String {
+        let mut out = self.tr(key);
+        for (name, value) in args {
+            out = out.replace(&format!("{{{name}}}"), value);
+        }
+        out
+    }
+
+    /// Languages offered by the locale files in `dirs`, in file-name order.
+    pub fn available(dirs: &[PathBuf]) -> Vec<String> {
+        let mut langs = Vec::new();
+        for dir in dirs {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    if !langs.iter().any(|l| l == stem) {
+                        langs.push(stem.to_string());
+                    }
+                }
+            }
+        }
+        langs.sort();
+        langs
+    }
+
+    /// Load `lang` from the first directory that has it.
+    pub fn load(lang: &str, dirs: &[PathBuf]) -> Option<Self> {
+        if lang == "en" {
+            return Some(Self::english());
+        }
+        for dir in dirs {
+            let path = dir.join(format!("{lang}.json"));
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            match serde_json::from_str::<LocaleFile>(&text) {
+                Ok(locale) => return Some(Self::with_locale(&locale)),
+                Err(e) => {
+                    eprintln!("MacPad++: ignoring {}: {e}", path.display());
+                    return None;
+                }
+            }
+        }
+        None
+    }
+}
+
+static CURRENT: OnceLock<RwLock<Translator>> = OnceLock::new();
+
+fn slot() -> &'static RwLock<Translator> {
+    CURRENT.get_or_init(|| RwLock::new(Translator::english()))
+}
+
+pub fn set_translator(translator: Translator) {
+    *slot().write().expect("i18n lock poisoned") = translator;
+}
+
+pub fn language() -> String {
+    slot()
+        .read()
+        .expect("i18n lock poisoned")
+        .lang()
+        .to_string()
+}
+
+/// Translate a key in the current language.
+pub fn t(key: &str) -> String {
+    slot().read().expect("i18n lock poisoned").tr(key)
+}
+
+/// Translate and substitute `{name}` placeholders.
+pub fn trf(key: &str, args: &[(&str, &str)]) -> String {
+    slot().read().expect("i18n lock poisoned").trf(key, args)
+}
+
+/// Native names for the language picker.
+pub fn language_name(code: &str) -> String {
+    let name = match code {
+        "en" => "English",
+        "de" => "Deutsch",
+        "fr" => "Français",
+        "es" => "Español",
+        "it" => "Italiano",
+        "pt" => "Português",
+        "nl" => "Nederlands",
+        "pl" => "Polski",
+        "ru" => "Русский",
+        "uk" => "Українська",
+        "tr" => "Türkçe",
+        "zh-CN" => "简体中文",
+        "zh-TW" => "繁體中文",
+        "ja" => "日本語",
+        "ko" => "한국어",
+        "cs" => "Čeština",
+        "hu" => "Magyar",
+        "sv" => "Svenska",
+        other => return other.to_string(),
+    };
+    name.to_string()
+}
+
+/// The dictionaries shipped in the source tree: `macpad/localization`.
+pub fn shipped_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("localization"))
+        .unwrap_or_else(|| PathBuf::from("localization"))
+}
+
+/// Directories searched for locale files: the user's config folder, next to
+/// the executable, and the source tree during development.
+pub fn locale_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    dirs.push(crate::settings::Settings::config_dir().join("localization"));
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            dirs.push(dir.join("localization"));
+            // macOS bundle: Contents/MacOS/macpad -> Contents/Resources/localization
+            if let Some(resources) = dir
+                .parent()
+                .map(|p| p.join("Resources").join("localization"))
+            {
+                dirs.push(resources);
+            }
+        }
+    }
+    dirs.push(shipped_dir());
+    dirs
+}
+
+/// Every key the UI asks for, with its English text. Locales translate these.
+const ENGLISH: &[(&str, &str)] = &[
+    // Menus
+    ("menu.file", "File"),
+    ("menu.edit", "Edit"),
+    ("menu.view", "View"),
+    ("menu.language", "Language"),
+    ("menu.encoding", "Encoding"),
+    ("menu.settings", "Settings"),
+    ("menu.help", "?"),
+    ("file.new", "New"),
+    ("file.open", "Open..."),
+    ("file.open_recent", "Open Recent"),
+    ("file.save", "Save"),
+    ("file.save_as", "Save As..."),
+    ("file.save_all", "Save All"),
+    ("file.reload", "Reload from Disk"),
+    ("dlg.disk_title", "File changed on disk"),
+    (
+        "dlg.disk_body",
+        "{name} was changed by another program. Reload it and lose your edits?",
+    ),
+    ("dlg.reload", "Reload"),
+    ("dlg.keep", "Keep my edits"),
+    ("msg.reloaded", "Reloaded {n} file(s) changed on disk"),
+    ("msg.reload_failed", "Could not reload: {error}"),
+    ("msg.reload_no_path", "Nothing to reload: no file yet"),
+    ("file.close", "Close"),
+    ("file.exit", "Exit"),
+    ("edit.undo", "Undo"),
+    ("edit.redo", "Redo"),
+    ("edit.cut", "Cut"),
+    ("edit.copy", "Copy"),
+    ("edit.paste", "Paste"),
+    ("edit.select_all", "Select All"),
+    ("edit.duplicate_line", "Duplicate Line"),
+    ("edit.delete_line", "Delete Line"),
+    ("edit.move_up", "Move Line Up"),
+    ("edit.move_down", "Move Line Down"),
+    ("edit.indent", "Indent"),
+    ("edit.outdent", "Outdent"),
+    ("edit.find", "Find..."),
+    ("edit.replace", "Replace..."),
+    ("edit.find_in_files", "Find in Files..."),
+    ("edit.find_next", "Find next"),
+    ("edit.find_prev", "Find previous"),
+    ("edit.goto_line", "Go to Line..."),
+    ("edit.toggle_bookmark", "Toggle Bookmark"),
+    ("edit.next_bookmark", "Next Bookmark"),
+    ("edit.prev_bookmark", "Previous Bookmark"),
+    ("view.word_wrap", "Word Wrap"),
+    ("view.line_numbers", "Show Line Numbers"),
+    ("view.read_only", "Read Only"),
+    ("view.font_increase", "Increase Font"),
+    ("view.font_decrease", "Decrease Font"),
+    ("view.font_reset", "Reset Font"),
+    ("view.split_vertical", "Split into Two Views"),
+    ("view.split_horizontal", "Split Stacked"),
+    ("view.move_to_other", "Move to Other View"),
+    ("view.close_other", "Close Other View"),
+    ("view.switch_pane", "Switch Pane"),
+    ("language.auto_detect", "Auto-detect"),
+    ("encoding.convert_utf8", "Convert to UTF-8"),
+    ("encoding.convert_utf8_bom", "Convert to UTF-8 BOM"),
+    ("encoding.convert_utf16le", "Convert to UTF-16 LE"),
+    ("encoding.convert_utf16be", "Convert to UTF-16 BE"),
+    ("encoding.convert_ansi", "Convert to ANSI"),
+    ("encoding.eol_windows", "Convert to Windows (CR LF)"),
+    ("encoding.eol_unix", "Convert to Unix (LF)"),
+    ("encoding.eol_mac", "Convert to Macintosh (CR)"),
+    ("settings.theme_dark", "Dark"),
+    ("settings.theme_light", "Light"),
+    ("settings.theme_system", "Follow system"),
+    ("settings.confirm_close", "Confirm closing unsaved files"),
+    (
+        "settings.restore_session",
+        "Restore previous session on startup",
+    ),
+    ("settings.language", "Language"),
+    ("settings.settings_location", "Settings file location"),
+    ("help.about", "About MacPad++"),
+    // Find / Replace / Find in Files
+    ("find.title", "Find"),
+    ("replace.title", "Replace"),
+    ("find.what", "Find what:"),
+    ("find.replace_with", "Replace:"),
+    ("find.mode_normal", "Normal"),
+    ("find.mode_extended", "Extended"),
+    ("find.mode_regex", "Regular expression"),
+    ("find.case", "Match case"),
+    ("find.word", "Whole word"),
+    ("find.wrap", "Wrap around"),
+    ("find.dotall", ". matches newline"),
+    ("find.next", "Find next"),
+    ("find.prev", "Find previous"),
+    ("find.replace", "Replace"),
+    ("find.replace_all", "Replace all"),
+    ("find.count", "Count"),
+    (
+        "find.regex_hint",
+        "Regex supports look-ahead and look-behind, $1 groups in the replacement.",
+    ),
+    ("fif.title", "Find in Files"),
+    ("fif.directory", "Directory:"),
+    ("fif.browse", "..."),
+    ("fif.filters", "Filters:"),
+    ("fif.exclude", "Exclude:"),
+    ("fif.recursive", "In all sub-folders"),
+    ("fif.search", "Search"),
+    ("fif.stop", "Stop"),
+    ("fif.clear", "Clear results"),
+    ("fif.results", "Search results: {n}"),
+    ("fif.scanning", "scanning {n} files..."),
+    ("fif.hide", "Hide"),
+    // Status and messages
+    ("status.ready", "Ready"),
+    ("status.ln_col", "Ln {ln}, Col {col}"),
+    ("status.sel", "Sel {n}"),
+    ("status.lines", "{n} lines"),
+    ("status.modified", "Modified"),
+    ("status.saved", "Saved"),
+    ("status.read_only", "Read Only"),
+    ("status.plain_text", "Plain Text"),
+    ("dlg.exit_title", "Unsaved changes"),
+    (
+        "dlg.exit_body",
+        "{n} document(s) have unsaved changes. Save before exiting?",
+    ),
+    ("dlg.save_all", "Save all"),
+    ("status.no_highlight", "no highlighting: file too large"),
+    ("msg.not_found", "Not found"),
+    ("msg.replaced", "Replaced"),
+    ("msg.replaced_n", "Replaced {n}"),
+    ("msg.replaced_n_occurrences", "Replaced {n} occurrence(s)"),
+    ("msg.matches_n", "{n} match(es)"),
+    ("msg.line_n", "Line {n}"),
+    ("msg.searching", "Searching..."),
+    ("msg.empty_pattern", "empty search pattern"),
+    ("msg.no_directory", "Choose a directory first"),
+    ("msg.not_a_directory", "Not a directory: {path}"),
+    (
+        "msg.scan_summary",
+        "{matches} match(es) in {files} file(s), {ms} ms",
+    ),
+    ("msg.scan_progress", "{files} files, {matches} matches"),
+    ("msg.already_open", "Already open: {path}"),
+    ("msg.cannot_open", "Cannot open {path}: {error}"),
+    ("msg.saved", "Saved {path}"),
+    ("msg.save_failed", "Save failed: {error}"),
+    ("msg.opened", "Opened {path} ({lang})"),
+    ("msg.saved_n", "Saved {n} document(s)"),
+    ("msg.saved_n_failed", "Saved {n}, failed: {errors}"),
+    ("msg.encoding", "Encoding: {name}"),
+    ("msg.eol", "Line endings: {name}"),
+    ("msg.language", "Language: {name}"),
+    ("msg.editable", "Editable"),
+    (
+        "msg.unsaved_exit",
+        "Unsaved documents remain — close the tabs first",
+    ),
+    ("msg.settings_path", "Settings: {path}"),
+    ("msg.session_restored", "Restored {n} document(s)"),
+    (
+        "msg.session_skipped",
+        "{n} document(s) from the last session are missing",
+    ),
+    ("msg.split_opened", "Split view: two panes"),
+    ("msg.split_closed", "Single view"),
+    ("msg.moved_to_other_view", "Moved to the other view"),
+    (
+        "msg.split_needed",
+        "Open a second view first (View ▸ Split into Two Views)",
+    ),
+    ("msg.udl_loaded", "{n} user-defined language(s) loaded"),
+    ("msg.udl_broken", "userDefineLang.xml: {error}"),
+    ("tray.show_hide", "Show / hide MacPad++"),
+    ("tray.new", "New file"),
+    ("tray.open", "Open..."),
+    ("tray.quit", "Quit"),
+    ("settings.tray_icon", "Show tray icon"),
+    ("settings.close_to_tray", "Close button hides to tray"),
+    (
+        "msg.tray_hidden",
+        "Hidden to the tray — use the tray icon to restore",
+    ),
+    ("msg.tray_failed", "Tray icon unavailable: {error}"),
+    ("msg.tray_ready", "Tray icon ready"),
+    ("menu.plugins", "Plugins"),
+    (
+        "settings.load_plugins",
+        "Load plugins from the plugins folder",
+    ),
+    (
+        "msg.plugins_restart",
+        "Restart MacPad++ to apply the plugin setting",
+    ),
+    (
+        "msg.plugins_loaded",
+        "{n} plugin(s) loaded, {errors} failed",
+    ),
+    ("msg.plugin_ran", "Plugin command ran"),
+    ("msg.plugin_failed", "That plugin command cannot run here"),
+    ("tip.plugin_scintilla", "needs Scintilla"),
+    ("menu.shortcut_mapper", "Shortcut Mapper…"),
+    ("keymap.title", "Shortcut Mapper"),
+    ("keymap.hint", "Click Set, then press the keys you want"),
+    ("keymap.set", "Set"),
+    ("keymap.clear", "Clear"),
+    ("keymap.none", "none"),
+    ("keymap.reset", "Reset all to defaults"),
+    (
+        "keymap.reset_done",
+        "Shortcuts reset to the built-in defaults",
+    ),
+    ("keymap.save", "Save"),
+    ("keymap.saved", "Shortcuts saved"),
+    ("keymap.press_a_key", "Press a key… (Escape cancels)"),
+    ("keymap.cancelled", "Capture cancelled"),
+    ("keymap.bound", "{key} is now {cmd}"),
+    ("keymap.moved", "{key} is now {cmd} (was {old})"),
+    ("keymap.taken", "{key} was {cmd}; it has no shortcut now"),
+    ("keymap.cleared", "{key} cleared from {cmd}"),
+    (
+        "keymap.conflicts",
+        "{n} accelerator(s) are bound to more than one command",
+    ),
+    // Dialogs
+    ("dlg.goto_title", "Go to Line"),
+    ("dlg.goto_go", "Go"),
+    ("dlg.goto_hint", "Line 1–{n}"),
+    ("dlg.unsaved_title", "Unsaved changes"),
+    ("dlg.unsaved_body", "Save changes to {name} before closing?"),
+    ("dlg.save", "Save"),
+    ("dlg.dont_save", "Don't save"),
+    ("dlg.cancel", "Cancel"),
+    ("dlg.close", "Close"),
+    (
+        "about.tagline",
+        "A text editor for developers, rewritten in Rust.",
+    ),
+    ("about.based", "Based on the ideas of Notepad++ (GPL v3)."),
+    ("about.license", "Licensed under GPL-3.0-or-later."),
+    ("tip.unsaved", "Unsaved changes"),
+    ("tip.close_file", "Close this file"),
+    ("tip.new_file", "New file"),
+    ("tip.read_only", "Toggle read-only for this file"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn english_keys() -> HashSet<&'static str> {
+        ENGLISH.iter().map(|(k, _)| *k).collect()
+    }
+
+    #[test]
+    fn english_table_has_no_duplicate_keys() {
+        let mut seen = HashSet::new();
+        for (k, _) in ENGLISH {
+            assert!(seen.insert(*k), "duplicate key {k}");
+        }
+    }
+
+    #[test]
+    fn english_table_is_fully_populated() {
+        for (k, v) in ENGLISH {
+            assert!(!v.is_empty(), "empty value for {k}");
+            assert_ne!(*k, *v, "{k} maps to itself");
+        }
+        assert!(ENGLISH.len() > 60, "expected a full menu table");
+    }
+
+    #[test]
+    fn missing_key_falls_back_to_the_key() {
+        let tr = Translator::english();
+        assert_eq!(tr.tr("no.such.key"), "no.such.key");
+        assert_eq!(tr.tr("menu.file"), "File");
+    }
+
+    #[test]
+    fn placeholders_are_substituted() {
+        let tr = Translator::english();
+        assert_eq!(
+            tr.trf("status.ln_col", &[("ln", "12"), ("col", "3")]),
+            "Ln 12, Col 3"
+        );
+        assert_eq!(tr.trf("msg.replaced_n", &[("n", "7")]), "Replaced 7");
+        // Unknown placeholders are left alone.
+        assert_eq!(tr.trf("msg.replaced_n", &[]), "Replaced {n}");
+    }
+
+    #[test]
+    fn a_locale_overrides_english_and_inherits_the_rest() {
+        let mut strings = HashMap::new();
+        strings.insert("menu.file".to_string(), "Datei".to_string());
+        let tr = Translator::with_locale(&LocaleFile {
+            lang: "de".into(),
+            strings,
+        });
+        assert_eq!(tr.tr("menu.file"), "Datei");
+        assert_eq!(tr.tr("menu.edit"), "Edit", "untranslated key falls back");
+        assert_eq!(tr.lang(), "de");
+        assert!(
+            tr.strings.len() >= ENGLISH.len(),
+            "the fallback is included"
+        );
+    }
+
+    #[test]
+    fn every_shipped_locale_parses_and_uses_known_keys() {
+        let dir = shipped_dir();
+        let entries =
+            std::fs::read_dir(&dir).unwrap_or_else(|_| panic!("missing {}", dir.display()));
+        let keys = english_keys();
+        let mut count = 0usize;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            count += 1;
+            let text = std::fs::read_to_string(&path).unwrap();
+            let locale: LocaleFile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert!(!locale.lang.is_empty(), "{} has no lang", path.display());
+            for k in locale.strings.keys() {
+                assert!(
+                    keys.contains(k.as_str()),
+                    "{}: unknown key {k}",
+                    path.display()
+                );
+            }
+        }
+        assert!(
+            count >= 3,
+            "expected at least 3 shipped locales, found {count}"
+        );
+    }
+
+    #[test]
+    fn every_key_the_ui_asks_for_exists_in_english() {
+        // The UI calls i18n::t("...") and i18n::trf("...", ...). Scan the
+        // sources so a typo in a key is a test failure, not a blank menu.
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let re = regex_lite();
+        let keys = english_keys();
+        let mut used = 0usize;
+        for entry in std::fs::read_dir(&src).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            // This module's own doc examples mention keys; they are not UI use.
+            if path.file_name().and_then(|n| n.to_str()) == Some("i18n.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for cap in re.captures_iter(&text) {
+                let key = &cap[1];
+                assert!(
+                    keys.contains(key),
+                    "{}: {key} is not in the English table",
+                    path.display()
+                );
+                used += 1;
+            }
+        }
+        assert!(used > 40, "expected the UI to use many keys, found {used}");
+    }
+
+    /// Minimal scanner: `i18n::t("key")` / `i18n::trf("key"`.
+    fn regex_lite() -> regex::Regex {
+        regex::Regex::new(r#"i18n::t[rf]*\(\s*"([a-z][a-z0-9_.]*)""#).unwrap()
+    }
+
+    #[test]
+    fn locale_discovery_finds_the_shipped_files() {
+        let dirs = vec![shipped_dir()];
+        let langs = Translator::available(&dirs);
+        assert!(langs.iter().any(|l| l == "de"), "langs: {langs:?}");
+        let tr = Translator::load("de", &dirs).expect("de.json should load");
+        assert_eq!(tr.tr("menu.file"), "Datei");
+        assert!(Translator::load("xx", &dirs).is_none());
+        assert_eq!(
+            Translator::load("en", &dirs).unwrap().tr("menu.file"),
+            "File"
+        );
+    }
+
+    #[test]
+    fn language_names_are_native() {
+        assert_eq!(language_name("de"), "Deutsch");
+        assert_eq!(language_name("zh-CN"), "简体中文");
+        assert_eq!(language_name("xx"), "xx");
+    }
+
+    #[test]
+    fn the_global_translator_can_be_switched() {
+        set_translator(Translator::english());
+        assert_eq!(t("menu.file"), "File");
+        set_translator(Translator::with_locale(&LocaleFile {
+            lang: "fr".into(),
+            strings: [("menu.file".to_string(), "Fichier".to_string())]
+                .into_iter()
+                .collect(),
+        }));
+        assert_eq!(t("menu.file"), "Fichier");
+        assert_eq!(language(), "fr");
+        set_translator(Translator::english());
+        assert_eq!(t("menu.file"), "File");
+    }
+}

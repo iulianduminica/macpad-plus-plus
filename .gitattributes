@@ -1,0 +1,11 @@
+# Normalise line endings so the tree is identical on Windows and macOS.
+#
+# tools/package-macos.sh runs under bash on the macOS runner: a CRLF checkout
+# would break it. PowerShell reads LF scripts happily, so nothing needs CRLF.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.dll binary
+*.exe binary
+*.dmg binary
+*.zip binary

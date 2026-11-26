@@ -1,0 +1,935 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A file being edited: rope + caret/selection + undo + encoding + EOL.
+//!
+//! All offsets exposed here are character offsets into the rope. View state
+//! (scroll position, visible lines) deliberately lives in the text widget, not
+//! here, so the same document can be shown in a split view.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::io;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use crate::edit::{Edit, Transaction, UndoStack};
+use crate::encoding::{Eol, TextEncoding, decode_text, encode_text};
+use crate::rope::{LineCol, Rope};
+
+/// Refuse to load files bigger than this by default (512 MiB).
+pub const DEFAULT_SIZE_LIMIT: u64 = 512 * 1024 * 1024;
+
+/// Everything that can go wrong while loading or saving a document.
+#[derive(Debug)]
+pub enum DocError {
+    Io {
+        path: PathBuf,
+        source: io::Error,
+    },
+    TooLarge {
+        path: PathBuf,
+        size: u64,
+        limit: u64,
+    },
+    IsADirectory {
+        path: PathBuf,
+    },
+    NoPath,
+}
+
+impl fmt::Display for DocError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
+            Self::TooLarge { path, size, limit } => write!(
+                f,
+                "{} is {size} bytes, over the {limit} byte limit",
+                path.display()
+            ),
+            Self::IsADirectory { path } => write!(f, "{} is a directory", path.display()),
+            Self::NoPath => write!(f, "document has no file name yet"),
+        }
+    }
+}
+
+impl std::error::Error for DocError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+/// Which way to move a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveDir {
+    Up,
+    Down,
+}
+
+/// One open file.
+#[derive(Clone, Debug)]
+pub struct Document {
+    pub rope: Rope,
+    pub path: Option<PathBuf>,
+    pub encoding: TextEncoding,
+    pub eol: Eol,
+    pub undo: UndoStack,
+    /// Caret position, as a char offset.
+    pub caret: usize,
+    /// Other end of the selection. The selection is `min(anchor, caret)` ..
+    /// `max(anchor, caret)`; an empty selection means the caret is alone.
+    pub anchor: usize,
+    pub bookmarks: BTreeSet<usize>,
+    pub wrap: bool,
+    pub read_only: bool,
+    pub size_limit: u64,
+    /// Byte size of the file on disk as last read or written.
+    pub disk_size: Option<u64>,
+    /// Modification time of that same read or write, so an edit by another
+    /// program can be noticed.
+    pub disk_mtime: Option<std::time::SystemTime>,
+    /// Set when something that does not go through the undo stack changed the
+    /// bytes that will be written (encoding, EOL style).
+    dirty_flag: bool,
+    /// Serial number for untitled documents ("New 1", "New 2", ...).
+    pub untitled_index: usize,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Document {
+    pub fn new() -> Self {
+        Self {
+            rope: Rope::new(),
+            path: None,
+            encoding: TextEncoding::Utf8,
+            eol: Eol::default(),
+            undo: UndoStack::new(),
+            caret: 0,
+            anchor: 0,
+            bookmarks: BTreeSet::new(),
+            wrap: false,
+            read_only: false,
+            size_limit: DEFAULT_SIZE_LIMIT,
+            disk_size: None,
+            disk_mtime: None,
+            dirty_flag: false,
+            untitled_index: 0,
+        }
+    }
+
+    pub fn with_size_limit(mut self, limit: u64) -> Self {
+        self.size_limit = limit;
+        self
+    }
+
+    // ---- geometry -------------------------------------------------------
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.rope.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.rope.is_empty()
+    }
+
+    #[inline]
+    pub fn line_count(&self) -> usize {
+        self.rope.line_count()
+    }
+
+    #[inline]
+    pub fn caret_line_col(&self) -> LineCol {
+        self.rope.offset_to_line_col(self.caret)
+    }
+
+    pub fn text(&self) -> String {
+        self.rope.text()
+    }
+
+    /// The non-empty selection, or `None` when the caret is alone.
+    pub fn selection(&self) -> Option<Range<usize>> {
+        let (a, b) = (self.anchor.min(self.caret), self.anchor.max(self.caret));
+        (a < b).then_some(a..b)
+    }
+
+    #[inline]
+    pub fn has_selection(&self) -> bool {
+        self.selection().is_some()
+    }
+
+    /// Move the caret and drop the selection.
+    pub fn set_caret(&mut self, off: usize) {
+        let off = off.min(self.rope.len());
+        self.caret = off;
+        self.anchor = off;
+    }
+
+    /// Set a selection; `end` becomes the caret.
+    pub fn set_selection(&mut self, start: usize, end: usize) {
+        self.anchor = start.min(self.rope.len());
+        self.caret = end.min(self.rope.len());
+    }
+
+    pub fn select_all(&mut self) {
+        self.anchor = 0;
+        self.caret = self.rope.len();
+    }
+
+    /// Char range of the word containing (or nearest to) `off`.
+    pub fn word_range_at(&self, off: usize) -> Range<usize> {
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let len = self.rope.len();
+        if len == 0 {
+            return 0..0;
+        }
+        let at = off.min(len - 1);
+        if !is_word(self.rope.char_at(at).unwrap_or(' ')) {
+            // Not on a word: return the single character under the caret.
+            return at..at + 1;
+        }
+        let mut start = at;
+        while start > 0 && is_word(self.rope.char_at(start - 1).unwrap_or(' ')) {
+            start -= 1;
+        }
+        let mut end = at + 1;
+        while end < len && is_word(self.rope.char_at(end).unwrap_or(' ')) {
+            end += 1;
+        }
+        start..end
+    }
+
+    pub fn select_word_at(&mut self, off: usize) {
+        let r = self.word_range_at(off);
+        self.set_selection(r.start, r.end);
+    }
+
+    /// Char range of the whole line containing `off`, terminator included.
+    pub fn line_range_including_eol(&self, off: usize) -> Range<usize> {
+        let ix = self.rope.line_index();
+        let line = ix.line_of(off.min(self.rope.len()));
+        let start = ix.starts[line];
+        let end = match ix.starts.get(line + 1) {
+            Some(&next) => next,
+            None => self.rope.len(),
+        };
+        start..end
+    }
+
+    pub fn select_line_at(&mut self, off: usize) {
+        let r = self.line_range_including_eol(off);
+        self.set_selection(r.start, r.end);
+    }
+
+    /// Lines covered by the selection, else the caret line.
+    pub fn selected_line_range(&self) -> Range<usize> {
+        let ix = self.rope.line_index();
+        match self.selection() {
+            Some(r) => {
+                let first = ix.line_of(r.start);
+                // A selection ending exactly at a line start does not include
+                // that line, matching editor conventions.
+                let last = ix.line_of(r.end - 1);
+                first..last + 1
+            }
+            None => {
+                let line = ix.line_of(self.caret);
+                line..line + 1
+            }
+        }
+    }
+
+    pub fn goto_line(&mut self, line: usize) {
+        let line = line.min(self.line_count().saturating_sub(1));
+        self.set_caret(self.rope.line_start(line).unwrap_or(0));
+    }
+
+    pub fn toggle_bookmark(&mut self) {
+        let line = self.caret_line_col().line;
+        if !self.bookmarks.remove(&line) {
+            self.bookmarks.insert(line);
+        }
+    }
+
+    // ---- editing --------------------------------------------------------
+
+    /// Apply one edit, record its inverse, and put the caret at `caret`.
+    pub fn apply_edit(&mut self, edit: Edit, caret: usize, now: Instant) {
+        if edit.is_empty() {
+            return;
+        }
+        self.apply_transaction(Transaction::from_edits([edit]), caret, now);
+    }
+
+    /// Apply several edits as one undo step.
+    pub fn apply_transaction(&mut self, txn: Transaction, caret: usize, now: Instant) {
+        if txn.is_empty() {
+            return;
+        }
+        txn.apply(&mut self.rope);
+        self.undo.record(txn, now);
+        let caret = caret.min(self.rope.len());
+        self.caret = caret;
+        self.anchor = caret;
+    }
+
+    /// Insert `text` at the caret, replacing the selection if there is one.
+    /// CRLF and CR in the inserted text are normalised to `\n`.
+    pub fn insert_text(&mut self, text: &str, now: Instant) {
+        let text = crate::encoding::normalize_newlines(text);
+        let text = text.as_ref();
+        let mut txn = Transaction::new();
+        let mut caret = self.caret;
+        if let Some(sel) = self.selection() {
+            let removed = self.rope.remove(sel.clone());
+            txn.push(Edit::deletion(sel.start, removed));
+            caret = sel.start;
+        }
+        if !text.is_empty() {
+            self.rope.insert(caret, text);
+            txn.push(Edit::insertion(caret, text));
+            caret += text.chars().count();
+        }
+        self.undo.record(txn, now);
+        let caret = caret.min(self.rope.len());
+        self.caret = caret;
+        self.anchor = caret;
+    }
+
+    /// Insert `text` at `at` without moving the caret (used by plugins).
+    pub fn insert_at(&mut self, at: usize, text: &str, now: Instant) {
+        let text = crate::encoding::normalize_newlines(text);
+        let at = at.min(self.rope.len());
+        let chars = text.chars().count();
+        self.apply_edit(Edit::insertion(at, text.into_owned()), at + chars, now);
+    }
+
+    pub fn delete_selection(&mut self, now: Instant) {
+        let Some(sel) = self.selection() else { return };
+        self.apply_edit(
+            Edit::deletion(sel.start, self.rope.slice(sel.clone())),
+            sel.start,
+            now,
+        );
+    }
+
+    /// Backspace: delete the selection, else the character before the caret.
+    pub fn backspace(&mut self, now: Instant) {
+        if self.has_selection() {
+            self.delete_selection(now);
+            return;
+        }
+        if self.caret == 0 {
+            return;
+        }
+        let at = self.caret - 1;
+        let removed = self.rope.slice(at..self.caret);
+        self.apply_edit(Edit::deletion(at, removed), at, now);
+    }
+
+    /// Delete key: delete the selection, else the character after the caret.
+    pub fn delete_forward(&mut self, now: Instant) {
+        if self.has_selection() {
+            self.delete_selection(now);
+            return;
+        }
+        if self.caret >= self.rope.len() {
+            return;
+        }
+        let at = self.caret;
+        let removed = self.rope.slice(at..at + 1);
+        self.apply_edit(Edit::deletion(at, removed), at, now);
+    }
+
+    /// Delete the whole caret line, terminator included.
+    pub fn delete_line(&mut self, now: Instant) {
+        let r = self.line_range_including_eol(self.caret);
+        if r.is_empty() {
+            return;
+        }
+        let removed = self.rope.slice(r.clone());
+        self.apply_edit(Edit::deletion(r.start, removed), r.start, now);
+    }
+
+    /// Copy the caret line (or the selection's lines) directly below.
+    pub fn duplicate_line(&mut self, now: Instant) {
+        let lines = self.selected_line_range();
+        let start = self.rope.line_start(lines.start).unwrap_or(0);
+        let end = self.rope.line_start(lines.end).unwrap_or(self.rope.len());
+        if start >= end {
+            return;
+        }
+        let block = self.rope.slice(start..end);
+        let block_len = block.chars().count();
+        self.apply_edit(Edit::insertion(end, block), self.caret + block_len, now);
+    }
+
+    /// Swap the caret line (or the selected block) with its neighbour.
+    pub fn move_line(&mut self, dir: MoveDir, now: Instant) {
+        let lines = self.selected_line_range();
+        let ix = self.rope.line_index();
+        let count = ix.line_count();
+
+        let (region, new_text, caret) = match dir {
+            MoveDir::Up if lines.start > 0 => {
+                let above_start = ix.starts[lines.start - 1];
+                let block_start = ix.starts[lines.start];
+                let block_end = ix.starts[lines.end].min(self.rope.len());
+                let block = self.rope.slice(block_start..block_end);
+                let above = self.rope.slice(above_start..block_start);
+                let merged = format!("{block}{above}");
+                (
+                    above_start..block_end,
+                    merged.clone(),
+                    above_start + (self.caret - block_start),
+                )
+            }
+            MoveDir::Down if lines.end < count => {
+                let block_start = ix.starts[lines.start];
+                let block_end = ix.starts[lines.end].min(self.rope.len());
+                let below_end = ix
+                    .starts
+                    .get(lines.end + 1)
+                    .copied()
+                    .unwrap_or(self.rope.len());
+                let block = self.rope.slice(block_start..block_end);
+                let below = self.rope.slice(block_end..below_end);
+                let merged = format!("{below}{block}");
+                let caret = block_start + below.chars().count() + (self.caret - block_start);
+                (block_start..below_end, merged, caret)
+            }
+            _ => return,
+        };
+
+        let old = self.rope.slice(region.clone());
+        let mut txn = Transaction::new();
+        txn.push(Edit::deletion(region.start, old));
+        txn.push(Edit::insertion(region.start, new_text));
+        self.apply_transaction(txn, caret, now);
+    }
+
+    /// Tab: indent every selected line, or insert a tab at the caret.
+    pub fn indent(&mut self, now: Instant) {
+        if !self.has_selection() {
+            self.insert_text("\t", now);
+            return;
+        }
+        let lines = self.selected_line_range();
+        let mut txn = Transaction::new();
+        let mut caret_shift = 0usize;
+        // Descending order: an insertion at a line start shifts every later
+        // offset, so edits must be applied from the bottom of the block up.
+        for line in lines.clone().rev() {
+            let at = self.rope.line_start(line).unwrap_or(0);
+            txn.push(Edit::insertion(at, "\t"));
+            if at < self.caret {
+                caret_shift += 1;
+            }
+        }
+        let caret = (self.caret + caret_shift).min(self.rope.len());
+        self.apply_transaction(txn, caret, now);
+    }
+
+    /// Shift+Tab: remove one leading tab, or up to `tab_width` spaces, from
+    /// every selected line.
+    pub fn outdent(&mut self, tab_width: usize, now: Instant) {
+        let lines = self.selected_line_range();
+        let mut txn = Transaction::new();
+        let mut removed_total = 0usize;
+        for line in lines.rev() {
+            let start = self.rope.line_start(line).unwrap_or(0);
+            let text = self
+                .rope
+                .line_str(line)
+                .map(|s| s.into_owned())
+                .unwrap_or_default();
+            let cut = if text.starts_with('\t') {
+                1
+            } else {
+                text.chars()
+                    .take_while(|c| *c == ' ')
+                    .count()
+                    .min(tab_width)
+            };
+            if cut > 0 {
+                let range = start..start + cut;
+                txn.push(Edit::deletion(range.start, self.rope.slice(range)));
+                if start < self.caret {
+                    removed_total += cut;
+                }
+            }
+        }
+        if txn.is_empty() {
+            return;
+        }
+        let caret = self.caret.saturating_sub(removed_total);
+        self.apply_transaction(txn, caret, now);
+    }
+
+    /// Replace the whole buffer (used by plugins and by "convert encoding").
+    pub fn set_text(&mut self, text: &str, now: Instant) {
+        let old = self.rope.text();
+        let new = text.to_string();
+        if old == new {
+            return;
+        }
+        let mut txn = Transaction::new();
+        txn.push(Edit::deletion(0, old));
+        txn.push(Edit::insertion(0, new.clone()));
+        self.apply_transaction(txn, new.chars().count().min(self.caret), now);
+    }
+
+    // ---- undo -----------------------------------------------------------
+
+    pub fn undo(&mut self, now: Instant) -> bool {
+        let _ = now;
+        let Some(inverse) = self.undo.undo(&mut self.rope) else {
+            return false;
+        };
+        let caret = inverse
+            .edits
+            .last()
+            .map(|e| match e.kind {
+                crate::edit::EditKind::Insert => e.end(),
+                crate::edit::EditKind::Delete => e.at,
+            })
+            .unwrap_or(0);
+        self.set_caret(caret);
+        true
+    }
+
+    pub fn redo(&mut self, now: Instant) -> bool {
+        let _ = now;
+        let Some(txn) = self.undo.redo(&mut self.rope) else {
+            return false;
+        };
+        let caret = txn
+            .edits
+            .last()
+            .map(|e| match e.kind {
+                crate::edit::EditKind::Insert => e.end(),
+                crate::edit::EditKind::Delete => e.at,
+            })
+            .unwrap_or(0);
+        self.set_caret(caret);
+        true
+    }
+
+    // ---- files ----------------------------------------------------------
+
+    /// Read `path` into this document, discarding undo history.
+    pub fn load(&mut self, path: &Path) -> Result<(), DocError> {
+        let meta = std::fs::metadata(path).map_err(|source| DocError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        if meta.is_dir() {
+            return Err(DocError::IsADirectory {
+                path: path.to_path_buf(),
+            });
+        }
+        if meta.len() > self.size_limit {
+            return Err(DocError::TooLarge {
+                path: path.to_path_buf(),
+                size: meta.len(),
+                limit: self.size_limit,
+            });
+        }
+        let bytes = std::fs::read(path).map_err(|source| DocError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let decoded = decode_text(&bytes);
+        self.rope = Rope::from_text(&decoded.text);
+        self.encoding = decoded.encoding;
+        self.eol = decoded.eol;
+        self.path = Some(path.to_path_buf());
+        self.disk_size = Some(bytes.len() as u64);
+        self.disk_mtime = meta.modified().ok();
+        self.read_only = meta.permissions().readonly();
+        self.undo.clear();
+        self.bookmarks.clear();
+        self.caret = 0;
+        self.anchor = 0;
+        self.dirty_flag = false;
+        self.undo.mark_saved();
+        Ok(())
+    }
+
+    /// Write the document, to `path` when given, else to its current file.
+    pub fn save(&mut self, path: Option<&Path>) -> Result<PathBuf, DocError> {
+        let target = path
+            .map(PathBuf::from)
+            .or_else(|| self.path.clone())
+            .ok_or(DocError::NoPath)?;
+        let text = self.rope.text();
+        let bytes = encode_text(&text, self.encoding.clone(), self.eol);
+        std::fs::write(&target, &bytes).map_err(|source| DocError::Io {
+            path: target.clone(),
+            source,
+        })?;
+        self.path = Some(target.clone());
+        self.disk_size = Some(bytes.len() as u64);
+        self.disk_mtime = std::fs::metadata(&target).and_then(|m| m.modified()).ok();
+        self.mark_saved();
+        Ok(target)
+    }
+
+    /// True when the file on disk no longer matches what this buffer was read
+    /// from or written to - a different size, or a newer modification time.
+    /// A file that has gone missing counts as changed, so the user learns that
+    /// rather than discovering it on save.
+    pub fn changed_on_disk(&self) -> bool {
+        let Some(path) = self.path.as_ref() else {
+            return false;
+        };
+        match std::fs::metadata(path) {
+            Ok(meta) => {
+                if self.disk_size != Some(meta.len()) {
+                    return true;
+                }
+                match (self.disk_mtime, meta.modified()) {
+                    (Some(known), Ok(now)) => now != known,
+                    // No mtime available from this filesystem: the size
+                    // comparison above is all there is.
+                    _ => false,
+                }
+            }
+            Err(_) => true,
+        }
+    }
+
+    // ---- state ----------------------------------------------------------
+
+    /// True when the buffer differs from the last saved state. Comparing the
+    /// undo sequence number against the save point means undoing back to the
+    /// save point clears the flag, as in Notepad++.
+    pub fn is_modified(&self) -> bool {
+        self.undo.is_dirty() || self.dirty_flag
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.undo.mark_saved();
+        self.dirty_flag = false;
+    }
+
+    /// Mark the buffer as having unsaved changes that did not go through the
+    /// undo stack — a restored draft, for instance.
+    pub fn mark_dirty(&mut self) {
+        self.dirty_flag = true;
+    }
+
+    pub fn set_encoding(&mut self, encoding: TextEncoding) {
+        if encoding != self.encoding {
+            self.encoding = encoding;
+            self.dirty_flag = true;
+        }
+    }
+
+    pub fn set_eol(&mut self, eol: Eol) {
+        if eol != self.eol {
+            self.eol = eol;
+            self.dirty_flag = true;
+        }
+    }
+
+    /// Name for the tab and the title bar.
+    pub fn display_name(&self) -> String {
+        match &self.path {
+            Some(p) => p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| p.display().to_string()),
+            None if self.untitled_index > 0 => format!("New {}", self.untitled_index),
+            None => "New".into(),
+        }
+    }
+
+    pub fn full_path_display(&self) -> String {
+        self.path
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| self.display_name())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(s: &str) -> Document {
+        let mut d = Document::new();
+        d.rope = Rope::from_text(s);
+        d.mark_saved();
+        d
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("macpad-test-{}-{name}", std::process::id()));
+        p
+    }
+
+    #[test]
+    fn typing_then_undo_restores_and_clears_modified() {
+        let mut d = doc("");
+        let t = Instant::now();
+        d.insert_text("hello", t);
+        assert_eq!(d.text(), "hello");
+        assert_eq!(d.caret, 5);
+        assert!(d.is_modified());
+        d.undo(t);
+        assert_eq!(d.text(), "");
+        assert!(
+            !d.is_modified(),
+            "undo back to the save point clears the flag"
+        );
+        d.redo(t);
+        assert_eq!(d.text(), "hello");
+        assert!(d.is_modified());
+    }
+
+    #[test]
+    fn typing_over_a_selection_is_one_undo_step() {
+        let mut d = doc("0123456789");
+        let t = Instant::now();
+        d.set_selection(2, 5);
+        d.insert_text("X", t);
+        assert_eq!(d.text(), "01X56789");
+        d.undo(t);
+        assert_eq!(d.text(), "0123456789");
+    }
+
+    #[test]
+    fn backspace_and_delete() {
+        let mut d = doc("abc");
+        let t = Instant::now();
+        d.set_caret(0);
+        d.backspace(t);
+        assert_eq!(d.text(), "abc");
+        d.set_caret(1);
+        d.backspace(t);
+        assert_eq!(d.text(), "bc");
+        assert_eq!(d.caret, 0);
+        d.set_caret(1);
+        d.delete_forward(t);
+        assert_eq!(d.text(), "b");
+        d.delete_forward(t);
+        assert_eq!(d.text(), "b");
+    }
+
+    #[test]
+    fn inserted_text_is_normalised_to_lf() {
+        let mut d = Document::new();
+        let t = Instant::now();
+        d.insert_text("one\r\ntwo\rthree\n", t);
+        assert_eq!(d.text(), "one\ntwo\nthree\n");
+        assert_eq!(d.line_count(), 4);
+    }
+
+    #[test]
+    fn word_ranges() {
+        let d = doc("let foo_bar = 42;");
+        assert_eq!(d.word_range_at(4), 4..11);
+        assert_eq!(d.word_range_at(10), 4..11);
+        assert_eq!(d.word_range_at(15), 14..16);
+        assert_eq!(d.word_range_at(3), 3..4);
+        assert_eq!(doc("").word_range_at(0), 0..0);
+    }
+
+    #[test]
+    fn duplicate_and_delete_line() {
+        let mut d = doc("one\ntwo\nthree\n");
+        let t = Instant::now();
+        d.set_caret(5); // inside "two"
+        d.duplicate_line(t);
+        assert_eq!(d.text(), "one\ntwo\ntwo\nthree\n");
+        d.undo(t);
+        assert_eq!(d.text(), "one\ntwo\nthree\n");
+        d.set_caret(5);
+        d.delete_line(t);
+        assert_eq!(d.text(), "one\nthree\n");
+    }
+
+    #[test]
+    fn move_line_up_and_down() {
+        let mut d = doc("a\nb\nc\n");
+        let t = Instant::now();
+        d.set_caret(2); // line 1 ("b")
+        d.move_line(MoveDir::Up, t);
+        assert_eq!(d.text(), "b\na\nc\n");
+        d.undo(t);
+        assert_eq!(d.text(), "a\nb\nc\n");
+        d.set_caret(2);
+        d.move_line(MoveDir::Down, t);
+        assert_eq!(d.text(), "a\nc\nb\n");
+    }
+
+    #[test]
+    fn indent_and_outdent_block() {
+        let mut d = doc("aa\nbb\ncc");
+        let t = Instant::now();
+        d.set_selection(0, 7);
+        d.indent(t);
+        assert_eq!(d.text(), "\taa\n\tbb\n\tcc");
+        d.set_selection(0, 10);
+        d.outdent(4, t);
+        assert_eq!(d.text(), "aa\nbb\ncc");
+        d.undo(t);
+        assert_eq!(d.text(), "\taa\n\tbb\n\tcc");
+    }
+
+    #[test]
+    fn outdent_strips_up_to_tab_width_spaces() {
+        let mut d = doc("    indented\n");
+        let t = Instant::now();
+        d.set_caret(6);
+        d.outdent(2, t);
+        assert_eq!(d.text(), "  indented\n");
+    }
+
+    #[test]
+    fn save_and_load_round_trip_keeps_encoding_and_eol() {
+        let path = tmp("roundtrip.txt");
+        let mut d = Document::new();
+        let t = Instant::now();
+        d.insert_text("one\r\ntwo\r\n", t); // typed text is normalised
+        assert_eq!(d.text(), "one\ntwo\n");
+        d.eol = Eol::CrLf;
+        d.encoding = TextEncoding::Utf8Bom;
+        let saved = d.save(Some(&path)).unwrap();
+        assert!(!d.is_modified());
+        let bytes = std::fs::read(&saved).unwrap();
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+        assert!(bytes.windows(2).any(|w| w == b"\r\n"));
+
+        let mut d2 = Document::new();
+        d2.load(&path).unwrap();
+        assert_eq!(d2.encoding, TextEncoding::Utf8Bom);
+        assert_eq!(d2.eol, Eol::CrLf);
+        assert_eq!(d2.text(), "one\ntwo\n");
+        assert!(!d2.is_modified());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn load_rejects_directories_and_oversized_files() {
+        let mut d = Document::new();
+        let dir_err = d.load(Path::new(".")).unwrap_err();
+        assert!(matches!(dir_err, DocError::IsADirectory { .. }));
+
+        let path = tmp("tiny-limit.txt");
+        std::fs::write(&path, b"0123456789").unwrap();
+        let mut d = Document::new().with_size_limit(4);
+        let err = d.load(&path).unwrap_err();
+        assert!(matches!(
+            err,
+            DocError::TooLarge {
+                size: 10,
+                limit: 4,
+                ..
+            }
+        ));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn set_text_is_undoable() {
+        let mut d = doc("old");
+        let t = Instant::now();
+        d.set_text("new", t);
+        assert_eq!(d.text(), "new");
+        d.undo(t);
+        assert_eq!(d.text(), "old");
+    }
+
+    #[test]
+    fn bookmarks_and_line_ranges() {
+        let mut d = doc("a\nb\nc");
+        d.set_caret(2);
+        d.toggle_bookmark();
+        assert!(d.bookmarks.contains(&1));
+        d.toggle_bookmark();
+        assert!(d.bookmarks.is_empty());
+        assert_eq!(d.line_range_including_eol(2), 2..4);
+        assert_eq!(d.line_range_including_eol(4), 4..5);
+    }
+
+    #[test]
+    fn display_names() {
+        let mut d = Document::new();
+        d.untitled_index = 3;
+        assert_eq!(d.display_name(), "New 3");
+        d.path = Some(PathBuf::from(r"C:\tmp\file.rs"));
+        assert_eq!(d.display_name(), "file.rs");
+    }
+
+    #[test]
+    fn mark_dirty_flags_changes_outside_the_undo_stack() {
+        let mut d = Document::new();
+        assert!(!d.is_modified());
+        d.mark_dirty();
+        assert!(d.is_modified(), "a restored draft counts as unsaved");
+        d.mark_saved();
+        assert!(!d.is_modified());
+    }
+
+    #[test]
+    fn an_edit_by_another_program_is_detected() {
+        let dir = std::env::temp_dir().join(format!("macpad-watch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("watched.txt");
+
+        std::fs::write(&path, "first version\n").expect("write v1");
+        let mut d = Document::new();
+        d.load(&path).expect("load v1");
+        assert!(!d.changed_on_disk(), "a file we just read has not changed");
+
+        // Someone else writes it.
+        std::fs::write(&path, "second version, longer\n").expect("write v2");
+        assert!(d.changed_on_disk(), "a write by another program is noticed");
+
+        // Reloading records the new state.
+        d.load(&path).expect("load v2");
+        assert!(!d.changed_on_disk(), "after a reload nothing is pending");
+
+        // An equal-length write: the size alone would miss it, the mtime does
+        // not. Skipped where the filesystem has no mtime to compare.
+        let same = "x".repeat("second version, longer\n".len());
+        std::fs::write(&path, &same).expect("write v3");
+        if d.disk_mtime.is_some() {
+            assert!(
+                d.changed_on_disk(),
+                "an equal-length write is still noticed"
+            );
+        }
+
+        // Our own save is not an external change.
+        d.load(&path).expect("load v3");
+        d.caret = d.rope.len();
+        d.insert_text(" edited", Instant::now());
+        d.save(None).expect("save");
+        assert!(
+            !d.changed_on_disk(),
+            "saving is not a change by someone else"
+        );
+
+        // A file that has gone missing is worth reporting.
+        std::fs::remove_file(&path).expect("remove");
+        assert!(d.changed_on_disk(), "a missing file is noticed");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

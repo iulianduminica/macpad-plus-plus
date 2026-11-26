@@ -1,0 +1,179 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Persistent settings, stored as TOML under the user's config directory.
+
+use std::fs;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    Dark,
+    Light,
+    #[default]
+    System,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowState {
+    pub width: f32,
+    pub height: f32,
+    pub maximized: bool,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            width: 1100.0,
+            height: 720.0,
+            maximized: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub font_size: f32,
+    pub tab_width: usize,
+    pub show_line_numbers: bool,
+    pub word_wrap: bool,
+    pub highlight_current_line: bool,
+    pub theme: Theme,
+    pub window: WindowState,
+    pub recent_files: Vec<PathBuf>,
+    pub max_recent_files: usize,
+    pub confirm_close_unsaved: bool,
+    /// UI language: "auto" (English) or a locale code such as "de" / "zh-CN".
+    pub language: String,
+    /// Reopen the previous session's documents at startup.
+    pub restore_session: bool,
+    /// How often the session is written while running, in seconds.
+    pub session_autosave_secs: u64,
+    /// Show a system tray icon with a menu.
+    pub tray_enabled: bool,
+    /// The window's close button hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
+    /// Load Notepad++-ABI plugins from `<config>/MacPad++/plugins`.
+    pub load_plugins: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            font_size: 14.0,
+            tab_width: 4,
+            show_line_numbers: true,
+            word_wrap: false,
+            highlight_current_line: true,
+            theme: Theme::System,
+            window: WindowState::default(),
+            recent_files: Vec::new(),
+            max_recent_files: 20,
+            confirm_close_unsaved: true,
+            language: "auto".into(),
+            restore_session: true,
+            session_autosave_secs: 30,
+            tray_enabled: true,
+            close_to_tray: false,
+            load_plugins: false,
+        }
+    }
+}
+
+impl Settings {
+    pub fn config_dir() -> PathBuf {
+        let base = dirs::config_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        base.join("MacPad++")
+    }
+
+    pub fn file_path() -> PathBuf {
+        Self::config_dir().join("settings.toml")
+    }
+
+    /// Load settings; a missing or broken file falls back to defaults, which
+    /// is what Notepad++ does with a corrupt config.
+    pub fn load() -> Self {
+        match fs::read_to_string(Self::file_path()) {
+            Ok(s) => {
+                // Windows editors, PowerShell included, like to prepend a BOM;
+                // the TOML parser rejects it.
+                let s = s.trim_start_matches('\u{feff}');
+                toml::from_str(s).unwrap_or_default()
+            }
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        let path = Self::file_path();
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let body =
+            toml::to_string_pretty(self).map_err(|e| std::io::Error::other(e.to_string()))?;
+        fs::write(path, body)
+    }
+
+    pub fn push_recent(&mut self, path: &PathBuf) {
+        self.recent_files.retain(|p| p != path);
+        self.recent_files.insert(0, path.clone());
+        self.recent_files.truncate(self.max_recent_files);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_round_trip_through_toml() {
+        let s = Settings::default();
+        let text = toml::to_string(&s).unwrap();
+        let back: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(back.font_size, s.font_size);
+        assert_eq!(back.tab_width, s.tab_width);
+        assert_eq!(back.theme, s.theme);
+    }
+
+    #[test]
+    fn partial_file_uses_defaults_for_missing_keys() {
+        let back: Settings = toml::from_str("font_size = 18.0\n").unwrap();
+        assert_eq!(back.font_size, 18.0);
+        assert_eq!(back.tab_width, 4);
+    }
+
+    #[test]
+    fn a_utf8_bom_is_tolerated() {
+        // PowerShell's Set-Content -Encoding UTF8 writes one. The TOML parser
+        // accepts it; the loader strips it as well so a stricter parser later
+        // cannot break startup.
+        let with_bom = "\u{feff}font_size = 18.0\n";
+        let direct: Settings = toml::from_str(with_bom).unwrap();
+        assert_eq!(direct.font_size, 18.0);
+        let trimmed = with_bom.trim_start_matches('\u{feff}');
+        let back: Settings = toml::from_str(trimmed).unwrap();
+        assert_eq!(back.font_size, 18.0);
+        assert_eq!(back.tab_width, 4);
+    }
+
+    #[test]
+    fn recent_files_are_deduped_and_capped() {
+        let mut s = Settings {
+            max_recent_files: 3,
+            ..Default::default()
+        };
+        for name in ["a", "b", "c", "d", "b"] {
+            s.push_recent(&PathBuf::from(name));
+        }
+        assert_eq!(s.recent_files.len(), 3);
+        assert_eq!(s.recent_files[0], PathBuf::from("b"));
+    }
+}

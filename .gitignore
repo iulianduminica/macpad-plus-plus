@@ -1,0 +1,10 @@
+# Build output.
+/target/
+/dist/
+
+# Verification screenshots produced by tools/shot.ps1.
+tools/*.png
+
+# Editor and OS noise.
+*.log
+.DS_Store

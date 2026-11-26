@@ -1,0 +1,2432 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The application shell: menus, tabs, status bar, dialogs, command dispatch.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use egui::{RichText, Ui, ViewportCommand, Visuals};
+use macpad_core::{Document, Eol, MoveDir, Rope, TextEncoding};
+
+use crate::commands::Command;
+use crate::find::FindState;
+use crate::i18n;
+use crate::session::{self, RestoreAction, Session, SessionDoc};
+use crate::settings::{Settings, Theme};
+use crate::split::{Split, SplitDir};
+use crate::textarea::{self, EditorOptions, EditorState};
+use crate::tray;
+
+/// One running MacPad++.
+pub struct MacPadApp {
+    pub docs: Vec<Document>,
+    pub views: Vec<EditorState>,
+    pub active: usize,
+    pub settings: Settings,
+    pub opts: EditorOptions,
+    pub status: String,
+    pub show_about: bool,
+    pub goto_open: bool,
+    pub goto_buffer: String,
+    /// Give the Go to Line field the keyboard, once, when the dialog opens.
+    pub goto_focus: bool,
+    /// Tab index whose unsaved changes need confirming.
+    pub close_target: Option<usize>,
+    pub untitled_seq: usize,
+    pub startup_files: Vec<PathBuf>,
+    /// Find / Replace / Find-in-Files state.
+    pub find: FindState,
+    /// Grammars and theme for syntax highlighting.
+    pub engine: macpad_syntax::SyntaxEngine,
+    /// System clipboard, used for the Edit > Paste menu item. Keyboard Ctrl+V
+    /// is delivered by the windowing system as a text event and needs none.
+    pub clipboard: Option<arboard::Clipboard>,
+    /// When the session was last written, for the autosave interval.
+    pub last_session_save: Option<Instant>,
+    /// Split view: which documents sit in which pane.
+    pub split: Split,
+    /// The system tray icon, once the event loop is running.
+    pub tray: Option<tray::Tray>,
+    /// Set when quitting through the tray, so close-to-tray does not veto it.
+    pub quitting: bool,
+    /// The user asked to exit and unsaved documents must be accounted for: the
+    /// window close is cancelled until the modal answers.
+    pub pending_exit: bool,
+    /// When the file watcher last looked at the disk.
+    pub watch_at: Instant,
+    /// Documents that changed on disk while holding unsaved edits. The modal
+    /// asks, per file, whether to reload and lose them.
+    pub externally_changed: Vec<usize>,
+    /// Whether the window is currently shown (the tray can hide it).
+    pub window_visible: bool,
+    /// The tray tooltip last set, so it is only rewritten when it changes.
+    pub tray_tooltip: String,
+    /// Loaded Notepad++-ABI plugins.
+    pub plugins: macpad_plugins::PluginHost,
+    /// Plugins that failed to load, with the reason, for the menu.
+    pub plugin_errors: Vec<(PathBuf, String)>,
+    /// The editable keyboard shortcuts.
+    pub keymap: crate::keymap::Keymap,
+    /// Settings ▸ Shortcut Mapper window.
+    pub show_keymap: bool,
+    /// The command whose shortcut is being captured from the keyboard.
+    pub capturing: Option<Command>,
+    /// A message from the last capture attempt, shown in the mapper.
+    pub capture_note: String,
+}
+
+impl MacPadApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
+        let settings = Settings::load();
+        // `settings` moves into the struct below, so read what is still needed
+        // after that first.
+        let theme = settings.theme;
+        apply_theme(&cc.egui_ctx, theme);
+        add_cjk_fonts(&cc.egui_ctx);
+        if let Some(tr) = i18n::Translator::load(&settings.language, &i18n::locale_dirs()) {
+            i18n::set_translator(tr);
+        }
+        let opts = EditorOptions {
+            font_size: settings.font_size,
+            tab_width: settings.tab_width,
+            show_line_numbers: settings.show_line_numbers,
+            wrap: settings.word_wrap,
+            highlight_current_line: settings.highlight_current_line,
+        };
+        let mut app = Self {
+            docs: Vec::new(),
+            views: Vec::new(),
+            active: 0,
+            settings,
+            opts,
+            status: String::from("Ready"),
+            show_about: false,
+            goto_open: false,
+            goto_buffer: String::new(),
+            goto_focus: false,
+            close_target: None,
+            untitled_seq: 0,
+            startup_files,
+            find: FindState::default(),
+            engine: macpad_syntax::SyntaxEngine::load(),
+            clipboard: arboard::Clipboard::new().ok(),
+            last_session_save: None,
+            split: Split::default(),
+            tray: None,
+            quitting: false,
+            pending_exit: false,
+            watch_at: Instant::now(),
+            externally_changed: Vec::new(),
+            window_visible: true,
+            tray_tooltip: String::new(),
+            plugins: macpad_plugins::PluginHost::default(),
+            plugin_errors: Vec::new(),
+            keymap: crate::keymap::Keymap::load(&Settings::config_dir().join("shortcuts.toml")),
+            show_keymap: false,
+            capturing: None,
+            capture_note: String::new(),
+        };
+        app.apply_syntax_theme(is_dark(theme, &cc.egui_ctx));
+        app.load_udls();
+        app.load_plugins();
+        // Files given on the command line win over the saved session; with
+        // none, restore what was open last time.
+        let restored = if app.startup_files.is_empty() && app.settings.restore_session {
+            app.restore_session(Session::load())
+        } else {
+            0
+        };
+        if restored == 0 {
+            app.new_doc();
+        }
+        for path in std::mem::take(&mut app.startup_files) {
+            app.open_path(&path);
+        }
+        if restored > 0 {
+            app.status = i18n::trf("msg.session_restored", &[("n", &restored.to_string())]);
+        }
+        app
+    }
+
+    /// Load Notepad++ user-defined languages: from our own config folder, from
+    /// a Notepad++ installation, and from the source tree while developing.
+    /// Pair the code colours with the UI theme. The built-in syntax theme is a
+    /// dark one, so on a light canvas its pale greys are unreadable - a light
+    /// UI needs a light code theme. Switching also drops the highlight caches,
+    /// which are keyed on the text, not on the theme.
+    fn apply_syntax_theme(&mut self, dark: bool) {
+        let name = if dark {
+            "base16-ocean.dark"
+        } else {
+            "base16-ocean.light"
+        };
+        if self.engine.set_theme(name) {
+            for view in &mut self.views {
+                view.syntax = macpad_syntax::SyntaxCache::default();
+            }
+        }
+    }
+
+    fn load_udls(&mut self) {
+        let mut loaded = 0usize;
+        let mut broken = None;
+        let mut candidates = vec![Settings::config_dir().join("userDefineLang.xml")];
+        if let Some(base) = Settings::config_dir().parent() {
+            candidates.push(base.join("Notepad++").join("userDefineLang.xml"));
+        }
+        if let Some(root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+            candidates.push(root.join("udl").join("userDefineLang.xml"));
+        }
+        for path in candidates {
+            if !path.is_file() {
+                continue;
+            }
+            match self.engine.load_udls(&path) {
+                Ok(n) => loaded += n,
+                Err(e) => broken = Some(format!("{}: {e}", path.display())),
+            }
+        }
+        if loaded > 0 {
+            self.status = i18n::trf("msg.udl_loaded", &[("n", &loaded.to_string())]);
+        }
+        if let Some(err) = broken {
+            self.status = i18n::trf("msg.udl_broken", &[("error", &err)]);
+        }
+    }
+
+    /// Load plugins from `<config>/MacPad++/plugins`. Off by default: a plugin
+    /// written for Notepad++ often drives the editor through Scintilla
+    /// messages, and MacPad++ has no Scintilla window to answer them.
+    fn load_plugins(&mut self) {
+        if !self.settings.load_plugins {
+            return;
+        }
+        let dir = Settings::config_dir().join("plugins");
+        for path in macpad_plugins::PluginHost::scan(&dir) {
+            if let Err(e) = self.plugins.load(&path) {
+                self.plugin_errors.push((path.clone(), e.to_string()));
+            }
+        }
+        if self.plugins.count() > 0 || !self.plugin_errors.is_empty() {
+            self.status = i18n::trf(
+                "msg.plugins_loaded",
+                &[
+                    ("n", &self.plugins.count().to_string()),
+                    ("errors", &self.plugin_errors.len().to_string()),
+                ],
+            );
+        }
+    }
+
+    fn invoke_plugin(&mut self, plugin: usize, command: usize) {
+        if self.plugins.invoke(plugin, command) {
+            self.status = i18n::t("msg.plugin_ran");
+        } else {
+            self.status = i18n::t("msg.plugin_failed");
+        }
+    }
+
+    /// Consume the next chord for a pending capture. This runs **before** the
+    /// editor widget and clears the events it acts on: a key that is being
+    /// recorded must not also move the caret or type.
+    fn keymap_capture(&mut self, ctx: &egui::Context) {
+        let Some(cmd) = self.capturing else {
+            return;
+        };
+        let chord = ctx.input(|i| {
+            for ev in &i.events {
+                if let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    repeat: false,
+                    ..
+                } = ev
+                {
+                    let m = *modifiers;
+                    if *key == egui::Key::Escape && !m.ctrl && !m.alt && !m.shift {
+                        return Some(None);
+                    }
+                    return Some(Some(crate::keymap::Accel::from_key(*key, m)));
+                }
+            }
+            None
+        });
+        let Some(chord) = chord else { return };
+        ctx.input_mut(|i| i.events.clear());
+        match chord {
+            None => {
+                self.capturing = None;
+                self.capture_note = i18n::t("keymap.cancelled");
+            }
+            Some(accel) => {
+                // One row per command in the mapper, so binding a chord moves
+                // the command off every chord it had.
+                let moved_from = self.keymap.accels_for(cmd);
+                self.keymap.clear_command(cmd);
+                // `set` returns whatever already had the new chord, so the
+                // mapper never leaves two commands on one accelerator.
+                let displaced = self.keymap.set(accel, cmd);
+                self.capturing = None;
+                self.capture_note = match (displaced, moved_from.first()) {
+                    (Some(other), _) => i18n::trf(
+                        "keymap.taken",
+                        &[("key", &accel.format()), ("cmd", &other.to_string())],
+                    ),
+                    (None, Some(old)) => i18n::trf(
+                        "keymap.moved",
+                        &[
+                            ("key", &accel.format()),
+                            ("cmd", &cmd.to_string()),
+                            ("old", &old.format()),
+                        ],
+                    ),
+                    (None, None) => i18n::trf(
+                        "keymap.bound",
+                        &[("key", &accel.format()), ("cmd", &cmd.to_string())],
+                    ),
+                };
+                self.save_keymap(ctx);
+            }
+        }
+    }
+
+    /// Settings ▸ Shortcut Mapper. Lists every command with its accelerator;
+    /// clicking "Set" captures the next key chord and binds it.
+    fn keymap_window(&mut self, ctx: &egui::Context) {
+        if !self.show_keymap {
+            return;
+        }
+
+        let mut open = self.show_keymap;
+        egui::Window::new(i18n::t("keymap.title"))
+            .open(&mut open)
+            .default_width(460.0)
+            .default_height(520.0)
+            .show(ctx, |ui| {
+                let conflicts = self.keymap.conflicts();
+                if !conflicts.is_empty() {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(220, 160, 60),
+                        i18n::trf("keymap.conflicts", &[("n", &conflicts.len().to_string())]),
+                    );
+                }
+                if !self.capture_note.is_empty() {
+                    ui.label(&self.capture_note);
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("keymap.reset")).clicked() {
+                        self.keymap.reset();
+                        self.capture_note = i18n::t("keymap.reset_done");
+                        self.save_keymap(ctx);
+                    }
+                    if ui.button(i18n::t("keymap.save")).clicked() {
+                        self.save_keymap(ctx);
+                        self.capture_note = i18n::t("keymap.saved");
+                    }
+                    ui.label(RichText::new(i18n::t("keymap.hint")).weak());
+                });
+                ui.separator();
+
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let capturing = self.capturing;
+                        for (id, cmd) in crate::keymap::mappable_commands() {
+                            let _ = id;
+                            let accels = self.keymap.accels_for(cmd);
+                            let label = cmd.to_string();
+                            ui.horizontal(|ui| {
+                                let width = 150.0;
+                                ui.add_sized(
+                                    [width, 0.0],
+                                    egui::Label::new(if capturing == Some(cmd) {
+                                        RichText::new(i18n::t("keymap.press_a_key")).strong()
+                                    } else {
+                                        RichText::new(&label)
+                                    }),
+                                );
+                                // A command can carry more than one chord (the
+                                // defaults give Redo two), so show them all.
+                                let text = if accels.is_empty() {
+                                    i18n::t("keymap.none").to_string()
+                                } else {
+                                    accels
+                                        .iter()
+                                        .map(|a| a.format())
+                                        .collect::<Vec<String>>()
+                                        .join(", ")
+                                };
+                                ui.add_sized(
+                                    [150.0, 0.0],
+                                    egui::Label::new(RichText::new(text).monospace()),
+                                );
+                                if ui.button(i18n::t("keymap.set")).clicked() {
+                                    self.capturing = Some(cmd);
+                                    self.capture_note = String::new();
+                                }
+                                if !accels.is_empty()
+                                    && ui.button(i18n::t("keymap.clear")).clicked()
+                                {
+                                    let n = self.keymap.clear_command(cmd);
+                                    self.capture_note = i18n::trf(
+                                        "keymap.cleared",
+                                        &[("key", &n.to_string()), ("cmd", &label)],
+                                    );
+                                    self.save_keymap(ctx);
+                                }
+                            });
+                        }
+                    });
+            });
+        self.show_keymap = open;
+        if !open {
+            self.capturing = None;
+            // Closing the mapper must give the keyboard back, or the shortcut
+            // the user just set appears not to work.
+            if let Some(view) = self.views.get_mut(self.active) {
+                view.wants_focus = true;
+            }
+        }
+    }
+
+    /// Write the keymap to `<config>/MacPad++/shortcuts.toml`.
+    fn save_keymap(&self, _ctx: &egui::Context) {
+        let path = Settings::config_dir().join("shortcuts.toml");
+        if let Err(e) = self.keymap.save(&path) {
+            eprintln!("MacPad++: cannot write {}: {e}", path.display());
+        }
+    }
+
+    // ---- documents ------------------------------------------------------
+
+    pub fn new_doc(&mut self) {
+        self.untitled_seq += 1;
+        let mut doc = Document::new();
+        doc.untitled_index = self.untitled_seq;
+        doc.wrap = self.opts.wrap;
+        let (idx, name) = self.detect_syntax(&doc);
+        self.docs.push(doc);
+        self.views.push(EditorState {
+            syntax_idx: idx,
+            syntax_name: name,
+            ..Default::default()
+        });
+        self.active = self.docs.len() - 1;
+        self.split.document_opened(self.active);
+    }
+
+    /// Grammar for a document: file extension first, then its first line
+    /// (shebangs and `<!--` headers), else plain text.
+    pub fn detect_syntax(&self, doc: &Document) -> (usize, String) {
+        let by_path = doc.path.as_ref().and_then(|p| {
+            self.engine
+                .find_udl_for_path(p)
+                .or_else(|| self.engine.find_for_path(p))
+        });
+        let idx = by_path.or_else(|| {
+            let first = doc
+                .rope
+                .line_str(0)
+                .map(|s| s.into_owned())
+                .unwrap_or_default();
+            self.engine.find_for_first_line(&first)
+        });
+        match idx {
+            Some(i) => (
+                i,
+                self.engine
+                    .syntax_name(i)
+                    .unwrap_or_else(|| "Plain Text".into()),
+            ),
+            None => (usize::MAX, "Plain Text".into()),
+        }
+    }
+
+    /// Re-run detection for the active document.
+    pub fn redetect_syntax(&mut self) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else { return };
+        let (idx, name) = self.detect_syntax(doc);
+        if let Some(view) = self.views.get_mut(i) {
+            view.syntax_idx = idx;
+            view.syntax_name = name;
+            view.syntax.clear();
+            view.auto_detect = true;
+            self.status = i18n::trf("msg.language", &[("name", &view.syntax_name)]);
+        }
+    }
+
+    pub fn set_syntax(&mut self, index: usize, name: &str) {
+        let i = self.active;
+        if let Some(view) = self.views.get_mut(i) {
+            view.syntax_idx = index;
+            view.syntax_name = name.to_string();
+            view.syntax.clear();
+            view.auto_detect = false;
+            self.status = i18n::trf("msg.language", &[("name", name)]);
+        }
+    }
+
+    pub fn open_path(&mut self, path: &Path) {
+        let path = path.to_path_buf();
+        // Already open? Focus that tab, like Notepad++ does.
+        if let Some(i) = self
+            .docs
+            .iter()
+            .position(|d| d.path.as_deref() == Some(path.as_path()))
+        {
+            self.active = i;
+            self.status = i18n::trf("msg.already_open", &[("path", &path.display().to_string())]);
+            return;
+        }
+        let mut doc = Document::new();
+        doc.wrap = self.opts.wrap;
+        match doc.load(&path) {
+            Ok(()) => {
+                let (idx, name) = self.detect_syntax(&doc);
+                self.docs.push(doc);
+                self.views.push(EditorState {
+                    syntax_idx: idx,
+                    syntax_name: name.clone(),
+                    ..Default::default()
+                });
+                self.active = self.docs.len() - 1;
+                self.split.document_opened(self.active);
+                self.settings.push_recent(&path);
+                let display = path.display().to_string();
+                self.status = i18n::trf(
+                    "msg.opened",
+                    &[("path", &display), ("lang", &name.to_string())],
+                );
+            }
+            Err(e) => {
+                let display = path.display().to_string();
+                self.status = i18n::trf(
+                    "msg.cannot_open",
+                    &[("path", &display), ("error", &e.to_string())],
+                );
+            }
+        }
+    }
+
+    pub fn request_close(&mut self, index: usize) {
+        let modified = self
+            .docs
+            .get(index)
+            .map(|d| d.is_modified())
+            .unwrap_or(false);
+        if modified && self.settings.confirm_close_unsaved {
+            self.close_target = Some(index);
+        } else {
+            self.close_index(index);
+        }
+    }
+
+    pub fn close_index(&mut self, index: usize) {
+        if index >= self.docs.len() {
+            return;
+        }
+        self.docs.remove(index);
+        self.views.remove(index);
+        self.split.document_closed(index);
+        // Closing the last tab of the right pane collapses the split.
+        if self.split.is_split() && self.split.pane(1).is_some_and(|p| p.is_empty()) {
+            self.split.unsplit();
+        }
+        if self.docs.is_empty() {
+            self.new_doc();
+        }
+        self.active = self
+            .split
+            .current()
+            .filter(|d| *d < self.docs.len())
+            .unwrap_or(self.active.min(self.docs.len() - 1));
+    }
+
+    pub fn save_active(&mut self, as_new: bool) {
+        let i = self.active;
+        let needs_path = as_new || self.docs.get(i).map(|d| d.path.is_none()).unwrap_or(true);
+        let target = if needs_path {
+            self.pick_save_path()
+        } else {
+            None
+        };
+        if needs_path && target.is_none() {
+            return; // dialog cancelled
+        }
+        let saved = {
+            let Some(doc) = self.docs.get_mut(i) else {
+                return;
+            };
+            doc.save(target.as_deref())
+        };
+        match saved {
+            Ok(p) => {
+                self.settings.push_recent(&p);
+                let display = p.display().to_string();
+                self.status = i18n::trf("msg.saved", &[("path", &display)]);
+                // A rename can change the grammar.
+                let (idx, name) = self.detect_syntax(&self.docs[i]);
+                if let Some(view) = self.views.get_mut(i) {
+                    if view.auto_detect && view.syntax_idx != idx {
+                        view.syntax_idx = idx;
+                        view.syntax_name = name;
+                        view.syntax.clear();
+                    }
+                }
+            }
+            Err(e) => self.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]),
+        }
+    }
+
+    /// Re-read a document from its file. With unsaved edits the user decides
+    /// first: the watcher queues the prompt, and File ▸ Reload uses the same
+    /// path rather than throwing work away on a menu click.
+    fn reload_doc(&mut self, index: usize, ctx: &egui::Context) {
+        let Some(doc) = self.docs.get(index) else {
+            return;
+        };
+        let Some(path) = doc.path.clone() else {
+            self.status = i18n::t("msg.reload_no_path");
+            return;
+        };
+        if doc.is_modified() {
+            if !self.externally_changed.contains(&index) {
+                self.externally_changed.push(index);
+            }
+            ctx.request_repaint();
+            return;
+        }
+        self.apply_reload(index, &path);
+    }
+
+    fn apply_reload(&mut self, index: usize, path: &Path) {
+        match self.docs[index].load(path) {
+            Ok(()) => {
+                if let Some(view) = self.views.get_mut(index) {
+                    // The text is new, so the styles are: drop the cache and
+                    // re-detect the language from the file.
+                    view.syntax = macpad_syntax::SyntaxCache::default();
+                    view.syntax_name = self
+                        .engine
+                        .find_for_path(path)
+                        .and_then(|i| self.engine.syntax_name(i))
+                        .unwrap_or_else(|| "Plain Text".to_string());
+                    view.wants_focus = true;
+                }
+                self.status = i18n::trf("msg.reloaded", &[("n", "1")]);
+            }
+            Err(e) => {
+                self.status = i18n::trf("msg.reload_failed", &[("error", &e.to_string())]);
+            }
+        }
+    }
+
+    /// Notice files changed by other programs. A buffer with no edits of its
+    /// own simply takes the new bytes; one with unsaved edits is never
+    /// overwritten without asking.
+    fn watch_files(&mut self, ctx: &egui::Context, now: Instant) {
+        if now.duration_since(self.watch_at) < Duration::from_secs(2) {
+            return;
+        }
+        self.watch_at = now;
+        let mut reloaded = 0usize;
+        for index in 0..self.docs.len() {
+            if !self.docs[index].changed_on_disk() {
+                continue;
+            }
+            if self.docs[index].is_modified() {
+                if !self.externally_changed.contains(&index) {
+                    self.externally_changed.push(index);
+                }
+                continue;
+            }
+            let Some(path) = self.docs[index].path.clone() else {
+                continue;
+            };
+            self.apply_reload(index, &path);
+            reloaded += 1;
+        }
+        if reloaded > 0 {
+            self.status = i18n::trf("msg.reloaded", &[("n", &reloaded.to_string())]);
+            ctx.request_repaint();
+        } else if !self.externally_changed.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+
+    fn save_all(&mut self) {
+        let mut saved = 0usize;
+        let mut errors = Vec::new();
+        for i in 0..self.docs.len() {
+            let Some(path) = self.docs[i].path.clone() else {
+                continue;
+            };
+            match self.docs[i].save(Some(&path)) {
+                Ok(_) => saved += 1,
+                Err(e) => errors.push(format!("{}: {e}", path.display())),
+            }
+        }
+        self.status = if errors.is_empty() {
+            i18n::trf("msg.saved_n", &[("n", &saved.to_string())])
+        } else {
+            i18n::trf(
+                "msg.saved_n_failed",
+                &[("n", &saved.to_string()), ("errors", &errors.join("; "))],
+            )
+        };
+    }
+
+    // ---- tray -----------------------------------------------------------
+
+    /// Build the tray on the first frame (Windows wants a running event loop),
+    /// then act on its menu and click events.
+    fn tray_tick(&mut self, ctx: &egui::Context) {
+        if self.tray.is_none() && self.settings.tray_enabled {
+            let built = tray::Tray::build(
+                "MacPad++",
+                &i18n::t("tray.show_hide"),
+                &i18n::t("tray.new"),
+                &i18n::t("tray.open"),
+                &i18n::t("tray.quit"),
+            );
+            self.tray = match built {
+                Ok(t) => {
+                    self.status = i18n::t("msg.tray_ready");
+                    Some(t)
+                }
+                Err(e) => {
+                    // A desktop without a tray (some Linux sessions) should not
+                    // be retried every frame.
+                    self.settings.tray_enabled = false;
+                    self.status = i18n::trf("msg.tray_failed", &[("error", &e)]);
+                    None
+                }
+            };
+        }
+        if !self.settings.tray_enabled {
+            return;
+        }
+        // The tray tooltip follows the active document, like a taskbar title.
+        let tip = self
+            .docs
+            .get(self.active)
+            .map(|d| format!("MacPad++ - {}", d.display_name()))
+            .unwrap_or_else(|| "MacPad++".to_string());
+        if tip != self.tray_tooltip {
+            self.tray_tooltip = tip.clone();
+            if let Some(tray) = self.tray.as_ref() {
+                tray.set_tooltip(&tip);
+            }
+        }
+        let actions = self.tray.as_ref().map(|t| t.poll()).unwrap_or_default();
+        for action in actions {
+            match action {
+                tray::TrayAction::Toggle => self.set_window_visible(ctx, !self.window_visible),
+                tray::TrayAction::New => {
+                    self.set_window_visible(ctx, true);
+                    self.new_doc();
+                }
+                tray::TrayAction::Open => {
+                    self.set_window_visible(ctx, true);
+                    for p in self.pick_files() {
+                        self.open_path(&p);
+                    }
+                }
+                tray::TrayAction::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    fn set_window_visible(&mut self, ctx: &egui::Context, visible: bool) {
+        self.window_visible = visible;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(visible));
+        if visible {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+            if let Some(view) = self.views.get_mut(self.active) {
+                view.wants_focus = true;
+            }
+        }
+    }
+
+    /// The window's close button hides to the tray when that is switched on.
+    fn close_tick(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.settings.close_to_tray && self.tray.is_some() && !self.quitting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.set_window_visible(ctx, false);
+            self.status = i18n::t("msg.tray_hidden");
+            return;
+        }
+        if self.quitting || self.pending_exit || !self.settings.confirm_close_unsaved {
+            return;
+        }
+        // The window's X must not throw work away. The tab-close path already
+        // asked; the window close went straight through and exited silently.
+        let dirty = self.docs.iter().filter(|d| d.is_modified()).count();
+        if dirty > 0 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.pending_exit = true;
+            self.status = i18n::trf("dlg.exit_body", &[("n", &dirty.to_string())]);
+            // close_tick runs after modals() in the frame, so the modal is only
+            // drawn on the next one - and nothing else will ask for it.
+            ctx.request_repaint();
+        }
+    }
+
+    // ---- split view -----------------------------------------------------
+
+    fn split_view(&mut self, dir: SplitDir) {
+        self.split.split(dir);
+        self.status = i18n::t("msg.split_opened");
+    }
+
+    fn move_to_other_view(&mut self) {
+        let doc = self.active;
+        if self.split.move_to_other(doc) {
+            self.active = self.split.current().unwrap_or(self.active);
+            self.status = i18n::t("msg.moved_to_other_view");
+            if let Some(view) = self.views.get_mut(self.active) {
+                view.wants_focus = true;
+            }
+        } else {
+            self.status = i18n::t("msg.split_needed");
+        }
+    }
+
+    /// Draw the editor panes: one, or two with a draggable divider.
+    fn editor_panes(&mut self, ctx: &egui::Context, cmds: &mut Vec<Command>) {
+        let opts = self.opts.clone();
+        let total = ctx.screen_rect().width().max(320.0);
+        let outcomes = if !self.split.is_split() {
+            vec![self.pane_ui(ctx, 0, &opts, cmds, None)]
+        } else {
+            let w = (self.split.fraction * total).max(160.0);
+            let left = self.pane_ui(ctx, 0, &opts, cmds, Some(w));
+            let right = self.pane_ui(ctx, 1, &opts, cmds, None);
+            if left.width > 40.0 {
+                self.split.set_fraction(left.width / total);
+            }
+            vec![left, right]
+        };
+        for out in outcomes {
+            if out.clicked {
+                self.split.focused = out.pane;
+            }
+            if let Some(doc) = out.select {
+                if let Some(p) = self.split.pane_mut(out.pane) {
+                    p.select(doc);
+                }
+                self.split.focused = out.pane;
+                if let Some(view) = self.views.get_mut(doc) {
+                    view.wants_focus = true;
+                }
+            }
+            if let Some(doc) = out.close {
+                self.request_close(doc);
+            }
+            if out.new {
+                self.new_doc();
+            }
+        }
+        // The document being edited follows the focused pane.
+        if let Some(doc) = self.split.current() {
+            self.active = doc;
+        }
+    }
+
+    /// One pane: its tab strip and its editor. `as_side` makes it the left
+    /// panel of a split.
+    fn pane_ui(
+        &mut self,
+        ctx: &egui::Context,
+        pane: usize,
+        opts: &EditorOptions,
+        cmds: &mut Vec<Command>,
+        as_side: Option<f32>,
+    ) -> PaneOutcome {
+        let mut out = PaneOutcome::new(pane);
+        let Self {
+            docs,
+            views,
+            engine,
+            split,
+            keymap,
+            ..
+        } = self;
+        let body = |ui: &mut Ui| {
+            // Clicking anywhere in a pane gives it the keyboard.
+            let rect = ui.max_rect();
+            if ui.input(|i| {
+                i.pointer.any_down() && i.pointer.interact_pos().is_some_and(|p| rect.contains(p))
+            }) {
+                out.clicked = true;
+            }
+
+            let entries: Vec<(usize, String, bool)> = split
+                .pane(pane)
+                .map(|p| {
+                    p.docs
+                        .iter()
+                        .map(|d| {
+                            (
+                                *d,
+                                docs.get(*d).map(|d| d.display_name()).unwrap_or_default(),
+                                docs.get(*d).map(|d| d.is_modified()).unwrap_or(false),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let shown = split.pane(pane).and_then(|p| p.current());
+            let is_focused = split.focused == pane;
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (doc, name, modified) in &entries {
+                    let label = format!("{}{}", name, if *modified { " *" } else { "" });
+                    let tab = ui.selectable_label(is_focused && shown == Some(*doc), label);
+                    let clicked = tab.clicked();
+                    tab.on_hover_text(if *modified {
+                        i18n::t("tip.unsaved")
+                    } else {
+                        name.clone()
+                    });
+                    if clicked {
+                        out.select = Some(*doc);
+                    }
+                    if ui
+                        .small_button("x")
+                        .on_hover_text(i18n::t("tip.close_file"))
+                        .clicked()
+                    {
+                        out.close = Some(*doc);
+                    }
+                    ui.label(" ");
+                }
+                if ui
+                    .small_button("+")
+                    .on_hover_text(i18n::t("tip.new_file"))
+                    .clicked()
+                {
+                    out.new = true;
+                }
+            });
+            ui.separator();
+
+            if let Some(i) = shown {
+                if let (Some(doc), Some(view)) = (docs.get_mut(i), views.get_mut(i)) {
+                    textarea::show(ui, doc, view, opts, engine, keymap, cmds);
+                }
+            }
+        };
+
+        match as_side {
+            Some(w) => {
+                let resp = egui::SidePanel::left("pane_left")
+                    .resizable(true)
+                    .min_width(140.0)
+                    .default_width(w)
+                    .show(ctx, body);
+                out.width = resp.response.rect.width();
+            }
+            None => {
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::central_panel(&ctx.style())
+                            .inner_margin(egui::Margin::same(0)),
+                    )
+                    .show(ctx, body);
+            }
+        }
+        out
+    }
+
+    // ---- session --------------------------------------------------------
+
+    /// Snapshot the open documents for `session.toml`.
+    pub fn capture_session(&self) -> Session {
+        let mut docs = Vec::with_capacity(self.docs.len());
+        for (i, doc) in self.docs.iter().enumerate() {
+            let view = self.views.get(i);
+            docs.push(SessionDoc {
+                path: doc.path.clone(),
+                // Only buffers with unsaved changes need their text stored;
+                // a clean file is cheaper to re-read than to copy.
+                unsaved: doc.is_modified().then(|| doc.text()),
+                caret: doc.caret,
+                anchor: doc.anchor,
+                top_line: view.map(|v| v.top_line).unwrap_or(0),
+                h_scroll: view.map(|v| v.h_scroll).unwrap_or(0.0),
+                encoding: doc.encoding.clone(),
+                eol: doc.eol,
+                read_only: doc.read_only,
+                bookmarks: doc.bookmarks.iter().copied().collect(),
+                syntax_name: view.map(|v| v.syntax_name.clone()).unwrap_or_default(),
+            });
+        }
+        Session {
+            docs,
+            active: self.active,
+            window: self.settings.window,
+            split: self.split.clone(),
+        }
+    }
+
+    /// Reopen what the session had. Returns how many documents came back.
+    pub fn restore_session(&mut self, session: Session) -> usize {
+        if session.is_empty() {
+            return 0;
+        }
+        let plan = session::plan_restore(&session, |p| p.is_file());
+        let mut restored = 0usize;
+        let mut skipped = 0usize;
+        for action in plan {
+            let (doc, from_text) = match action {
+                RestoreAction::Open { doc } => (doc, false),
+                RestoreAction::Buffer { doc } => (doc, true),
+                RestoreAction::Skip { .. } => {
+                    skipped += 1;
+                    continue;
+                }
+            };
+            if from_text {
+                self.new_doc();
+            } else {
+                self.open_path(doc.path.as_deref().unwrap_or(Path::new("")));
+            }
+            let i = self.active;
+            let Some(d) = self.docs.get_mut(i) else {
+                continue;
+            };
+            if from_text {
+                let text = doc.unsaved.clone().unwrap_or_default();
+                d.rope = Rope::from_text(&text);
+                // A restored draft is still unsaved, exactly as it was left.
+                d.mark_dirty();
+                d.path = doc.path.clone();
+            }
+            d.encoding = doc.encoding.clone();
+            d.eol = doc.eol;
+            d.read_only = doc.read_only;
+            d.bookmarks = doc.bookmarks.iter().copied().collect();
+            let len = d.rope.len();
+            d.caret = doc.caret.min(len);
+            d.anchor = doc.anchor.min(len);
+            if let Some(view) = self.views.get_mut(i) {
+                view.top_line = doc.top_line;
+                view.h_scroll = doc.h_scroll;
+                let idx = self
+                    .engine
+                    .find_by_name(&doc.syntax_name)
+                    .unwrap_or(usize::MAX);
+                view.syntax_idx = idx;
+                view.syntax_name = doc.syntax_name.clone();
+                view.syntax.clear();
+            }
+            restored += 1;
+        }
+        if skipped > 0 {
+            self.status = i18n::trf("msg.session_skipped", &[("n", &skipped.to_string())]);
+        }
+        // Adopt the saved pane layout only when it accounts for every restored
+        // document; a stale or empty layout is worse than a plain one.
+        if restored > 0 && session.split.covers(restored) {
+            self.split = session.split.clone();
+            if !self.split.is_split() {
+                self.split.focused = 0;
+            }
+        }
+        restored
+    }
+
+    /// Write the session if the autosave interval has elapsed.
+    fn autosave_session(&mut self, now: Instant) {
+        let every = Duration::from_secs(self.settings.session_autosave_secs.max(5));
+        if session::due(self.last_session_save, now, every) {
+            self.last_session_save = Some(now);
+            let _ = self.capture_session().save();
+        }
+    }
+
+    // ---- dialogs --------------------------------------------------------
+
+    fn pick_files(&self) -> Vec<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title("Open Files")
+            .pick_files()
+            .unwrap_or_default()
+    }
+
+    fn pick_save_path(&self) -> Option<PathBuf> {
+        let name = self
+            .docs
+            .get(self.active)
+            .map(|d| d.display_name())
+            .unwrap_or_default();
+        rfd::FileDialog::new()
+            .set_title("Save File As")
+            .set_file_name(name)
+            .pick_file()
+    }
+
+    // ---- commands -------------------------------------------------------
+
+    pub fn run(&mut self, ctx: &egui::Context, cmd: Command) {
+        let now = Instant::now();
+        let i = self.active;
+        match cmd {
+            Command::New => self.new_doc(),
+            Command::Open => {
+                for p in self.pick_files() {
+                    self.open_path(&p);
+                }
+            }
+            Command::OpenRecent(n) => {
+                if let Some(p) = self.settings.recent_files.get(n).cloned() {
+                    self.open_path(&p);
+                }
+            }
+            Command::Save => self.save_active(false),
+            Command::SaveAs => self.save_active(true),
+            Command::SaveAll => self.save_all(),
+            Command::Reload => self.reload_doc(i, ctx),
+            Command::Close => {
+                self.request_close(i);
+                // A modal may have just been queued, and the dispatch runs
+                // after modals() in this frame: ask for the one that draws it.
+                ctx.request_repaint();
+            }
+            Command::Exit => {
+                let dirty = self.docs.iter().any(|d| d.is_modified());
+                if dirty && self.settings.confirm_close_unsaved {
+                    // The same modal as the window's X, so the two paths behave
+                    // alike instead of one nagging in the status bar.
+                    self.pending_exit = true;
+                    self.status = i18n::t("dlg.exit_title");
+                    // The command dispatch runs after modals(), so ask for the
+                    // frame that will draw it.
+                    ctx.request_repaint();
+                } else {
+                    // An explicit Exit must quit, not hide to the tray.
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+            }
+            Command::Copy => {
+                if let Some(text) = self.selected_text() {
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text);
+                    }
+                }
+            }
+            Command::Cut => {
+                if let Some(text) = self.selected_text() {
+                    ctx.copy_text(text.clone());
+                    if let Some(doc) = self.docs.get_mut(i) {
+                        doc.delete_selection(now);
+                    }
+                }
+            }
+            Command::Paste => {
+                let text = self
+                    .clipboard
+                    .as_mut()
+                    .and_then(|c| c.get_text().ok())
+                    .unwrap_or_default();
+                if !text.is_empty() {
+                    if let Some(doc) = self.docs.get_mut(i) {
+                        doc.insert_text(&text, now);
+                    }
+                }
+            }
+            Command::SelectAll => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.select_all();
+                }
+            }
+            Command::Undo => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.undo(now);
+                }
+            }
+            Command::Redo => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.redo(now);
+                }
+            }
+            Command::DuplicateLine => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.duplicate_line(now);
+                }
+            }
+            Command::DeleteLine => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.delete_line(now);
+                }
+            }
+            Command::MoveLineUp => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.move_line(MoveDir::Up, now);
+                }
+            }
+            Command::MoveLineDown => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.move_line(MoveDir::Down, now);
+                }
+            }
+            Command::Indent => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.indent(now);
+                }
+            }
+            Command::SplitVertical => self.split_view(SplitDir::Vertical),
+            Command::SplitHorizontal => self.split_view(SplitDir::Horizontal),
+            Command::MoveToOtherView => self.move_to_other_view(),
+            Command::CloseOtherView => {
+                if self.split.close_other() {
+                    self.active = self.split.current().unwrap_or(self.active);
+                    self.status = i18n::t("msg.split_closed");
+                }
+            }
+            Command::FocusOtherPane => {
+                if let Some(other) = self.split.other(self.split.focused) {
+                    self.split.focused = other;
+                    self.active = self.split.current().unwrap_or(self.active);
+                    if let Some(view) = self.views.get_mut(self.active) {
+                        view.wants_focus = true;
+                    }
+                }
+            }
+            Command::Outdent => {
+                let w = self.opts.tab_width;
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.outdent(w, now);
+                }
+            }
+            Command::ToggleBookmark => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.toggle_bookmark();
+                }
+            }
+            Command::NextBookmark => self.goto_bookmark(1),
+            Command::PrevBookmark => self.goto_bookmark(-1),
+            Command::GotoLine => {
+                // Empty, not the current line: egui 0.32 has no select-on-focus, so a
+                // pre-filled field would have the typed digits land inside it.
+                self.goto_buffer = String::new();
+                self.goto_focus = true;
+                self.goto_open = true;
+            }
+            Command::Find => self.open_find(false),
+            Command::Replace => self.open_find(true),
+            Command::FindInFiles => self.open_find_in_files(),
+            Command::FindNext => self.do_find_next(),
+            Command::FindPrev => self.do_find_prev(),
+            Command::ToggleWrap => {
+                self.opts.wrap = !self.opts.wrap;
+                self.settings.word_wrap = self.opts.wrap;
+                for d in &mut self.docs {
+                    d.wrap = self.opts.wrap;
+                }
+            }
+            Command::ToggleLineNumbers => {
+                self.opts.show_line_numbers = !self.opts.show_line_numbers;
+                self.settings.show_line_numbers = self.opts.show_line_numbers;
+            }
+            Command::ToggleReadOnly => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.read_only = !doc.read_only;
+                    self.status = if doc.read_only {
+                        i18n::t("status.read_only")
+                    } else {
+                        i18n::t("msg.editable")
+                    };
+                }
+            }
+            Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
+            Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
+            Command::ResetFontSize => self.set_font_size(14.0),
+            Command::ConvertToUtf8 => self.set_encoding(TextEncoding::Utf8),
+            Command::ConvertToUtf8Bom => self.set_encoding(TextEncoding::Utf8Bom),
+            Command::ConvertToUtf16Le => self.set_encoding(TextEncoding::Utf16Le),
+            Command::ConvertToUtf16Be => self.set_encoding(TextEncoding::Utf16Be),
+            Command::ConvertToAnsi => self.set_encoding(TextEncoding::Ansi("windows-1252".into())),
+            Command::SetEol(eol) => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.set_eol(eol);
+                    self.status = i18n::trf("msg.eol", &[("name", eol.label())]);
+                }
+            }
+            Command::About => self.show_about = true,
+            Command::ShowSettings => {
+                self.status = i18n::trf(
+                    "msg.settings_path",
+                    &[("path", &Settings::file_path().display().to_string())],
+                );
+            }
+        }
+    }
+
+    fn set_font_size(&mut self, size: f32) {
+        self.opts.font_size = size;
+        self.settings.font_size = size;
+    }
+
+    /// Switch the UI language. Missing strings fall back to English, so a
+    /// partial dictionary is fine.
+    fn set_language(&mut self, code: &str) {
+        let translator = i18n::Translator::load(code, &i18n::locale_dirs())
+            .unwrap_or_else(i18n::Translator::english);
+        i18n::set_translator(translator);
+        self.settings.language = code.to_string();
+        let active = i18n::language();
+        let name = i18n::language_name(&active);
+        self.status = i18n::trf("msg.language", &[("name", &name)]);
+    }
+
+    fn set_encoding(&mut self, encoding: TextEncoding) {
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.set_encoding(encoding);
+            self.status = i18n::trf(
+                "msg.encoding",
+                &[("name", &doc.encoding.display_name().to_string())],
+            );
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let doc = self.docs.get(self.active)?;
+        let r = doc.selection()?;
+        Some(doc.rope.slice(r))
+    }
+
+    fn active_lines(&self) -> usize {
+        self.docs
+            .get(self.active)
+            .map(|d| d.line_count())
+            .unwrap_or(1)
+    }
+
+    fn goto_bookmark(&mut self, dir: i64) {
+        let i = self.active;
+        let Some(doc) = self.docs.get_mut(i) else {
+            return;
+        };
+        let current = doc.caret_line_col().line as i64;
+        let lines: Vec<i64> = doc.bookmarks.iter().map(|l| *l as i64).collect();
+        let next = if dir > 0 {
+            lines.iter().find(|l| **l > current).copied()
+        } else {
+            lines.iter().rev().find(|l| **l < current).copied()
+        };
+        if let Some(line) = next {
+            doc.goto_line(line as usize);
+            if let Some(view) = self.views.get_mut(i) {
+                view.top_line = (line as usize).saturating_sub(4);
+            }
+        }
+    }
+
+    // ---- chrome ---------------------------------------------------------
+
+    fn menu_bar(&mut self, ctx: &egui::Context, cmds: &mut Vec<Command>) {
+        let recent = self.settings.recent_files.clone();
+        let langs = i18n::Translator::available(&i18n::locale_dirs());
+        let ui_lang = self.settings.language.clone();
+        egui::TopBottomPanel::top("menubar").show(ctx, |ui| {
+            egui::containers::menu::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button(i18n::t("menu.file"), |ui| {
+                    item(ui, i18n::t("file.new"), "Ctrl+N", cmds, Command::New);
+                    item(ui, i18n::t("file.open"), "Ctrl+O", cmds, Command::Open);
+                    if !recent.is_empty() {
+                        ui.menu_button(i18n::t("file.open_recent"), |ui| {
+                            for (n, p) in recent.iter().enumerate() {
+                                let label = p.display().to_string();
+                                if ui.button(label).clicked() {
+                                    cmds.push(Command::OpenRecent(n));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                    ui.separator();
+                    item(ui, i18n::t("file.save"), "Ctrl+S", cmds, Command::Save);
+                    item(
+                        ui,
+                        i18n::t("file.save_as"),
+                        "Ctrl+Shift+S",
+                        cmds,
+                        Command::SaveAs,
+                    );
+                    item(ui, i18n::t("file.save_all"), "", cmds, Command::SaveAll);
+                    item(ui, i18n::t("file.reload"), "", cmds, Command::Reload);
+                    ui.separator();
+                    item(ui, i18n::t("file.close"), "Ctrl+W", cmds, Command::Close);
+                    item(ui, i18n::t("file.exit"), "", cmds, Command::Exit);
+                });
+
+                ui.menu_button(i18n::t("menu.edit"), |ui| {
+                    item(ui, i18n::t("edit.undo"), "Ctrl+Z", cmds, Command::Undo);
+                    item(ui, i18n::t("edit.redo"), "Ctrl+Y", cmds, Command::Redo);
+                    ui.separator();
+                    item(ui, i18n::t("edit.cut"), "Ctrl+X", cmds, Command::Cut);
+                    item(ui, i18n::t("edit.copy"), "Ctrl+C", cmds, Command::Copy);
+                    item(ui, i18n::t("edit.paste"), "Ctrl+V", cmds, Command::Paste);
+                    item(
+                        ui,
+                        i18n::t("edit.select_all"),
+                        "Ctrl+A",
+                        cmds,
+                        Command::SelectAll,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("edit.duplicate_line"),
+                        "Ctrl+D",
+                        cmds,
+                        Command::DuplicateLine,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.delete_line"),
+                        "Ctrl+L",
+                        cmds,
+                        Command::DeleteLine,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.move_up"),
+                        "Alt+Up",
+                        cmds,
+                        Command::MoveLineUp,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.move_down"),
+                        "Alt+Down",
+                        cmds,
+                        Command::MoveLineDown,
+                    );
+                    item(ui, i18n::t("edit.indent"), "Tab", cmds, Command::Indent);
+                    item(
+                        ui,
+                        i18n::t("edit.outdent"),
+                        "Shift+Tab",
+                        cmds,
+                        Command::Outdent,
+                    );
+                    ui.separator();
+                    item(ui, i18n::t("edit.find"), "Ctrl+F", cmds, Command::Find);
+                    item(
+                        ui,
+                        i18n::t("edit.replace"),
+                        "Ctrl+H",
+                        cmds,
+                        Command::Replace,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.find_in_files"),
+                        "Ctrl+Shift+F",
+                        cmds,
+                        Command::FindInFiles,
+                    );
+                    item(ui, i18n::t("edit.find_next"), "F3", cmds, Command::FindNext);
+                    item(
+                        ui,
+                        i18n::t("edit.find_prev"),
+                        "Shift+F3",
+                        cmds,
+                        Command::FindPrev,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.goto_line"),
+                        "Ctrl+G",
+                        cmds,
+                        Command::GotoLine,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("edit.toggle_bookmark"),
+                        "Ctrl+M",
+                        cmds,
+                        Command::ToggleBookmark,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.next_bookmark"),
+                        "F2",
+                        cmds,
+                        Command::NextBookmark,
+                    );
+                    item(
+                        ui,
+                        i18n::t("edit.prev_bookmark"),
+                        "Shift+F2",
+                        cmds,
+                        Command::PrevBookmark,
+                    );
+                });
+
+                ui.menu_button(i18n::t("menu.view"), |ui| {
+                    let mut wrap = self.opts.wrap;
+                    ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));
+                    if wrap != self.opts.wrap {
+                        cmds.push(Command::ToggleWrap);
+                    }
+                    let mut numbers = self.opts.show_line_numbers;
+                    ui.checkbox(&mut numbers, i18n::t("view.line_numbers"));
+                    if numbers != self.opts.show_line_numbers {
+                        cmds.push(Command::ToggleLineNumbers);
+                    }
+                    let read_only = self
+                        .docs
+                        .get(self.active)
+                        .map(|d| d.read_only)
+                        .unwrap_or(false);
+                    if ui
+                        .selectable_label(read_only, i18n::t("view.read_only"))
+                        .on_hover_text(i18n::t("tip.read_only"))
+                        .clicked()
+                    {
+                        cmds.push(Command::ToggleReadOnly);
+                    }
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("view.font_increase"),
+                        "Ctrl++",
+                        cmds,
+                        Command::IncreaseFontSize,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.font_decrease"),
+                        "Ctrl+-",
+                        cmds,
+                        Command::DecreaseFontSize,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.font_reset"),
+                        "Ctrl+0",
+                        cmds,
+                        Command::ResetFontSize,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("view.split_vertical"),
+                        "Ctrl+Shift+Right",
+                        cmds,
+                        Command::SplitVertical,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.split_horizontal"),
+                        "Ctrl+Shift+Down",
+                        cmds,
+                        Command::SplitHorizontal,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.move_to_other"),
+                        "Ctrl+Alt+Right",
+                        cmds,
+                        Command::MoveToOtherView,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.close_other"),
+                        "",
+                        cmds,
+                        Command::CloseOtherView,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.switch_pane"),
+                        "Ctrl+Tab",
+                        cmds,
+                        Command::FocusOtherPane,
+                    );
+                });
+
+                ui.menu_button(i18n::t("menu.language"), |ui| {
+                    if ui.button(i18n::t("language.auto_detect")).clicked() {
+                        self.redetect_syntax();
+                        ui.close();
+                    }
+                    ui.separator();
+                    let current = self
+                        .views
+                        .get(self.active)
+                        .map(|v| v.syntax_idx)
+                        .unwrap_or(usize::MAX);
+                    egui::ScrollArea::vertical()
+                        .max_height(420.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            for lang in self.engine.languages() {
+                                let label =
+                                    format!("{}   {}", lang.name, lang.extensions.join(" "));
+                                if ui.selectable_label(lang.index == current, label).clicked() {
+                                    let name = lang.name.clone();
+                                    self.set_syntax(lang.index, &name);
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+
+                ui.menu_button(i18n::t("menu.encoding"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("encoding.convert_utf8"),
+                        "",
+                        cmds,
+                        Command::ConvertToUtf8,
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.convert_utf8_bom"),
+                        "",
+                        cmds,
+                        Command::ConvertToUtf8Bom,
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.convert_utf16le"),
+                        "",
+                        cmds,
+                        Command::ConvertToUtf16Le,
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.convert_utf16be"),
+                        "",
+                        cmds,
+                        Command::ConvertToUtf16Be,
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.convert_ansi"),
+                        "",
+                        cmds,
+                        Command::ConvertToAnsi,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("encoding.eol_windows"),
+                        "",
+                        cmds,
+                        Command::SetEol(Eol::CrLf),
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.eol_unix"),
+                        "",
+                        cmds,
+                        Command::SetEol(Eol::Lf),
+                    );
+                    item(
+                        ui,
+                        i18n::t("encoding.eol_mac"),
+                        "",
+                        cmds,
+                        Command::SetEol(Eol::Cr),
+                    );
+                });
+
+                /// One plugin's menu rows: its name, its index in the host, and its commands.
+                type PluginMenuRows = Vec<(String, usize, Vec<(usize, String, bool)>)>;
+
+                let plugin_rows: PluginMenuRows = self
+                    .plugins
+                    .plugins()
+                    .iter()
+                    .enumerate()
+                    .map(|(pi, p)| {
+                        (
+                            p.name.clone(),
+                            pi,
+                            p.commands
+                                .iter()
+                                .enumerate()
+                                .map(|(ci, c)| (ci, c.name.clone(), c.scintilla_cmd))
+                                .collect(),
+                        )
+                    })
+                    .collect();
+                let plugin_failures: Vec<String> = self
+                    .plugin_errors
+                    .iter()
+                    .map(|(p, e)| {
+                        format!(
+                            "{}: {e}",
+                            p.file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default()
+                        )
+                    })
+                    .collect();
+                if !plugin_rows.is_empty() || !plugin_failures.is_empty() {
+                    ui.menu_button(i18n::t("menu.plugins"), |ui| {
+                        for (name, pi, commands) in plugin_rows.iter() {
+                            ui.label(RichText::new(name).strong());
+                            for (ci, label, scintilla) in commands {
+                                let text = if *scintilla {
+                                    format!("{label}   ({})", i18n::t("tip.plugin_scintilla"))
+                                } else {
+                                    label.clone()
+                                };
+                                let button = ui.button(text);
+                                let clicked = button.clicked();
+                                if *scintilla {
+                                    button.on_hover_text(i18n::t("tip.plugin_scintilla"));
+                                }
+                                if clicked {
+                                    self.invoke_plugin(*pi, *ci);
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                        }
+                        for line in &plugin_failures {
+                            ui.label(RichText::new(line).weak());
+                        }
+                    });
+                }
+
+                ui.menu_button(i18n::t("menu.settings"), |ui| {
+                    for theme in [Theme::Dark, Theme::Light, Theme::System] {
+                        let key = match theme {
+                            Theme::Dark => "settings.theme_dark",
+                            Theme::Light => "settings.theme_light",
+                            Theme::System => "settings.theme_system",
+                        };
+                        if ui
+                            .selectable_label(self.settings.theme == theme, i18n::t(key))
+                            .clicked()
+                        {
+                            self.settings.theme = theme;
+                            apply_theme(ui.ctx(), theme);
+                            self.apply_syntax_theme(is_dark(theme, ui.ctx()));
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    ui.menu_button(i18n::t("settings.language"), |ui| {
+                        let mut codes = vec!["en".to_string()];
+                        codes.extend(langs.iter().cloned());
+                        for code in &codes {
+                            let label = i18n::language_name(code);
+                            if ui.selectable_label(&ui_lang == code, label).clicked() {
+                                self.set_language(code);
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let mut confirm = self.settings.confirm_close_unsaved;
+                    ui.checkbox(&mut confirm, i18n::t("settings.confirm_close"));
+                    self.settings.confirm_close_unsaved = confirm;
+                    let mut restore = self.settings.restore_session;
+                    ui.checkbox(&mut restore, i18n::t("settings.restore_session"));
+                    self.settings.restore_session = restore;
+                    ui.separator();
+                    let mut tray_on = self.settings.tray_enabled;
+                    ui.checkbox(&mut tray_on, i18n::t("settings.tray_icon"));
+                    if tray_on != self.settings.tray_enabled {
+                        self.settings.tray_enabled = tray_on;
+                        if !tray_on {
+                            // Dropping the handle removes the icon.
+                            self.tray = None;
+                        }
+                    }
+                    let mut to_tray = self.settings.close_to_tray;
+                    ui.checkbox(&mut to_tray, i18n::t("settings.close_to_tray"));
+                    self.settings.close_to_tray = to_tray;
+                    ui.separator();
+                    if ui.button(i18n::t("menu.shortcut_mapper")).clicked() {
+                        self.show_keymap = true;
+                        self.capture_note = String::new();
+                        ui.close();
+                    }
+                    let mut plugins = self.settings.load_plugins;
+                    ui.checkbox(&mut plugins, i18n::t("settings.load_plugins"));
+                    if plugins != self.settings.load_plugins {
+                        self.settings.load_plugins = plugins;
+                        self.status = i18n::t("msg.plugins_restart");
+                    }
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("settings.settings_location"),
+                        "",
+                        cmds,
+                        Command::ShowSettings,
+                    );
+                });
+
+                ui.menu_button(i18n::t("menu.help"), |ui| {
+                    item(ui, i18n::t("help.about"), "", cmds, Command::About);
+                });
+            });
+        });
+    }
+
+    fn status_bar(&mut self, ctx: &egui::Context) {
+        let i = self.active;
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if let Some(doc) = self.docs.get(i) {
+                    let lc = doc.caret_line_col();
+                    let sel = doc.selection().map(|r| r.end - r.start).unwrap_or(0);
+                    ui.label(i18n::trf(
+                        "status.ln_col",
+                        &[
+                            ("ln", &(lc.line + 1).to_string()),
+                            ("col", &(lc.col + 1).to_string()),
+                        ],
+                    ));
+                    ui.separator();
+                    if sel > 0 {
+                        ui.label(i18n::trf("status.sel", &[("n", &sel.to_string())]));
+                        ui.separator();
+                    }
+                    ui.label(i18n::trf(
+                        "status.lines",
+                        &[("n", &doc.line_count().to_string())],
+                    ));
+                    ui.separator();
+                    ui.label(doc.eol.short_label());
+                    ui.separator();
+                    ui.label(doc.encoding.display_name());
+                    ui.separator();
+                    let lang = self
+                        .views
+                        .get(i)
+                        .map(|v| v.syntax_name.clone())
+                        .unwrap_or_else(|| i18n::t("status.plain_text"));
+                    // Say so when the cache switched highlighting off because
+                    // the file is too big to style: the colours are absent, and
+                    // the grammar name alone would be misleading.
+                    let too_big = doc.line_count() > macpad_syntax::SyntaxCache::MAX_LINES
+                        || doc.len() > macpad_syntax::SyntaxCache::MAX_CHARS;
+                    let disabled = self.views.get(i).is_some_and(|v| v.syntax.is_disabled());
+                    ui.label(if too_big && disabled {
+                        format!("{lang}  ·  {}", i18n::t("status.no_highlight"))
+                    } else {
+                        lang
+                    });
+                    ui.separator();
+                    // `rope.len()`, not `doc.text()`: the status bar runs every
+                    // frame, and materialising the document to count it would
+                    // copy the whole file each time.
+                    ui.label(human_size(doc.disk_size.unwrap_or(doc.len() as u64)));
+                    ui.separator();
+                    if doc.read_only {
+                        ui.label(i18n::t("status.read_only"));
+                        ui.separator();
+                    }
+                    ui.label(if doc.is_modified() {
+                        i18n::t("status.modified")
+                    } else {
+                        i18n::t("status.saved")
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(self.status.clone());
+                    });
+                }
+            });
+        });
+    }
+
+    fn modals(&mut self, ctx: &egui::Context) {
+        if self.show_about {
+            egui::Window::new(i18n::t("help.about"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.heading("MacPad++");
+                        ui.label(format!("v{}", env!("CARGO_PKG_VERSION")));
+                    });
+                    ui.label(i18n::t("about.tagline"));
+                    ui.label(i18n::t("about.based"));
+                    ui.label(i18n::t("about.license"));
+                    ui.add_space(8.0);
+                    if ui.button(i18n::t("dlg.close")).clicked() {
+                        self.show_about = false;
+                    }
+                });
+        }
+
+        if self.goto_open {
+            let mut goto = self.goto_buffer.clone();
+            let mut go = false;
+            egui::Window::new(i18n::t("dlg.goto_title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    // `cursor_at_end(false)` selects the pre-filled line number,
+                    // so typing replaces it instead of appending to it.
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut goto)
+                            .desired_width(120.0)
+                            .cursor_at_end(false),
+                    );
+                    // Focus once: re-requesting it every frame would re-select
+                    // the text and eat each character as it is typed.
+                    if self.goto_focus {
+                        field.request_focus();
+                        self.goto_focus = false;
+                    }
+                    if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        go = true;
+                    }
+                    if ui.button(i18n::t("dlg.goto_go")).clicked() {
+                        go = true;
+                    }
+                    let lines = self.active_lines();
+                    ui.label(
+                        RichText::new(i18n::trf("dlg.goto_hint", &[("n", &lines.to_string())]))
+                            .weak(),
+                    );
+                });
+            self.goto_buffer = goto;
+            if go {
+                self.goto_open = false;
+                if let Ok(n) = self.goto_buffer.trim().parse::<usize>() {
+                    let i = self.active;
+                    if let Some(doc) = self.docs.get_mut(i) {
+                        doc.goto_line(n.saturating_sub(1));
+                        if let Some(view) = self.views.get_mut(i) {
+                            view.top_line = doc.caret_line_col().line.saturating_sub(4);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(target) = self.close_target {
+            let name = self
+                .docs
+                .get(target)
+                .map(|d| d.display_name())
+                .unwrap_or_default();
+            let body = i18n::trf("dlg.unsaved_body", &[("name", &name)]);
+            let mut action: Option<&str> = None;
+            egui::Window::new(i18n::t("dlg.unsaved_title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label(body);
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("dlg.save")).clicked() {
+                            action = Some("save");
+                        }
+                        if ui.button(i18n::t("dlg.dont_save")).clicked() {
+                            action = Some("discard");
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            action = Some("cancel");
+                        }
+                    });
+                });
+            match action {
+                Some("save") => {
+                    self.active = target;
+                    self.save_active(false);
+                    if !self.docs[target].is_modified() {
+                        self.close_index(target);
+                    }
+                    self.close_target = None;
+                }
+                Some("discard") => {
+                    self.close_index(target);
+                    self.close_target = None;
+                }
+                Some("cancel") => {
+                    self.close_target = None;
+                }
+                // No answer yet: stay open. Clearing the target here, as this
+                // used to, closed the dialog on the frame it appeared, so the
+                // prompt flashed once and the tab closed unanswered.
+                None => {}
+                Some(_) => {}
+            }
+        }
+
+        if let Some(index) = self.externally_changed.first().copied() {
+            let name = self
+                .docs
+                .get(index)
+                .map(|d| d.display_name())
+                .unwrap_or_default();
+            let body = i18n::trf("dlg.disk_body", &[("name", &name)]);
+            let path = self.docs.get(index).and_then(|d| d.path.clone());
+            let mut action: Option<&str> = None;
+            egui::Window::new(i18n::t("dlg.disk_title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label(body);
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("dlg.reload")).clicked() {
+                            action = Some("reload");
+                        }
+                        if ui.button(i18n::t("dlg.keep")).clicked() {
+                            action = Some("keep");
+                        }
+                    });
+                });
+            match action {
+                Some("reload") => {
+                    if let Some(path) = path {
+                        self.apply_reload(index, &path);
+                    }
+                    self.externally_changed.retain(|&i| i != index);
+                }
+                Some("keep") => {
+                    // Keep the buffer, and record the file's current size and
+                    // mtime as seen: the prompt must not come back every two
+                    // seconds, only when the disk moves again.
+                    if let Some(doc) = self.docs.get_mut(index) {
+                        if let Some(p) = doc.path.as_ref() {
+                            if let Ok(meta) = std::fs::metadata(p) {
+                                doc.disk_size = Some(meta.len());
+                                doc.disk_mtime = meta.modified().ok();
+                            }
+                        }
+                    }
+                    self.externally_changed.retain(|&i| i != index);
+                }
+                // Stay open until the user answers.
+                None => {}
+                Some(_) => {}
+            }
+        }
+
+        if self.pending_exit {
+            let dirty = self.docs.iter().filter(|d| d.is_modified()).count();
+            let body = i18n::trf("dlg.exit_body", &[("n", &dirty.to_string())]);
+            let mut action: Option<&str> = None;
+            egui::Window::new(i18n::t("dlg.exit_title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.label(body);
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("dlg.save_all")).clicked() {
+                            action = Some("save");
+                        }
+                        if ui.button(i18n::t("dlg.dont_save")).clicked() {
+                            action = Some("discard");
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            action = Some("cancel");
+                        }
+                    });
+                });
+            match action {
+                Some("save") => {
+                    self.save_all();
+                    // Only leave once every buffer is actually on disk: a failed
+                    // save leaves the document modified, and the user is told.
+                    if self.docs.iter().all(|d| !d.is_modified()) {
+                        self.quitting = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    self.pending_exit = false;
+                }
+                Some("discard") => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                    self.pending_exit = false;
+                }
+                Some("cancel") => {
+                    self.pending_exit = false;
+                }
+                // Stay open until the user answers; see the tab-close modal.
+                None => {}
+                Some(_) => {}
+            }
+        }
+    }
+
+    fn update_title(&self, ctx: &egui::Context) {
+        let i = self.active;
+        let name = self
+            .docs
+            .get(i)
+            .map(|d| d.full_path_display())
+            .unwrap_or_else(|| "MacPad++".into());
+        let modified = self.docs.get(i).map(|d| d.is_modified()).unwrap_or(false);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
+            "{}{name} — MacPad++",
+            if modified { "*" } else { "" }
+        )));
+    }
+    /// Bare function keys answer from anywhere. A text field swallows them, so
+    /// F3 typed in the Find field searched nothing, while Notepad++ answers F3
+    /// whatever has focus. Chords with Ctrl are left to the focused widget,
+    /// because those edit text: Ctrl+Z in a field undoes the field, not the
+    /// document.
+    ///
+    /// Returns whether it queued anything, so the caller knows not to yank the
+    /// focus back to the editor - the Find field should keep it.
+    fn global_accelerators(&self, ctx: &egui::Context, cmds: &mut Vec<Command>) -> bool {
+        if self.capturing.is_some() {
+            return false;
+        }
+        let pressed: Vec<egui::Key> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                        ..
+                    } if !modifiers.ctrl
+                        && !modifiers.alt
+                        && !modifiers.command
+                        && is_function_key(*key) =>
+                    {
+                        Some(*key)
+                    }
+                    _ => None,
+                })
+                .collect()
+        });
+        if pressed.is_empty() {
+            return false;
+        }
+        let shift = ctx.input(|i| i.modifiers.shift);
+        let mut queued = false;
+        for key in pressed {
+            let accel = crate::keymap::Accel {
+                ctrl: false,
+                alt: false,
+                shift,
+                key,
+            };
+            if let Some(cmd) = self.keymap.get(&accel) {
+                // The editor consults the same map; never run a command twice.
+                if !cmds.contains(&cmd) {
+                    cmds.push(cmd);
+                    queued = true;
+                }
+            }
+        }
+        queued
+    }
+    /// Files dropped on the window open in tabs, as they do in Notepad++.
+    /// winit reports a drop for every frame it is pending, so the list is
+    /// cleared here; without that a single drop would reopen the file forever.
+    fn handle_drops(&mut self, ctx: &egui::Context) {
+        let dropped: Vec<PathBuf> = ctx.input_mut(|i| {
+            let files = i
+                .raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.clone())
+                .collect();
+            i.raw.dropped_files.clear();
+            files
+        });
+        for path in dropped {
+            self.open_path(&path);
+        }
+    }
+}
+
+impl eframe::App for MacPadApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let mut cmds: Vec<Command> = Vec::new();
+        // A shortcut capture owns the keyboard for one key press.
+        self.keymap_capture(ctx);
+        self.handle_drops(ctx);
+        self.menu_bar(ctx, &mut cmds);
+        self.status_bar(ctx);
+        self.editor_panes(ctx, &mut cmds);
+        let global = self.global_accelerators(ctx, &mut cmds);
+
+        self.show_find_panels(ctx);
+        self.keymap_window(ctx);
+        self.modals(ctx);
+        self.tray_tick(ctx);
+        self.close_tick(ctx);
+        self.watch_files(ctx, Instant::now());
+        self.autosave_session(Instant::now());
+        if !cmds.is_empty() {
+            for cmd in cmds {
+                self.run(ctx, cmd);
+            }
+            // A menu click moves focus to the menu; hand it back to the editor.
+            // A global function key is different: the Find field asked for it,
+            // so the field keeps the caret.
+            if !global {
+                if let Some(view) = self.views.get_mut(self.active) {
+                    view.wants_focus = true;
+                }
+            }
+        }
+        self.update_title(ctx);
+    }
+
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+        let _ = self.capture_session().save();
+        let _ = self.settings.save();
+    }
+
+    /// Fully opaque clear colour: a translucent one shows the desktop through
+    /// any pixel egui does not paint.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // Matches `extreme_bg_color` in the dark theme: the canvas and the
+        // window clear are the same surface, so no seam shows while resizing.
+        // A translucent clear shows the desktop through any pixel egui does not
+        // paint.
+        [
+            0x0b as f32 / 255.0,
+            0x0b as f32 / 255.0,
+            0x0d as f32 / 255.0,
+            1.0,
+        ]
+    }
+}
+
+/// egui's `Key` is not a numeric enum, so a range pattern cannot say "is this a
+/// function key".
+fn is_function_key(key: egui::Key) -> bool {
+    matches!(
+        key,
+        egui::Key::F1
+            | egui::Key::F2
+            | egui::Key::F3
+            | egui::Key::F4
+            | egui::Key::F5
+            | egui::Key::F6
+            | egui::Key::F7
+            | egui::Key::F8
+            | egui::Key::F9
+            | egui::Key::F10
+            | egui::Key::F11
+            | egui::Key::F12
+    )
+}
+
+/// What the user did inside one pane during this frame.
+struct PaneOutcome {
+    pane: usize,
+    width: f32,
+    clicked: bool,
+    select: Option<usize>,
+    close: Option<usize>,
+    new: bool,
+}
+
+impl PaneOutcome {
+    fn new(pane: usize) -> Self {
+        Self {
+            pane,
+            width: 0.0,
+            clicked: false,
+            select: None,
+            close: None,
+            new: false,
+        }
+    }
+}
+
+/// A menu row with a shortcut hint on the right.
+fn item(ui: &mut Ui, label: String, shortcut: &str, cmds: &mut Vec<Command>, cmd: Command) {
+    let text = if shortcut.is_empty() {
+        RichText::new(label)
+    } else {
+        RichText::new(format!("{label}    {shortcut}"))
+    };
+    if ui.button(text).clicked() {
+        cmds.push(cmd);
+        ui.close();
+    }
+}
+
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// The accent: selection, the active tab, a focused field, a checked box.
+const ACCENT: (u8, u8, u8) = (0x2f, 0x7d, 0xf6);
+
+/// What a theme setting resolves to, with System following the OS.
+fn is_dark(theme: Theme, ctx: &egui::Context) -> bool {
+    match theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::System => matches!(ctx.theme(), egui::Theme::Dark),
+    }
+}
+
+/// egui's bundled font covers Latin, and that is all: a Chinese UI, and the
+/// language menu's own name for it, render as boxes. Add the platform's CJK
+/// face as a fallback so those glyphs exist. Missing files are simply skipped,
+/// so a system without one is unaffected.
+fn add_cjk_fonts(ctx: &egui::Context) {
+    // (family name, file, ttc index) - TrueType collections need an index,
+    // because a .ttc holds several faces.
+    const CANDIDATES: &[(&str, &str, Option<u8>)] = &[
+        ("msyh", "C:\\Windows\\Fonts\\msyh.ttc", Some(0)),
+        ("msyh", "C:\\Windows\\Fonts\\msyh.ttf", None),
+        ("pingfang", "/System/Library/Fonts/PingFang.ttc", Some(0)),
+        (
+            "hiragino-sans-gb",
+            "/System/Library/Fonts/Hiragino Sans GB.ttc",
+            Some(0),
+        ),
+        (
+            "notosanscjk",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            Some(0),
+        ),
+    ];
+    let mut fonts = egui::FontDefinitions::default();
+    let mut added = false;
+    for (name, path, ttc) in CANDIDATES {
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let mut data = egui::FontData::from_owned(bytes);
+        if let Some(index) = ttc {
+            // egui 0.32 exposes this as a plain field, not a builder method.
+            data.index = u32::from(*index);
+        }
+        fonts
+            .font_data
+            .insert((*name).to_string(), std::sync::Arc::new(data));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .push((*name).to_string());
+        }
+        added = true;
+        break;
+    }
+    if added {
+        ctx.set_fonts(fonts);
+    }
+}
+
+fn apply_theme(ctx: &egui::Context, theme: Theme) {
+    // egui 0.32 exposes the OS theme through the context, not InputState.
+    let system_dark = matches!(ctx.theme(), egui::Theme::Dark);
+    let dark = match theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::System => system_dark,
+    };
+    let mut visuals = if dark {
+        let mut v = Visuals::dark();
+        // Layered surfaces. egui's default dark is a flat mid-grey, so nothing
+        // reads as being above anything else. Here the canvas is the deepest,
+        // panels sit on it, and dialogs on top of those.
+        v.extreme_bg_color = egui::Color32::from_rgb(0x0b, 0x0b, 0x0d);
+        v.panel_fill = egui::Color32::from_rgb(0x15, 0x15, 0x18);
+        v.window_fill = egui::Color32::from_rgb(0x1c, 0x1c, 0x21);
+        v.faint_bg_color = egui::Color32::from_rgb(0x10, 0x10, 0x13);
+        v.window_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0x2c, 0x2c, 0x34));
+        v.selection.bg_fill = egui::Color32::from_rgb(ACCENT.0, ACCENT.1, ACCENT.2);
+        v.hyperlink_color = egui::Color32::from_rgb(0x6a, 0xa8, 0xff);
+        // Widgets read as raised until touched, so a click has a visible
+        // before-and-after.
+        for w in [
+            &mut v.widgets.noninteractive,
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
+            w.corner_radius = egui::CornerRadius::same(6);
+        }
+        v.widgets.noninteractive.fg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0xc8, 0xc8, 0xd2));
+        v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x24, 0x24, 0x2b);
+        v.widgets.hovered.bg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0x3a, 0x3a, 0x45));
+        v.widgets.active.bg_fill = egui::Color32::from_rgb(0x2b, 0x2b, 0x33);
+        v.widgets.active.bg_stroke = egui::Stroke::new(
+            1.0_f32,
+            egui::Color32::from_rgb(ACCENT.0, ACCENT.1, ACCENT.2),
+        );
+        v
+    } else {
+        let mut v = Visuals::light();
+        v.extreme_bg_color = egui::Color32::from_rgb(0xff, 0xff, 0xff);
+        v.panel_fill = egui::Color32::from_rgb(0xf4, 0xf4, 0xf6);
+        v.window_fill = egui::Color32::from_rgb(0xfb, 0xfb, 0xfc);
+        v.window_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0xd8, 0xd8, 0xde));
+        v.selection.bg_fill = egui::Color32::from_rgb(ACCENT.0, ACCENT.1, ACCENT.2);
+        for w in [
+            &mut v.widgets.noninteractive,
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
+            w.corner_radius = egui::CornerRadius::same(6);
+        }
+        v
+    };
+    visuals.window_corner_radius = egui::CornerRadius::same(10);
+    visuals.menu_corner_radius = egui::CornerRadius::same(8);
+
+    // Read-modify-write the spacing on the current style. `set_style` replaces
+    // the whole style, visuals included, so handing it a `Style::default()`
+    // here would quietly undo the theme just built above - which is exactly
+    // what it did, leaving every theme switch a no-op.
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+    style.spacing.button_padding = egui::vec2(9.0, 5.0);
+    style.spacing.interact_size.y = 24.0;
+    style.spacing.window_margin = egui::Margin::same(12);
+    style.spacing.menu_margin = egui::Margin::symmetric(10, 6);
+    ctx.set_style(style);
+    // Last, so the visuals win over whatever `set_style` carried.
+    ctx.set_visuals(visuals);
+}

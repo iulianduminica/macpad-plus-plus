@@ -1,0 +1,674 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Find, Replace and Find in Files: the dialogs and the actions behind them.
+//!
+//! The matching itself lives in `macpad-search`; this module only owns dialog
+//! state, drives the document, and streams directory-scan results.
+
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::Instant;
+
+use egui::{Align2, Key, RichText, ScrollArea, Ui};
+use macpad_search::{
+    FileMatch, MatchMode, Matcher, ReplaceOptions, ScanEvent, ScanOptions, SearchOptions,
+};
+
+use crate::app::MacPadApp;
+use crate::i18n;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FindPanel {
+    #[default]
+    None,
+    Find,
+    Replace,
+    FindInFiles,
+}
+
+/// Everything the find dialogs remember between openings, like Notepad++ does.
+/// Not `Clone`: it owns the scan channel, which cannot be cloned.
+#[derive(Debug)]
+pub struct FindState {
+    pub panel: FindPanel,
+    pub pattern: String,
+    pub replace: String,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub mode: MatchMode,
+    pub wrap: bool,
+    pub dot_all: bool,
+    pub status: String,
+    pub history: Vec<String>,
+    pub max_history: usize,
+
+    pub folder: String,
+    pub include: String,
+    pub exclude: String,
+    pub recursive: bool,
+    pub show_results: bool,
+    pub results: Vec<FileMatch>,
+    pub scanning: bool,
+    pub scanned_files: usize,
+    pub rx: Option<Receiver<ScanEvent>>,
+    /// Ask the pattern field for keyboard focus on the next frame.
+    pub focus_pattern: bool,
+}
+
+impl Default for FindState {
+    fn default() -> Self {
+        Self {
+            panel: FindPanel::None,
+            pattern: String::new(),
+            replace: String::new(),
+            case_sensitive: false,
+            whole_word: false,
+            mode: MatchMode::Normal,
+            wrap: true,
+            dot_all: false,
+            status: String::new(),
+            history: Vec::new(),
+            max_history: 20,
+            folder: String::new(),
+            include: String::new(),
+            exclude: String::new(),
+            recursive: true,
+            show_results: false,
+            results: Vec::new(),
+            scanning: false,
+            scanned_files: 0,
+            rx: None,
+            focus_pattern: false,
+        }
+    }
+}
+
+impl FindState {
+    pub fn search_options(&self) -> SearchOptions {
+        SearchOptions {
+            case_sensitive: self.case_sensitive,
+            mode: self.mode,
+            whole_word: self.whole_word,
+            dot_matches_all: self.dot_all,
+            wrap: self.wrap,
+            backward: false,
+        }
+    }
+
+    pub fn build_matcher(&self) -> Result<Matcher, String> {
+        if self.pattern.is_empty() {
+            return Err(i18n::t("msg.empty_pattern"));
+        }
+        Matcher::build(&self.pattern, &self.search_options()).map_err(|e| e.to_string())
+    }
+
+    pub fn remember(&mut self) {
+        let p = self.pattern.clone();
+        if p.is_empty() {
+            return;
+        }
+        self.history.retain(|h| *h != p);
+        self.history.insert(0, p);
+        self.history.truncate(self.max_history);
+    }
+}
+
+impl MacPadApp {
+    // ---- actions --------------------------------------------------------
+
+    pub fn open_find(&mut self, replace: bool) {
+        self.find.panel = if replace {
+            FindPanel::Replace
+        } else {
+            FindPanel::Find
+        };
+        self.find.focus_pattern = true;
+        if self.find.pattern.is_empty() {
+            // Notepad++ pre-fills the selection.
+            if let Some(text) = self.selected_text() {
+                let one_line: String = text.chars().take(120).collect();
+                if !one_line.contains('\n') {
+                    self.find.pattern = one_line;
+                }
+            }
+        }
+    }
+
+    pub fn do_find_next(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let wrap = self.find.wrap;
+        let i = self.active;
+        let from = match self.docs.get(i).and_then(|d| d.selection()) {
+            Some(r) => r.end,
+            None => self.docs.get(i).map(|d| d.caret).unwrap_or(0),
+        };
+        let Some(doc) = self.docs.get(i) else { return };
+        let hit = macpad_search::find_next(doc, &m, from, wrap);
+        match hit {
+            Some(h) => self.select_match(h.start, h.end),
+            None => self.find.status = i18n::t("msg.not_found"),
+        }
+    }
+
+    pub fn do_find_prev(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let wrap = self.find.wrap;
+        let i = self.active;
+        let from = match self.docs.get(i).and_then(|d| d.selection()) {
+            Some(r) => r.start,
+            None => self.docs.get(i).map(|d| d.caret).unwrap_or(0),
+        };
+        let Some(doc) = self.docs.get(i) else { return };
+        let hit = macpad_search::find_prev(doc, &m, from, wrap);
+        match hit {
+            Some(h) => self.select_match(h.start, h.end),
+            None => self.find.status = i18n::t("msg.not_found"),
+        }
+    }
+
+    fn select_match(&mut self, start: usize, end: usize) {
+        let i = self.active;
+        let Some(doc) = self.docs.get_mut(i) else {
+            return;
+        };
+        doc.set_selection(start, end);
+        let line = doc.rope.offset_to_line_col(start).line;
+        if let Some(view) = self.views.get_mut(i) {
+            view.top_line = line.saturating_sub(6);
+            // Keep the caret in the editor, not in the dialog.
+            view.wants_focus = false;
+        }
+        self.find.status = i18n::trf("msg.line_n", &[("n", &(line + 1).to_string())]);
+    }
+
+    pub fn do_replace_one(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let tpl = self.find.replace.clone();
+        let opts = ReplaceOptions {
+            mode: self.find.mode,
+        };
+        let now = Instant::now();
+        let i = self.active;
+        let hit = {
+            let Some(doc) = self.docs.get_mut(i) else {
+                return;
+            };
+            macpad_search::replace_one(doc, &m, &tpl, &opts, now)
+        };
+        match hit {
+            Some(h) => {
+                self.find.status = i18n::t("msg.replaced");
+                self.select_match(h.start, h.end);
+            }
+            None => self.find.status = i18n::t("msg.not_found"),
+        }
+    }
+
+    pub fn do_replace_all(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let tpl = self.find.replace.clone();
+        let opts = ReplaceOptions {
+            mode: self.find.mode,
+        };
+        let now = Instant::now();
+        let i = self.active;
+        let n = {
+            let Some(doc) = self.docs.get_mut(i) else {
+                return;
+            };
+            macpad_search::replace_all(doc, &m, &tpl, &opts, now)
+        };
+        self.find.status = i18n::trf("msg.replaced_n", &[("n", &n.to_string())]);
+        self.status = i18n::trf("msg.replaced_n_occurrences", &[("n", &n.to_string())]);
+    }
+
+    pub fn do_count_matches(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        let i = self.active;
+        let n = self
+            .docs
+            .get(i)
+            .map(|d| macpad_search::count(d, &m))
+            .unwrap_or(0);
+        self.find.status = i18n::trf("msg.matches_n", &[("n", &n.to_string())]);
+    }
+
+    // ---- find in files --------------------------------------------------
+
+    pub fn open_find_in_files(&mut self) {
+        self.find.panel = FindPanel::FindInFiles;
+        self.find.focus_pattern = true;
+        if self.find.folder.is_empty() {
+            // Default to the folder of the active file, as an absolute path:
+            // a document opened as `README.md` has a relative parent.
+            let dir = self
+                .docs
+                .get(self.active)
+                .and_then(|d| d.path.clone())
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                .filter(|d| !d.as_os_str().is_empty())
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+            let abs = dir.canonicalize().unwrap_or(dir);
+            let text = abs.display().to_string();
+            self.find.folder = text.trim_start_matches(r"\\?\").to_string();
+        }
+        if self.find.exclude.is_empty() {
+            // Build output is never what a source search is looking for.
+            self.find.exclude = "target;node_modules;.git;.svn;build;out;dist".into();
+        }
+    }
+
+    pub fn do_find_in_files(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let root = self.find.folder.trim().to_string();
+        if root.is_empty() {
+            self.find.status = i18n::t("msg.no_directory");
+            return;
+        }
+        let path = std::path::PathBuf::from(&root);
+        if !path.is_dir() {
+            self.find.status = i18n::trf("msg.not_a_directory", &[("path", &root)]);
+            return;
+        }
+        let opts = ScanOptions {
+            roots: vec![path],
+            include_mask: self.find.include.clone(),
+            exclude_mask: self.find.exclude.clone(),
+            recursive: self.find.recursive,
+            ..Default::default()
+        };
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.find.results.clear();
+        self.find.scanned_files = 0;
+        self.find.scanning = true;
+        self.find.show_results = true;
+        self.find.rx = Some(rx);
+        self.find.status = i18n::t("msg.searching");
+        std::thread::spawn(move || {
+            macpad_search::scan_files(opts, m, tx);
+        });
+    }
+
+    /// Drain scan events. Called every frame while a scan runs.
+    pub fn poll_scan(&mut self) {
+        let rx = match self.find.rx.take() {
+            Some(rx) => rx,
+            None => return,
+        };
+        loop {
+            match rx.try_recv() {
+                Ok(ScanEvent::Match(m)) => self.find.results.push(m),
+                Ok(ScanEvent::Progress { files, matches }) => {
+                    self.find.scanned_files = files;
+                    self.find.status = i18n::trf(
+                        "msg.scan_progress",
+                        &[
+                            ("files", &files.to_string()),
+                            ("matches", &matches.to_string()),
+                        ],
+                    );
+                }
+                Ok(ScanEvent::Done {
+                    files,
+                    matches,
+                    elapsed_ms,
+                }) => {
+                    self.find.scanned_files = files;
+                    self.find.scanning = false;
+                    self.find.status = i18n::trf(
+                        "msg.scan_summary",
+                        &[
+                            ("matches", &matches.to_string()),
+                            ("files", &files.to_string()),
+                            ("ms", &elapsed_ms.to_string()),
+                        ],
+                    );
+                    break;
+                }
+                Ok(ScanEvent::Error { path, message }) => {
+                    self.find.status = format!("{}: {message}", path.display());
+                }
+                Err(TryRecvError::Empty) => {
+                    self.find.rx = Some(rx);
+                    break;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.find.scanning = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    pub fn open_scan_result(&mut self, index: usize) {
+        let Some(hit) = self.find.results.get(index).cloned() else {
+            return;
+        };
+        self.open_path(&hit.path);
+        let i = self.active;
+        let Some(doc) = self.docs.get_mut(i) else {
+            return;
+        };
+        let Some(start) = doc.rope.line_start(hit.line) else {
+            return;
+        };
+        let end = doc.rope.line_end(hit.line).unwrap_or(start);
+        let col_start = start + hit.col.min(doc.rope.line_len(hit.line));
+        let width = self
+            .find
+            .pattern
+            .chars()
+            .count()
+            .min(end.saturating_sub(col_start));
+        doc.set_selection(col_start, col_start + width);
+        if let Some(view) = self.views.get_mut(i) {
+            view.top_line = hit.line.saturating_sub(6);
+        }
+    }
+
+    // ---- dialogs --------------------------------------------------------
+
+    pub fn show_find_panels(&mut self, ctx: &egui::Context) {
+        self.poll_scan();
+        if self.find.show_results {
+            self.find_results_panel(ctx);
+        }
+        match self.find.panel {
+            FindPanel::None => {}
+            FindPanel::Find => self.find_dialog(ctx, false),
+            FindPanel::Replace => self.find_dialog(ctx, true),
+            FindPanel::FindInFiles => self.find_in_files_dialog(ctx),
+        }
+    }
+
+    fn mode_selector(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            for (key, mode) in [
+                ("find.mode_normal", MatchMode::Normal),
+                ("find.mode_extended", MatchMode::Extended),
+                ("find.mode_regex", MatchMode::Regex),
+            ] {
+                if ui
+                    .selectable_label(self.find.mode == mode, i18n::t(key))
+                    .clicked()
+                {
+                    self.find.mode = mode;
+                }
+            }
+        });
+    }
+
+    fn pattern_row(&mut self, ui: &mut Ui, on_enter: &mut bool) {
+        let hist = self.find.history.clone();
+        ui.horizontal(|ui| {
+            ui.label(i18n::t("find.what"));
+            let resp =
+                ui.add(egui::TextEdit::singleline(&mut self.find.pattern).desired_width(300.0));
+            if self.find.focus_pattern {
+                resp.request_focus();
+                self.find.focus_pattern = false;
+            }
+            if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                *on_enter = true;
+                // A singleline TextEdit gives up focus on Enter. Triggering
+                // only on lost_focus meant the first Enter searched and every
+                // one after it did nothing, because the field was no longer
+                // focused. Take it back: Enter repeats the search, as in
+                // Notepad++, and the field stays ready for a new term.
+                resp.request_focus();
+            }
+            if !hist.is_empty() {
+                egui::ComboBox::from_id_salt("find_history")
+                    .width(320.0)
+                    .show_ui(ui, |ui| {
+                        for h in &hist {
+                            if ui.selectable_label(false, h).clicked() {
+                                self.find.pattern = h.clone();
+                            }
+                        }
+                    });
+            }
+        });
+    }
+
+    fn option_row(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.find.case_sensitive, i18n::t("find.case"));
+            ui.checkbox(&mut self.find.whole_word, i18n::t("find.word"));
+            ui.checkbox(&mut self.find.wrap, i18n::t("find.wrap"));
+            ui.checkbox(&mut self.find.dot_all, i18n::t("find.dotall"));
+        });
+    }
+
+    fn find_dialog(&mut self, ctx: &egui::Context, replace: bool) {
+        let title = if replace {
+            i18n::t("replace.title")
+        } else {
+            i18n::t("find.title")
+        };
+        let mut open = true;
+        let mut enter = false;
+        let mut esc = false;
+        egui::Window::new(title)
+            .id(egui::Id::new("find_panel"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::RIGHT_TOP, [-24.0, 64.0])
+            .show(ctx, |ui| {
+                ui.set_width(430.0);
+                self.pattern_row(ui, &mut enter);
+                if replace {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("find.replace_with"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.find.replace).desired_width(330.0),
+                        );
+                    });
+                }
+                self.mode_selector(ui);
+                self.option_row(ui);
+                if self.find.mode == MatchMode::Regex {
+                    ui.label(RichText::new(i18n::t("find.regex_hint")).weak());
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("find.next")).clicked() || enter {
+                        self.do_find_next();
+                    }
+                    if ui.button(i18n::t("find.prev")).clicked() {
+                        self.do_find_prev();
+                    }
+                    if replace {
+                        if ui.button(i18n::t("find.replace")).clicked() {
+                            self.do_replace_one();
+                        }
+                        if ui.button(i18n::t("find.replace_all")).clicked() {
+                            self.do_replace_all();
+                        }
+                    }
+                    if ui.button(i18n::t("find.count")).clicked() {
+                        self.do_count_matches();
+                    }
+                });
+                if !self.find.status.is_empty() {
+                    ui.label(RichText::new(&self.find.status).strong());
+                }
+                // Esc closes the panel, as it does in Notepad++.
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    esc = true;
+                }
+            });
+        if !open || esc {
+            self.find.panel = FindPanel::None;
+        }
+    }
+
+    fn find_in_files_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut enter = false;
+        let mut esc = false;
+        egui::Window::new(i18n::t("fif.title"))
+            .id(egui::Id::new("find_in_files_panel"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::RIGHT_TOP, [-24.0, 64.0])
+            .show(ctx, |ui| {
+                ui.set_width(470.0);
+                self.pattern_row(ui, &mut enter);
+                self.mode_selector(ui);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.find.case_sensitive, i18n::t("find.case"));
+                    ui.checkbox(&mut self.find.whole_word, i18n::t("find.word"));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("fif.directory"));
+                    ui.add(egui::TextEdit::singleline(&mut self.find.folder).desired_width(300.0));
+                    if ui.button(i18n::t("fif.browse")).clicked() {
+                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                            self.find.folder = dir.display().to_string();
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("fif.filters"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.find.include)
+                            .desired_width(140.0)
+                            .hint_text("*.rs;*.cpp"),
+                    );
+                    ui.label(i18n::t("fif.exclude"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.find.exclude)
+                            .desired_width(120.0)
+                            .hint_text("target;node_modules"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.find.recursive, i18n::t("fif.recursive"));
+                    if ui.button(i18n::t("fif.search")).clicked() || enter {
+                        self.do_find_in_files();
+                    }
+                    if self.find.scanning && ui.button(i18n::t("fif.stop")).clicked() {
+                        self.find.scanning = false;
+                        self.find.rx = None;
+                    }
+                    if ui.button(i18n::t("fif.clear")).clicked() {
+                        self.find.results.clear();
+                    }
+                });
+                if !self.find.status.is_empty() {
+                    ui.label(RichText::new(&self.find.status).strong());
+                }
+                // Esc closes the panel, as it does in Notepad++.
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    esc = true;
+                }
+            });
+        if !open || esc {
+            self.find.panel = FindPanel::None;
+        }
+    }
+
+    fn find_results_panel(&mut self, ctx: &egui::Context) {
+        let count = self.find.results.len();
+        let mut open = true;
+        let mut clicked: Option<usize> = None;
+        egui::TopBottomPanel::bottom("find_results")
+            .resizable(true)
+            .default_height(220.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(i18n::trf("fif.results", &[("n", &count.to_string())]))
+                            .strong(),
+                    );
+                    if self.find.scanning {
+                        ui.label(i18n::trf(
+                            "fif.scanning",
+                            &[("n", &self.find.scanned_files.to_string())],
+                        ));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(i18n::t("fif.hide")).clicked() {
+                            open = false;
+                        }
+                    });
+                });
+                ui.separator();
+                ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (i, hit) in self.find.results.iter().enumerate() {
+                            let name = hit
+                                .path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let label = format!(
+                                "{}:{}:{}  {}",
+                                name,
+                                hit.line + 1,
+                                hit.col + 1,
+                                hit.text.trim_end()
+                            );
+                            let row = ui
+                                .selectable_label(false, RichText::new(label).monospace())
+                                .on_hover_text(hit.path.display().to_string());
+                            if row.clicked() {
+                                clicked = Some(i);
+                            }
+                        }
+                    });
+            });
+        self.find.show_results = open;
+        if let Some(i) = clicked {
+            self.open_scan_result(i);
+        }
+    }
+}

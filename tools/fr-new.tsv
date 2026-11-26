@@ -1,0 +1,64 @@
+file.reload	Recharger depuis le disque
+dlg.disk_title	Fichier modifié sur le disque
+dlg.reload	Recharger
+dlg.keep	Garder mes modifications
+msg.reloaded	{n} fichier(s) rechargé(s) après modification sur le disque
+msg.reload_failed	Échec du rechargement : {error}
+msg.reload_no_path	Rien à recharger : aucun fichier
+view.split_vertical	Diviser en deux vues
+view.split_horizontal	Diviser en pile
+view.move_to_other	Déplacer vers l’autre vue
+view.close_other	Fermer l’autre vue
+view.switch_pane	Changer de volet
+fif.browse	…
+dlg.exit_title	Modifications non enregistrées
+dlg.save_all	Tout enregistrer
+status.no_highlight	pas de coloration : fichier trop volumineux
+msg.not_a_directory	N’est pas un dossier : {path}
+msg.scan_progress	{files} fichiers, {matches} correspondances
+msg.already_open	Déjà ouvert : {path}
+msg.cannot_open	Impossible d’ouvrir {path} : {error}
+msg.saved	{path} enregistré
+msg.save_failed	Échec de l’enregistrement : {error}
+msg.opened	{path} ouvert ({lang})
+msg.saved_n	{n} document(s) enregistré(s)
+msg.saved_n_failed	{n} enregistré(s), échec(s) : {errors}
+msg.encoding	Encodage : {name}
+msg.eol	Fins de ligne : {name}
+msg.language	Langage : {name}
+msg.editable	Modifiable
+msg.settings_path	Paramètres : {path}
+msg.session_restored	{n} document(s) restauré(s)
+msg.split_opened	Vue divisée : deux volets
+msg.split_closed	Vue unique
+msg.moved_to_other_view	Déplacé vers l’autre volet
+msg.udl_loaded	{n} langage(s) défini(s) par l’utilisateur chargé(s)
+msg.udl_broken	userDefineLang.xml : {error}
+tray.show_hide	Afficher / masquer MacPad++
+tray.new	Nouveau fichier
+tray.open	Ouvrir …
+tray.quit	Quitter
+settings.tray_icon	Afficher l’icône dans la barre
+settings.close_to_tray	Le bouton Fermer réduit dans la barre
+msg.tray_failed	Icône de barre indisponible : {error}
+msg.tray_ready	Icône de barre prête
+menu.plugins	Plugins
+msg.plugin_ran	Commande de plugin exécutée
+msg.plugin_failed	Cette commande de plugin ne peut pas s’exécuter ici
+tip.plugin_scintilla	nécessite Scintilla
+menu.shortcut_mapper	Raccourcis clavier …
+keymap.title	Raccourcis clavier
+keymap.hint	Cliquer sur Définir, puis presser les touches voulues
+keymap.set	Définir
+keymap.clear	Effacer
+keymap.none	aucun
+keymap.reset	Tout rétablir par défaut
+keymap.save	Enregistrer
+keymap.saved	Raccourcis enregistrés
+keymap.press_a_key	Presser une touche … (Échap annule)
+keymap.cancelled	Capture annulée
+keymap.bound	{key} est maintenant {cmd}
+keymap.moved	{key} est maintenant {cmd} (avant {old})
+keymap.taken	{key} était {cmd} ; sans raccourci désormais
+keymap.cleared	{key} retiré de {cmd}
+dlg.goto_hint	Ligne 1–{n}

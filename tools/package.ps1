@@ -1,0 +1,63 @@
+# MacPad++ — package the Windows build.
+#
+#   .\tools\package.ps1                     # uses version from Cargo.toml
+#   .\tools\package.ps1 -Version 0.2.0
+#
+# Produces, in macpad\dist:
+#   MacPad-<version>-x86_64-win64.zip       portable, no installer needed
+#   MacPad-<version>-win64-Setup.exe        NSIS installer, if makensis exists
+param(
+    [string]$Version = "",
+    [string]$Configuration = "release",
+    [string]$OutDir = ""
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $OutDir) { $OutDir = Join-Path $root "dist" }
+
+$exe = Join-Path $root "target\$Configuration\macpad.exe"
+if (-not (Test-Path $exe)) {
+    throw "not built: $exe  (run: cargo build --release -p macpad-app)"
+}
+if (-not $Version) {
+    $Version = (Get-Content (Join-Path $root "Cargo.toml") |
+        Select-String -Pattern '^version = "([^"]+)"' |
+        Select-Object -First 1).Matches[0].Groups[1].Value
+}
+
+$stage = Join-Path $OutDir "MacPad-$Version-x86_64-win64"
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+Copy-Item $exe (Join-Path $stage "macpad.exe")
+foreach ($doc in @("README.md", "..\LICENSE")) {
+    $src = Join-Path $root $doc
+    if (Test-Path $src) { Copy-Item $src (Join-Path $stage (Split-Path -Leaf $src)) }
+}
+
+# UI dictionaries: the app looks for a `localization` folder next to the exe.
+$loc = Join-Path $root "localization"
+if (Test-Path $loc) {
+    Copy-Item $loc (Join-Path $stage "localization") -Recurse
+    Write-Output "localization: $((Get-ChildItem $loc -Filter *.json).Count) dictionaries"
+}
+
+$zip = Join-Path $OutDir "MacPad-$Version-x86_64-win64.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path $stage -DestinationPath $zip
+Write-Output "zip:      $zip"
+
+$makensis = Get-Command makensis -ErrorAction SilentlyContinue
+if (-not $makensis) {
+    $nsis = Get-ChildItem "C:\Program Files (x86)\NSIS\makensis.exe","C:\Program Files\NSIS\makensis.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($nsis) { $makensis = $nsis.FullName }
+}
+if (-not $makensis) {
+    Write-Output "installer: skipped (makensis not found; install with: choco install nsis)"
+    exit 0
+}
+
+& $makensis "/DMACPAD_VERSION=$Version" "/DMACPAD_EXE=$exe" "/DMACPAD_ROOT=$root" "/DMACPAD_OUT=$OutDir" (Join-Path $root "installer\macpad.nsi")
+if ($LASTEXITCODE -ne 0) { throw "makensis failed with $LASTEXITCODE" }
+Write-Output "installer: $OutDir\MacPad-$Version-win64-Setup.exe"

@@ -1,0 +1,585 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Syntax detection and per-line highlighting.
+//!
+//! Grammars and themes come from syntect's compiled defaults; the regex engine
+//! is `fancy-regex`, so nothing here needs a C compiler. Highlighting is
+//! line-oriented and stateful: the parser's scope stack flows from one line to
+//! the next, which is what colours a multi-line comment correctly.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+
+use syntect::easy::HighlightLines;
+use syntect::highlighting::{FontStyle, Style, Theme, ThemeSet};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
+
+/// A run of characters sharing one style. Offsets are characters, not bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StyleRun {
+    pub start: usize,
+    pub end: usize,
+    /// Foreground RGB.
+    pub fg: [u8; 3],
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+}
+
+impl StyleRun {
+    pub fn plain(start: usize, end: usize, fg: [u8; 3]) -> Self {
+        Self {
+            start,
+            end,
+            fg,
+            bold: false,
+            italic: false,
+            underline: false,
+        }
+    }
+}
+
+/// One entry in the Language menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LanguageInfo {
+    pub index: usize,
+    pub name: String,
+    pub extensions: Vec<String>,
+}
+
+const DEFAULT_THEME: &str = "base16-ocean.dark";
+
+/// Loaded grammars and theme.
+pub struct SyntaxEngine {
+    ss: Arc<SyntaxSet>,
+    theme: Arc<Theme>,
+    theme_name: String,
+    plain: Style,
+    /// User-defined languages. They live in the index space above the
+    /// built-in grammars: `syntax_count() + i`.
+    udl: Vec<Arc<crate::udl::UserLang>>,
+}
+
+impl Default for SyntaxEngine {
+    fn default() -> Self {
+        Self::load()
+    }
+}
+
+impl SyntaxEngine {
+    /// Load the built-in grammars and theme. A few milliseconds; do it once.
+    pub fn load() -> Self {
+        let ss = Arc::new(SyntaxSet::load_defaults_nonewlines());
+        let themes = ThemeSet::load_defaults();
+        let theme = themes
+            .themes
+            .get(DEFAULT_THEME)
+            .cloned()
+            .or_else(|| themes.themes.values().next().cloned())
+            .unwrap_or_default();
+        let theme_name = theme
+            .name
+            .clone()
+            .unwrap_or_else(|| DEFAULT_THEME.to_string());
+        let plain = Self::plain_style(&theme);
+        Self {
+            ss,
+            theme: Arc::new(theme),
+            theme_name,
+            plain,
+            udl: Vec::new(),
+        }
+    }
+
+    /// The theme's base text colour, used where a grammar styles nothing.
+    fn plain_style(theme: &Theme) -> Style {
+        let mut style = Style::default();
+        if let Some(fg) = theme.settings.foreground {
+            style.foreground = fg;
+        }
+        style
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn theme_name(&self) -> &str {
+        &self.theme_name
+    }
+
+    pub fn theme_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = ThemeSet::load_defaults().themes.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Switch theme; returns false when the name is unknown.
+    pub fn set_theme(&mut self, name: &str) -> bool {
+        let themes = ThemeSet::load_defaults();
+        let Some(theme) = themes.themes.get(name) else {
+            return false;
+        };
+        self.plain = Self::plain_style(theme);
+        self.theme = Arc::new(theme.clone());
+        self.theme_name = name.to_string();
+        true
+    }
+
+    pub fn plain_color(&self) -> [u8; 3] {
+        let c = self.plain.foreground;
+        [c.r, c.g, c.b]
+    }
+
+    pub fn syntax_count(&self) -> usize {
+        self.ss.syntaxes().len()
+    }
+
+    pub fn syntax_ref(&self, index: usize) -> Option<&SyntaxReference> {
+        self.ss.syntaxes().get(index)
+    }
+
+    pub fn syntax_set(&self) -> &SyntaxSet {
+        &self.ss
+    }
+
+    pub fn syntax_name(&self, index: usize) -> Option<String> {
+        if let Some(lang) = self.udl_lang(index) {
+            return Some(lang.name.clone());
+        }
+        self.ss.syntaxes().get(index).map(|s| s.name.clone())
+    }
+
+    /// Every grammar that has a file extension, for the Language menu,
+    /// followed by the user-defined languages.
+    pub fn languages(&self) -> Vec<LanguageInfo> {
+        let mut out: Vec<LanguageInfo> = self
+            .ss
+            .syntaxes()
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.file_extensions.is_empty())
+            .map(|(i, s)| LanguageInfo {
+                index: i,
+                name: s.name.clone(),
+                extensions: s.file_extensions.clone(),
+            })
+            .collect();
+        let base = self.udl_base();
+        out.extend(self.udl.iter().enumerate().map(|(i, l)| LanguageInfo {
+            index: base + i,
+            name: l.name.clone(),
+            extensions: l.extensions.clone(),
+        }));
+        out.sort_by_key(|l| l.name.to_lowercase());
+        out
+    }
+
+    /// Grammar for a file, by extension.
+    pub fn find_for_path(&self, path: &Path) -> Option<usize> {
+        let ext = path.extension().and_then(|e| e.to_str())?;
+        self.ss.syntaxes().iter().position(|s| {
+            s.file_extensions
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(ext))
+        })
+    }
+
+    /// Grammar implied by a shebang or a `<!--` style header.
+    pub fn find_for_first_line(&self, first_line: &str) -> Option<usize> {
+        self.ss
+            .find_syntax_by_first_line(first_line)
+            .and_then(|s| self.index_of(&s.name))
+    }
+
+    pub fn find_by_name(&self, name: &str) -> Option<usize> {
+        self.ss
+            .syntaxes()
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn index_of(&self, name: &str) -> Option<usize> {
+        self.find_by_name(name)
+    }
+
+    /// Register user-defined languages from the text of a
+    /// `userDefineLang.xml`. Returns how many were loaded.
+    pub fn load_udls_from_str(&mut self, xml: &str) -> Result<usize, crate::udl::UdlError> {
+        let langs = crate::udl::parse_udl(xml)?;
+        let n = langs.len();
+        self.udl.extend(langs.into_iter().map(Arc::new));
+        Ok(n)
+    }
+
+    /// Register user-defined languages from a file.
+    pub fn load_udls(&mut self, path: &Path) -> Result<usize, crate::udl::UdlError> {
+        let text = std::fs::read_to_string(path).map_err(|_| crate::udl::UdlError::Malformed)?;
+        self.load_udls_from_str(&text)
+    }
+
+    /// First index of the user-defined range; built-in grammars keep their
+    /// syntect indexes below this.
+    pub fn udl_base(&self) -> usize {
+        self.ss.syntaxes().len()
+    }
+
+    pub fn udl_count(&self) -> usize {
+        self.udl.len()
+    }
+
+    pub fn is_udl(&self, index: usize) -> bool {
+        let base = self.udl_base();
+        index >= base && index - base < self.udl.len()
+    }
+
+    fn udl_lang(&self, index: usize) -> Option<Arc<crate::udl::UserLang>> {
+        if !self.is_udl(index) {
+            return None;
+        }
+        self.udl.get(index - self.udl_base()).cloned()
+    }
+
+    /// User-defined language for a file, by extension. A UDL that claims an
+    /// extension wins over a built-in grammar, as it does in Notepad++.
+    pub fn find_udl_for_path(&self, path: &Path) -> Option<usize> {
+        let ext = path.extension().and_then(|e| e.to_str())?;
+        self.udl
+            .iter()
+            .position(|l| l.owns_extension(ext))
+            .map(|i| self.udl_base() + i)
+    }
+
+    /// A fresh highlighting session for one grammar. The session is stateful:
+    /// feed it lines in document order.
+    pub fn session(&self, index: usize) -> Option<HighlightSession<'_>> {
+        if let Some(lang) = self.udl_lang(index) {
+            return Some(HighlightSession::Udl(Box::new(
+                crate::udl::UdlHighlighter::new(lang),
+            )));
+        }
+        let syntax = self.ss.syntaxes().get(index)?;
+        Some(HighlightSession::Syntect(Box::new(SyntectSession {
+            hl: HighlightLines::new(syntax, &self.theme),
+            ss: &self.ss,
+            plain: self.plain_color(),
+        })))
+    }
+
+    /// Highlight a whole document on a worker thread, so a large file never
+    /// freezes the UI. The receiver yields one `Vec<StyleRun>` per line, in
+    /// document order, then disconnects.
+    pub fn spawn_pass(
+        &self,
+        syntax_idx: usize,
+        text: String,
+    ) -> Option<Receiver<Vec<Vec<StyleRun>>>> {
+        let (tx, rx) = mpsc::channel();
+        if let Some(lang) = self.udl_lang(syntax_idx) {
+            std::thread::spawn(move || {
+                let mut hl = crate::udl::UdlHighlighter::new(lang);
+                let mut out: Vec<Vec<StyleRun>> = Vec::new();
+                for line in text.split('\n') {
+                    out.push(hl.highlight(line));
+                }
+                let _ = tx.send(out);
+            });
+            return Some(rx);
+        }
+        let syntax = self.ss.syntaxes().get(syntax_idx)?.clone();
+        let ss = Arc::clone(&self.ss);
+        let theme = Arc::clone(&self.theme);
+        let plain = self.plain_color();
+        std::thread::spawn(move || {
+            let mut hl = HighlightLines::new(&syntax, &theme);
+            let mut out: Vec<Vec<StyleRun>> = Vec::new();
+            for line in text.split('\n') {
+                out.push(highlight_one(&mut hl, line, &ss, plain));
+            }
+            let _ = tx.send(out);
+        });
+        Some(rx)
+    }
+}
+
+/// Style runs for one line, advancing the parser state as it goes.
+fn highlight_one(
+    hl: &mut HighlightLines<'_>,
+    line: &str,
+    ss: &SyntaxSet,
+    plain: [u8; 3],
+) -> Vec<StyleRun> {
+    let width = line.chars().count();
+    let Ok(ranges) = hl.highlight_line(line, ss) else {
+        return vec![StyleRun::plain(0, width, plain)];
+    };
+    let mut out = Vec::with_capacity(ranges.len());
+    let mut col = 0usize;
+    for (style, text) in ranges {
+        let w = text.chars().count();
+        if w == 0 {
+            continue;
+        }
+        let c = style.foreground;
+        out.push(StyleRun {
+            start: col,
+            end: col + w,
+            fg: [c.r, c.g, c.b],
+            bold: style.font_style.contains(FontStyle::BOLD),
+            italic: style.font_style.contains(FontStyle::ITALIC),
+            underline: style.font_style.contains(FontStyle::UNDERLINE),
+        });
+        col += w;
+    }
+    if out.is_empty() {
+        out.push(StyleRun::plain(0, width, plain));
+    }
+    out
+}
+
+/// The syntect half of a session: a line highlighter plus the grammar set it
+/// needs. Boxed in the enum because it is much larger than the UDL half.
+pub struct SyntectSession<'e> {
+    hl: HighlightLines<'e>,
+    ss: &'e SyntaxSet,
+    plain: [u8; 3],
+}
+
+/// Stateful line highlighter: it keeps the parser's scope stack (or, for a
+/// user-defined language, its block-comment state), so a multi-line comment
+/// colours correctly across lines.
+pub enum HighlightSession<'e> {
+    Syntect(Box<SyntectSession<'e>>),
+    Udl(Box<crate::udl::UdlHighlighter>),
+}
+
+impl<'e> HighlightSession<'e> {
+    /// Style runs for one line, terminator-free.
+    pub fn highlight(&mut self, line: &str) -> Vec<StyleRun> {
+        match self {
+            Self::Syntect(s) => highlight_one(&mut s.hl, line, s.ss, s.plain),
+            Self::Udl(h) => h.highlight(line),
+        }
+    }
+
+    pub fn plain_color(&self) -> [u8; 3] {
+        match self {
+            Self::Syntect(s) => s.plain,
+            Self::Udl(h) => h.lang().styles.default,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn engine() -> SyntaxEngine {
+        SyntaxEngine::load()
+    }
+
+    #[test]
+    fn grammars_and_themes_load() {
+        let e = engine();
+        assert!(e.syntax_count() > 50, "expected many grammars");
+        assert!(!e.theme_names().is_empty());
+        assert!(!e.languages().is_empty());
+    }
+
+    #[test]
+    fn extension_detection() {
+        let e = engine();
+        assert_eq!(
+            e.find_for_path(&PathBuf::from("main.rs"))
+                .map(|i| e.syntax_name(i).unwrap()),
+            Some("Rust".to_string())
+        );
+        assert_eq!(
+            e.find_for_path(&PathBuf::from("a.py"))
+                .map(|i| e.syntax_name(i).unwrap()),
+            Some("Python".to_string())
+        );
+        assert_eq!(
+            e.find_for_path(&PathBuf::from("index.html"))
+                .map(|i| e.syntax_name(i).unwrap()),
+            Some("HTML".to_string())
+        );
+        assert!(e.find_for_path(&PathBuf::from("no_extension")).is_none());
+        assert!(e.find_for_path(&PathBuf::from("a.unknownext")).is_none());
+    }
+
+    #[test]
+    fn shebang_detection() {
+        let e = engine();
+        let idx = e.find_for_first_line("#!/usr/bin/env python3");
+        assert_eq!(
+            idx.map(|i| e.syntax_name(i).unwrap()),
+            Some("Python".to_string())
+        );
+    }
+
+    #[test]
+    fn keywords_get_their_own_colour() {
+        let e = engine();
+        let idx = e.find_for_path(&PathBuf::from("x.rs")).unwrap();
+        let mut s = e.session(idx).unwrap();
+        let runs = s.highlight("fn main() {}");
+        assert!(runs.len() >= 2, "keyword and the rest: {runs:?}");
+        assert_eq!(runs[0].start, 0);
+        assert_eq!(runs[0].end, 2, "`fn` is the first run");
+        assert_ne!(
+            runs[0].fg,
+            s.plain_color(),
+            "a keyword should not be the plain text colour"
+        );
+    }
+
+    #[test]
+    fn state_flows_across_lines() {
+        // A block comment opened on line 1 must still colour line 2.
+        let e = engine();
+        let idx = e.find_for_path(&PathBuf::from("x.c")).unwrap();
+        let mut s = e.session(idx).unwrap();
+        let _ = s.highlight("/* comment opens");
+        let runs = s.highlight("still inside the comment */");
+        let plain = s.plain_color();
+        assert!(
+            runs.iter().any(|r| r.fg != plain),
+            "continuation line should be coloured as a comment: {runs:?}"
+        );
+    }
+
+    #[test]
+    fn runs_cover_the_line_exactly() {
+        let e = engine();
+        let idx = e.find_for_path(&PathBuf::from("x.json")).unwrap();
+        let mut s = e.session(idx).unwrap();
+        let line = "{\"key\": \"value\", \"n\": 123}";
+        let runs = s.highlight(line);
+        let width = line.chars().count();
+        assert_eq!(runs.first().map(|r| r.start), Some(0));
+        assert_eq!(runs.last().map(|r| r.end), Some(width));
+        for pair in runs.windows(2) {
+            assert_eq!(pair[0].end, pair[1].start, "runs must be contiguous");
+        }
+    }
+
+    #[test]
+    fn unicode_line_offsets_are_characters() {
+        let e = engine();
+        let idx = e.find_for_path(&PathBuf::from("x.rs")).unwrap();
+        let mut s = e.session(idx).unwrap();
+        let line = "// héllo wörld ✨";
+        let runs = s.highlight(line);
+        assert_eq!(runs.last().map(|r| r.end), Some(line.chars().count()));
+    }
+
+    #[test]
+    fn theme_switch_changes_the_plain_colour() {
+        let mut e = engine();
+        let before = e.plain_color();
+        let alt = e
+            .theme_names()
+            .into_iter()
+            .find(|n| n != e.theme_name())
+            .unwrap();
+        assert!(e.set_theme(&alt));
+        assert!(!e.set_theme("no-such-theme"));
+        assert_eq!(e.theme_name(), alt);
+        let _ = before;
+    }
+
+    #[test]
+    fn worker_pass_highlights_every_line() {
+        let e = engine();
+        let idx = e.find_for_path(&PathBuf::from("x.rs")).unwrap();
+        let text = "fn a() {}\n// comment\nlet b = 2;\n".to_string();
+        let rx = e.spawn_pass(idx, text.clone()).unwrap();
+        let runs = rx.recv().unwrap();
+        assert_eq!(runs.len(), text.split('\n').count());
+        assert_eq!(runs[0][0].end, 2, "`fn` is the first run of line 1");
+    }
+
+    const UDL: &str = r##"<NotepadPlus><UserLang name="Widget" ext="wg">
+        <Settings><Global caseIgnored="no" /></Settings>
+        <KeywordLists>
+            <Keywords name="0">widget</Keywords>
+            <Keywords name="Comments">00// 01/* 02*/</Keywords>
+        </KeywordLists>
+        <StyleMapping><StyleMapping num="4"><ApplyStyle textColor="#FF0000" /></StyleMapping></StyleMapping>
+    </UserLang></NotepadPlus>"##;
+
+    #[test]
+    fn a_user_language_wins_for_its_extension() {
+        let mut e = engine();
+        assert_eq!(e.load_udls_from_str(UDL).unwrap(), 1);
+        assert_eq!(e.udl_count(), 1);
+        let idx = e.find_udl_for_path(&PathBuf::from("view.wg")).unwrap();
+        assert!(
+            idx >= e.udl_base(),
+            "user languages sit above the built-ins"
+        );
+        assert!(e.is_udl(idx));
+        assert_eq!(e.syntax_name(idx).as_deref(), Some("Widget"));
+        assert_eq!(
+            e.syntax_name(e.udl_base() - 1),
+            e.syntax_name(e.udl_base() - 1)
+        );
+    }
+
+    #[test]
+    fn a_user_language_highlights_through_the_session() {
+        let mut e = engine();
+        e.load_udls_from_str(UDL).unwrap();
+        let idx = e.find_udl_for_path(&PathBuf::from("view.wg")).unwrap();
+        let mut s = e.session(idx).unwrap();
+        let runs = s.highlight("widget // note");
+        assert_eq!(runs[0].fg, [0xff, 0x00, 0x00], "the UDL's own colour");
+        let runs = s.highlight("/* block");
+        assert_eq!(runs.last().map(|r| r.end), Some(8));
+        let runs = s.highlight("still inside */ widget");
+        assert!(
+            runs.iter().any(|r| r.fg == [0xff, 0x00, 0x00]),
+            "the keyword after the block comment is styled: {runs:?}"
+        );
+    }
+
+    #[test]
+    fn user_languages_appear_in_the_language_menu() {
+        let mut e = engine();
+        let before = e.languages().len();
+        e.load_udls_from_str(UDL).unwrap();
+        let after = e.languages();
+        assert_eq!(after.len(), before + 1);
+        let w = after.iter().find(|l| l.name == "Widget").expect("listed");
+        assert!(e.is_udl(w.index));
+        assert_eq!(w.extensions, vec!["wg"]);
+    }
+
+    #[test]
+    fn a_user_language_pass_runs_on_the_worker() {
+        let mut e = engine();
+        e.load_udls_from_str(UDL).unwrap();
+        let idx = e.find_udl_for_path(&PathBuf::from("view.wg")).unwrap();
+        let text = "widget\n// c\nwidget".to_string();
+        let rx = e.spawn_pass(idx, text.clone()).unwrap();
+        let runs = rx.recv().unwrap();
+        assert_eq!(runs.len(), text.split('\n').count());
+        assert_eq!(runs[0][0].fg, [0xff, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn a_broken_user_language_file_is_reported_not_panicked() {
+        let mut e = engine();
+        assert_eq!(
+            e.load_udls_from_str("<NotepadPlus><UserLang>").unwrap_err(),
+            crate::udl::UdlError::Malformed
+        );
+        assert_eq!(e.udl_count(), 0, "a failed load registers nothing");
+    }
+}

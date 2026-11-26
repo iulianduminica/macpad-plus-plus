@@ -1,0 +1,20 @@
+[package]
+name = "macpad-core"
+description = "MacPad++ document model: rope, line index, edits, undo, encodings, EOL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "macpad_core"
+path = "src/lib.rs"
+
+[dependencies]
+encoding_rs = "0.8.35"
+memchr = "2.8.3"
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+macpad-search = { path = "../search" }

@@ -1,0 +1,132 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Commands that the editor widget asks the application to run.
+//!
+//! Typing and caret movement are handled inside the widget because they need
+//! pixel geometry. Everything that touches files, dialogs, tabs or settings
+//! comes back out as one of these.
+
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Command {
+    New,
+    Open,
+    OpenRecent(usize),
+    Save,
+    SaveAs,
+    SaveAll,
+    /// Re-read the file from disk, discarding the buffer's edits.
+    Reload,
+    Close,
+    Exit,
+
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+
+    Find,
+    Replace,
+    FindNext,
+    FindPrev,
+    FindInFiles,
+    GotoLine,
+
+    ToggleBookmark,
+    NextBookmark,
+    PrevBookmark,
+
+    MoveLineUp,
+    MoveLineDown,
+    DuplicateLine,
+    DeleteLine,
+    Indent,
+    Outdent,
+
+    /// Split view: two panes, side by side or stacked.
+    SplitVertical,
+    SplitHorizontal,
+    MoveToOtherView,
+    CloseOtherView,
+    FocusOtherPane,
+
+    ToggleWrap,
+    ToggleLineNumbers,
+    ToggleReadOnly,
+    IncreaseFontSize,
+    DecreaseFontSize,
+    ResetFontSize,
+
+    ConvertToUtf8,
+    ConvertToUtf8Bom,
+    ConvertToUtf16Le,
+    ConvertToUtf16Be,
+    ConvertToAnsi,
+    SetEol(macpad_core::Eol),
+
+    ShowSettings,
+    About,
+}
+
+impl fmt::Display for Command {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = match self {
+            Self::New => "New",
+            Self::Open => "Open",
+            Self::OpenRecent(_) => "Open Recent",
+            Self::Save => "Save",
+            Self::SaveAs => "Save As",
+            Self::SaveAll => "Save All",
+            Self::Reload => "Reload",
+            Self::Close => "Close",
+            Self::Exit => "Exit",
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+            Self::Cut => "Cut",
+            Self::Copy => "Copy",
+            Self::Paste => "Paste",
+            Self::SelectAll => "Select All",
+            Self::Find => "Find",
+            Self::Replace => "Replace",
+            Self::FindNext => "Find Next",
+            Self::FindPrev => "Find Previous",
+            Self::FindInFiles => "Find in Files",
+            Self::GotoLine => "Go to Line",
+            Self::ToggleBookmark => "Toggle Bookmark",
+            Self::NextBookmark => "Next Bookmark",
+            Self::PrevBookmark => "Previous Bookmark",
+            Self::MoveLineUp => "Move Line Up",
+            Self::MoveLineDown => "Move Line Down",
+            Self::DuplicateLine => "Duplicate Line",
+            Self::DeleteLine => "Delete Line",
+            Self::Indent => "Indent",
+            Self::Outdent => "Outdent",
+            Self::SplitVertical => "Split into Two Views",
+            Self::SplitHorizontal => "Split Stacked",
+            Self::MoveToOtherView => "Move to Other View",
+            Self::CloseOtherView => "Close Other View",
+            Self::FocusOtherPane => "Switch Pane",
+            Self::ToggleWrap => "Toggle Word Wrap",
+            Self::ToggleLineNumbers => "Toggle Line Numbers",
+            Self::ToggleReadOnly => "Toggle Read Only",
+            Self::IncreaseFontSize => "Increase Font Size",
+            Self::DecreaseFontSize => "Decrease Font Size",
+            Self::ResetFontSize => "Reset Font Size",
+            Self::ConvertToUtf8 => "Convert to UTF-8",
+            Self::ConvertToUtf8Bom => "Convert to UTF-8 BOM",
+            Self::ConvertToUtf16Le => "Convert to UTF-16 LE",
+            Self::ConvertToUtf16Be => "Convert to UTF-16 BE",
+            Self::ConvertToAnsi => "Convert to ANSI",
+            Self::SetEol(_) => "Convert EOL",
+            Self::ShowSettings => "Settings",
+            Self::About => "About",
+        };
+        f.write_str(name)
+    }
+}

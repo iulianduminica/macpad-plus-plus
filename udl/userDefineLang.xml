@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MacPad++ sample user-defined language, in Notepad++'s `userDefineLang.xml`
+  format. MacPad++ reads this file from its own config folder, from
+  `%APPDATA%\Notepad++\userDefineLang.xml`, and from this folder while
+  developing, so a language defined for Notepad++ works unchanged.
+
+  "Widget" is a small markup used by the editor's own tests: instructions in
+  one colour, attributes in another, `=>` operators, `//` line comments, `/* */`
+  block comments, and two string delimiters.
+-->
+<NotepadPlus>
+    <UserLang name="Widget" ext="wg wgt" udlVersion="2.1">
+        <Settings>
+            <Global caseIgnored="no" allowFoldOfComments="yes" foldCompact="no" forcePureLC="0" decimalSeparator="0" />
+            <Prefix Keywords1="no" Keywords2="no" Keywords3="no" Keywords4="no" />
+        </Settings>
+        <KeywordLists>
+            <Keywords name="0">widget panel group tab button field</Keywords>
+            <Keywords name="1">id label width height visible enabled on_click</Keywords>
+            <Keywords name="2">include use as</Keywords>
+            <Keywords name="3">=&gt; = , : |</Keywords>
+            <Keywords name="4">0123456789</Keywords>
+            <Keywords name="Comments">00// 01/* 02*/ 03&quot; 04&quot; 05&apos; 06&apos;</Keywords>
+        </KeywordLists>
+        <StyleMapping>
+            <StyleMapping num="0" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#C0C5CD" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="1" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="yes" isUnderline="no" isStrikeOut="no" textColor="#657385" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="2" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="yes" isUnderline="no" isStrikeOut="no" textColor="#657385" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="3" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#EF5350" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="4" extend="no">
+                <ApplyStyle font="no" isBold="yes" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#B294DE" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="5" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#8FBCFF" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="7" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#EBCB8B" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="8" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#8FA8C8" backgroundColor="#auto" />
+            </StyleMapping>
+            <StyleMapping num="16" extend="no">
+                <ApplyStyle font="no" isBold="no" isItalic="no" isUnderline="no" isStrikeOut="no" textColor="#A3BE8C" backgroundColor="#auto" />
+            </StyleMapping>
+        </StyleMapping>
+    </UserLang>
+</NotepadPlus>

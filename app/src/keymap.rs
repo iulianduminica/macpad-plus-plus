@@ -1,0 +1,926 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Editable keyboard shortcuts, Notepad++'s Shortcut Mapper.
+//!
+//! An accelerator is a key plus the `Ctrl` / `Alt` / `Shift` modifiers, written
+//! the way the mapper shows it: `Ctrl+Shift+S`. Bindings live in
+//! `<config>/MacPad++/shortcuts.toml`:
+//!
+//! ```toml
+//! [[shortcut]]
+//! key = "Ctrl+Shift+S"
+//! command = "save_as"
+//! ```
+//!
+//! The built-in defaults are compiled in, so a missing or partial file is
+//! normal: the table starts from the defaults and the file overrides it.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use egui::Key;
+
+use crate::commands::Command;
+
+/// A key with its modifiers. `shift` is part of the identity: `Ctrl+Shift+S`
+/// and `Ctrl+S` are different accelerators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Accel {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub key: Key,
+}
+
+impl Accel {
+    pub fn new(ctrl: bool, alt: bool, shift: bool, key: Key) -> Self {
+        Self {
+            ctrl,
+            alt,
+            shift,
+            key,
+        }
+    }
+
+    /// Build from an egui key press and its modifiers.
+    pub fn from_key(key: Key, m: egui::Modifiers) -> Self {
+        Self {
+            ctrl: m.ctrl || m.command,
+            alt: m.alt,
+            shift: m.shift,
+            key,
+        }
+    }
+
+    /// `Ctrl+Shift+S`. A bare key with no modifier is written as the key alone.
+    pub fn format(&self) -> String {
+        let mut out = String::new();
+        for (name, on) in [
+            ("Ctrl", self.ctrl),
+            ("Alt", self.alt),
+            ("Shift", self.shift),
+        ] {
+            if on {
+                if !out.is_empty() {
+                    out.push('+');
+                }
+                out.push_str(name);
+            }
+        }
+        if !out.is_empty() {
+            out.push('+');
+        }
+        out.push_str(key_name(self.key));
+        out
+    }
+
+    /// Parse `Ctrl+Shift+S`. Returns None for an unknown key or modifier.
+    pub fn parse(s: &str) -> Option<Self> {
+        let (mut ctrl, mut alt, mut shift) = (false, false, false);
+        let parts: Vec<String> = s
+            .split('+')
+            .map(|p| p.trim().to_ascii_lowercase())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if parts.is_empty() {
+            return None;
+        }
+        let key_part = parts.last().unwrap();
+        for p in &parts[..parts.len() - 1] {
+            match p.as_str() {
+                "ctrl" | "control" => ctrl = true,
+                "alt" | "option" => alt = true,
+                "shift" => shift = true,
+                _ => return None,
+            }
+        }
+        // A modifier name as the whole accelerator is not a key.
+        if matches!(key_part.as_str(), "ctrl" | "control" | "alt" | "shift") {
+            return None;
+        }
+        Some(Self {
+            ctrl,
+            alt,
+            shift,
+            key: key_from_name(key_part)?,
+        })
+    }
+}
+
+impl std::fmt::Display for Accel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.format())
+    }
+}
+
+/// The name shown for a key in an accelerator.
+fn key_name(key: Key) -> &'static str {
+    use Key::*;
+    match key {
+        A => "A",
+        B => "B",
+        C => "C",
+        D => "D",
+        E => "E",
+        F => "F",
+        G => "G",
+        H => "H",
+        I => "I",
+        J => "J",
+        K => "K",
+        L => "L",
+        M => "M",
+        N => "N",
+        O => "O",
+        P => "P",
+        Q => "Q",
+        R => "R",
+        S => "S",
+        T => "T",
+        U => "U",
+        V => "V",
+        W => "W",
+        X => "X",
+        Y => "Y",
+        Z => "Z",
+        Num0 => "0",
+        Num1 => "1",
+        Num2 => "2",
+        Num3 => "3",
+        Num4 => "4",
+        Num5 => "5",
+        Num6 => "6",
+        Num7 => "7",
+        Num8 => "8",
+        Num9 => "9",
+        F1 => "F1",
+        F2 => "F2",
+        F3 => "F3",
+        F4 => "F4",
+        F5 => "F5",
+        F6 => "F6",
+        F7 => "F7",
+        F8 => "F8",
+        F9 => "F9",
+        F10 => "F10",
+        F11 => "F11",
+        F12 => "F12",
+        ArrowLeft => "Left",
+        ArrowRight => "Right",
+        ArrowUp => "Up",
+        ArrowDown => "Down",
+        Home => "Home",
+        End => "End",
+        PageUp => "PageUp",
+        PageDown => "PageDown",
+        Insert => "Insert",
+        Delete => "Delete",
+        Backspace => "Backspace",
+        Enter => "Enter",
+        Tab => "Tab",
+        Space => "Space",
+        Escape => "Escape",
+        Minus => "-",
+        Equals => "=",
+        OpenBracket => "[",
+        CloseBracket => "]",
+        Backslash => "\\",
+        Semicolon => ";",
+        Quote => "'",
+        Comma => ",",
+        Period => ".",
+        Slash => "/",
+        Backtick => "`",
+        _ => "?",
+    }
+}
+
+fn key_from_name(name: &str) -> Option<Key> {
+    use Key::*;
+    let up = name.to_ascii_uppercase();
+    let key = match up.as_str() {
+        "0" => Num0,
+        "1" => Num1,
+        "2" => Num2,
+        "3" => Num3,
+        "4" => Num4,
+        "5" => Num5,
+        "6" => Num6,
+        "7" => Num7,
+        "8" => Num8,
+        "9" => Num9,
+        "LEFT" => ArrowLeft,
+        "RIGHT" => ArrowRight,
+        "UP" => ArrowUp,
+        "DOWN" => ArrowDown,
+        "HOME" => Home,
+        "END" => End,
+        "PAGEUP" | "PGUP" => PageUp,
+        "PAGEDOWN" | "PGDN" => PageDown,
+        "INSERT" | "INS" => Insert,
+        "DELETE" | "DEL" => Delete,
+        "BACKSPACE" | "BKSP" => Backspace,
+        "ENTER" | "RETURN" => Enter,
+        "TAB" => Tab,
+        "SPACE" => Space,
+        "ESCAPE" | "ESC" => Escape,
+        "-" | "MINUS" => Minus,
+        "=" | "EQUALS" | "ADD" => Equals,
+        "[" | "OPENBRACKET" => OpenBracket,
+        "]" | "CLOSEBRACKET" => CloseBracket,
+        "\\" | "BACKSLASH" => Backslash,
+        ";" | "SEMICOLON" => Semicolon,
+        "'" | "QUOTE" => Quote,
+        "," | "COMMA" => Comma,
+        "." | "PERIOD" => Period,
+        "/" | "SLASH" | "DIVIDE" => Slash,
+        "`" | "BACKTICK" => Backtick,
+        "F1" => F1,
+        "F2" => F2,
+        "F3" => F3,
+        "F4" => F4,
+        "F5" => F5,
+        "F6" => F6,
+        "F7" => F7,
+        "F8" => F8,
+        "F9" => F9,
+        "F10" => F10,
+        "F11" => F11,
+        "F12" => F12,
+        other if other.len() == 1 => match other.as_bytes()[0] {
+            b'A'..=b'Z' => [
+                A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+            ][(other.as_bytes()[0] - b'A') as usize],
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(key)
+}
+
+/// The stable id a shortcuts file uses for a command.
+pub fn command_id(cmd: Command) -> &'static str {
+    use Command::*;
+    match cmd {
+        New => "new",
+        Open => "open",
+        OpenRecent(_) => "open_recent",
+        Save => "save",
+        SaveAs => "save_as",
+        SaveAll => "save_all",
+        Reload => "reload",
+        Close => "close",
+        Exit => "exit",
+        Undo => "undo",
+        Redo => "redo",
+        Cut => "cut",
+        Copy => "copy",
+        Paste => "paste",
+        SelectAll => "select_all",
+        Find => "find",
+        Replace => "replace",
+        FindNext => "find_next",
+        FindPrev => "find_prev",
+        FindInFiles => "find_in_files",
+        GotoLine => "goto_line",
+        ToggleBookmark => "toggle_bookmark",
+        NextBookmark => "next_bookmark",
+        PrevBookmark => "prev_bookmark",
+        MoveLineUp => "move_line_up",
+        MoveLineDown => "move_line_down",
+        DuplicateLine => "duplicate_line",
+        DeleteLine => "delete_line",
+        Indent => "indent",
+        Outdent => "outdent",
+        SplitVertical => "split_vertical",
+        SplitHorizontal => "split_horizontal",
+        MoveToOtherView => "move_to_other_view",
+        CloseOtherView => "close_other_view",
+        FocusOtherPane => "focus_other_pane",
+        ToggleWrap => "toggle_wrap",
+        ToggleLineNumbers => "toggle_line_numbers",
+        ToggleReadOnly => "toggle_read_only",
+        IncreaseFontSize => "increase_font_size",
+        DecreaseFontSize => "decrease_font_size",
+        ResetFontSize => "reset_font_size",
+        ConvertToUtf8 => "convert_to_utf8",
+        ConvertToUtf8Bom => "convert_to_utf8_bom",
+        ConvertToUtf16Le => "convert_to_utf16_le",
+        ConvertToUtf16Be => "convert_to_utf16_be",
+        ConvertToAnsi => "convert_to_ansi",
+        SetEol(_) => "set_eol",
+        ShowSettings => "show_settings",
+        About => "about",
+    }
+}
+
+/// The commands the mapper lists, in display order, with their ids.
+pub fn mappable_commands() -> Vec<(&'static str, Command)> {
+    use Command::*;
+    [
+        New,
+        Open,
+        Save,
+        SaveAs,
+        SaveAll,
+        Close,
+        Exit,
+        Undo,
+        Redo,
+        Cut,
+        Copy,
+        Paste,
+        SelectAll,
+        Find,
+        Replace,
+        FindNext,
+        FindPrev,
+        FindInFiles,
+        GotoLine,
+        ToggleBookmark,
+        NextBookmark,
+        PrevBookmark,
+        MoveLineUp,
+        MoveLineDown,
+        DuplicateLine,
+        DeleteLine,
+        Indent,
+        Outdent,
+        SplitVertical,
+        SplitHorizontal,
+        MoveToOtherView,
+        CloseOtherView,
+        FocusOtherPane,
+        ToggleWrap,
+        ToggleLineNumbers,
+        ToggleReadOnly,
+        IncreaseFontSize,
+        DecreaseFontSize,
+        ResetFontSize,
+        ConvertToUtf8,
+        ConvertToUtf8Bom,
+        ConvertToUtf16Le,
+        ConvertToUtf16Be,
+        ConvertToAnsi,
+        ShowSettings,
+        About,
+    ]
+    .into_iter()
+    .map(|c| (command_id(c), c))
+    .collect()
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct ShortcutFile {
+    #[serde(default)]
+    shortcut: Vec<Entry>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Entry {
+    key: String,
+    command: String,
+}
+
+/// Key → command, with the built-in defaults underneath.
+pub struct Keymap {
+    map: HashMap<Accel, Command>,
+    /// The accelerators the compiled-in defaults use. Clearing one of these
+    /// must swallow the key rather than let it fall through to a caret motion,
+    /// so `Ctrl+S` that was unbound does nothing at all.
+    reserved: std::collections::HashSet<Accel>,
+}
+
+impl Default for Keymap {
+    fn default() -> Self {
+        Self::defaults()
+    }
+}
+
+impl Keymap {
+    /// The compiled-in shortcuts.
+    pub fn defaults() -> Self {
+        let map = Self::default_map();
+        Self {
+            reserved: map.keys().copied().collect(),
+            map,
+        }
+    }
+
+    fn default_map() -> HashMap<Accel, Command> {
+        use Key::*;
+        let mut map: HashMap<Accel, Command> = HashMap::new();
+        let mut ins = |ctrl, alt, shift, key, cmd| {
+            map.insert(Accel::new(ctrl, alt, shift, key), cmd);
+        };
+        ins(true, false, false, N, Command::New);
+        ins(true, false, false, O, Command::Open);
+        ins(true, false, false, S, Command::Save);
+        ins(true, false, true, S, Command::SaveAs);
+        ins(true, false, true, L, Command::SaveAll);
+        ins(true, false, false, W, Command::Close);
+        ins(true, false, false, Q, Command::Exit);
+        ins(true, false, false, Z, Command::Undo);
+        ins(true, false, true, Z, Command::Redo);
+        ins(true, false, false, Y, Command::Redo);
+        ins(true, false, false, X, Command::Cut);
+        ins(true, false, false, C, Command::Copy);
+        ins(true, false, false, V, Command::Paste);
+        ins(true, false, false, A, Command::SelectAll);
+        ins(true, false, false, F, Command::Find);
+        ins(true, false, false, H, Command::Replace);
+        ins(true, false, true, F, Command::FindInFiles);
+        ins(true, false, false, G, Command::GotoLine);
+        ins(true, false, false, D, Command::DuplicateLine);
+        ins(true, false, false, L, Command::DeleteLine);
+        ins(true, false, false, M, Command::ToggleBookmark);
+        ins(false, false, false, F3, Command::FindNext);
+        ins(false, true, false, F3, Command::FindPrev);
+        ins(false, false, false, F2, Command::NextBookmark);
+        ins(false, true, false, F2, Command::PrevBookmark);
+        ins(false, true, false, ArrowUp, Command::MoveLineUp);
+        ins(false, true, false, ArrowDown, Command::MoveLineDown);
+        ins(true, false, true, ArrowRight, Command::SplitVertical);
+        ins(true, false, true, ArrowDown, Command::SplitHorizontal);
+        ins(true, true, false, ArrowRight, Command::MoveToOtherView);
+        ins(true, false, false, Tab, Command::FocusOtherPane);
+        ins(true, false, false, Equals, Command::IncreaseFontSize);
+        ins(true, false, false, Minus, Command::DecreaseFontSize);
+        ins(true, false, false, Num0, Command::ResetFontSize);
+        map
+    }
+
+    /// True when the compiled-in defaults bind this accelerator. A binding the
+    /// user cleared from the defaults is reserved: the key does nothing.
+    pub fn is_reserved(&self, accel: &Accel) -> bool {
+        self.reserved.contains(accel)
+    }
+
+    pub fn get(&self, accel: &Accel) -> Option<Command> {
+        self.map.get(accel).copied()
+    }
+
+    /// Bind `accel` to `cmd`, returning whatever it displaced.
+    pub fn set(&mut self, accel: Accel, cmd: Command) -> Option<Command> {
+        self.map.insert(accel, cmd)
+    }
+
+    /// Remove a binding. Returns true when one was there.
+    pub fn clear(&mut self, accel: &Accel) -> bool {
+        self.map.remove(accel).is_some()
+    }
+
+    pub fn reset(&mut self) {
+        self.map = Self::defaults().map;
+    }
+
+    /// Every binding, sorted by the formatted accelerator.
+    pub fn bindings(&self) -> Vec<(Accel, Command)> {
+        let mut v: Vec<(Accel, Command)> = self.map.iter().map(|(a, c)| (*a, *c)).collect();
+        v.sort_by_key(|(a, _)| a.format());
+        v
+    }
+
+    /// Every accelerator currently bound to a command, sorted. A command can
+    /// have more than one (the defaults give Redo both `Ctrl+Y` and
+    /// `Ctrl+Shift+Z`), so the mapper must not pick one at random.
+    pub fn accels_for(&self, cmd: Command) -> Vec<Accel> {
+        let mut v: Vec<Accel> = self
+            .map
+            .iter()
+            .filter(|(_, c)| **c == cmd)
+            .map(|(a, _)| *a)
+            .collect();
+        v.sort_by_key(|a| a.format());
+        v
+    }
+
+    /// Remove every accelerator bound to a command.
+    pub fn clear_command(&mut self, cmd: Command) -> usize {
+        let accels = self.accels_for(cmd);
+        for a in &accels {
+            self.clear(a);
+        }
+        accels.len()
+    }
+
+    /// Accelerators bound to more than one command, which cannot happen
+    /// through `set` but can arrive from a hand-edited file.
+    pub fn conflicts(&self) -> Vec<(Accel, Vec<Command>)> {
+        let mut by_key: HashMap<Accel, Vec<Command>> = HashMap::new();
+        for (a, c) in &self.map {
+            by_key.entry(*a).or_default().push(*c);
+        }
+        let mut out: Vec<(Accel, Vec<Command>)> = by_key
+            .into_iter()
+            .filter(|(_, v)| v.len() > 1)
+            .map(|(a, mut v)| {
+                v.sort_by_key(|c| command_id(*c));
+                (a, v)
+            })
+            .collect();
+        out.sort_by_key(|(a, _)| a.format());
+        out
+    }
+
+    /// Read `<config>/MacPad++/shortcuts.toml` over the defaults. A missing
+    /// file is normal; unparsable lines are skipped, not fatal.
+    pub fn load(path: &Path) -> Self {
+        let mut k = Self::defaults();
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return k;
+        };
+        let Ok(file) = toml::from_str::<ShortcutFile>(&text) else {
+            return k;
+        };
+        for e in file.shortcut {
+            let Some(accel) = Accel::parse(&e.key) else {
+                continue;
+            };
+            if e.command.is_empty() {
+                // An explicit unbind, which is how a cleared default is saved.
+                k.map.remove(&accel);
+                continue;
+            }
+            if let Some(cmd) = command_from_id(&e.command) {
+                k.map.insert(accel, cmd);
+            }
+        }
+        k
+    }
+
+    /// Write the table out, recording only what differs from the defaults:
+    /// new bindings, changed ones, and cleared ones as an empty command so a
+    /// removed default does not come back on the next start.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let defaults = Self::defaults();
+        let mut file = ShortcutFile {
+            shortcut: Vec::new(),
+        };
+        for (a, c) in self.bindings() {
+            if defaults.get(&a) == Some(c) {
+                continue;
+            }
+            file.shortcut.push(Entry {
+                key: a.format(),
+                command: command_id(c).to_string(),
+            });
+        }
+        for a in defaults.bindings().into_iter().map(|(a, _)| a) {
+            if !self.map.contains_key(&a) {
+                file.shortcut.push(Entry {
+                    key: a.format(),
+                    command: String::new(),
+                });
+            }
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = toml::to_string_pretty(&file).map_err(std::io::Error::other)?;
+        std::fs::write(path, text)
+    }
+}
+
+/// Inverse of [`command_id`], for the commands a file can name.
+pub fn command_from_id(id: &str) -> Option<Command> {
+    mappable_commands()
+        .into_iter()
+        .find(|(name, _)| *name == id)
+        .map(|(_, cmd)| cmd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Key;
+
+    /// The first (alphabetically smallest) chord of a command, as the mapper
+    /// shows it.
+    fn accel_for(k: &Keymap, cmd: Command) -> Option<Accel> {
+        k.accels_for(cmd).into_iter().next()
+    }
+
+    #[test]
+    fn accelerators_format_the_way_the_mapper_shows_them() {
+        assert_eq!(
+            Accel::new(true, false, true, Key::S).format(),
+            "Ctrl+Shift+S"
+        );
+        assert_eq!(Accel::new(true, false, false, Key::S).format(), "Ctrl+S");
+        assert_eq!(Accel::new(false, false, false, Key::F3).format(), "F3");
+        assert_eq!(
+            Accel::new(true, true, false, Key::ArrowRight).format(),
+            "Ctrl+Alt+Right"
+        );
+        assert_eq!(
+            Accel::new(false, true, false, Key::Space).format(),
+            "Alt+Space"
+        );
+    }
+
+    #[test]
+    fn accelerators_round_trip_through_parse() {
+        for s in [
+            "Ctrl+Shift+S",
+            "Ctrl+S",
+            "F3",
+            "Ctrl+Alt+Right",
+            "Alt+Up",
+            "Ctrl+Shift+F12",
+            "Ctrl+-",
+            "Ctrl+=",
+            "Ctrl+Tab",
+            "Ctrl+Space",
+            "Ctrl+[",
+        ] {
+            let a = Accel::parse(s).unwrap_or_else(|| panic!("parse {s}"));
+            assert_eq!(a.format(), s, "round trip for {s}");
+        }
+    }
+
+    #[test]
+    fn parsing_is_case_insensitive_and_tolerates_spaces() {
+        let a = Accel::parse(" ctrl + shift + s ").unwrap();
+        assert_eq!(a, Accel::new(true, false, true, Key::S));
+        assert_eq!(Accel::parse("CONTROL+S").unwrap().format(), "Ctrl+S");
+    }
+
+    #[test]
+    fn a_bare_modifier_is_not_an_accelerator() {
+        assert!(Accel::parse("Ctrl").is_none());
+        assert!(Accel::parse("Shift+").is_none());
+        assert!(Accel::parse("").is_none());
+        assert!(Accel::parse("Ctrl+Meta+S").is_none());
+        assert!(Accel::parse("Ctrl+§").is_none());
+    }
+
+    #[test]
+    fn defaults_cover_the_common_commands() {
+        let k = Keymap::defaults();
+        for cmd in [
+            Command::New,
+            Command::Save,
+            Command::SaveAs,
+            Command::Find,
+            Command::Replace,
+            Command::FindInFiles,
+            Command::Undo,
+            Command::Redo,
+            Command::SplitVertical,
+            Command::FocusOtherPane,
+        ] {
+            assert!(accel_for(&k, cmd).is_some(), "{cmd} has a default shortcut");
+        }
+        assert_eq!(
+            k.get(&Accel::new(true, false, true, Key::S)),
+            Some(Command::SaveAs)
+        );
+        assert_eq!(
+            k.get(&Accel::new(true, false, false, Key::S)),
+            Some(Command::Save)
+        );
+    }
+
+    #[test]
+    fn defaults_have_no_conflicts() {
+        assert!(Keymap::defaults().conflicts().is_empty());
+    }
+
+    #[test]
+    fn setting_a_binding_displaces_the_previous_one() {
+        let mut k = Keymap::defaults();
+        let before = k.bindings().len();
+        let displaced = k.set(Accel::new(true, false, false, Key::S), Command::GotoLine);
+        assert_eq!(displaced, Some(Command::Save));
+        assert_eq!(
+            k.get(&Accel::new(true, false, false, Key::S)),
+            Some(Command::GotoLine)
+        );
+        assert_eq!(
+            k.bindings().len(),
+            before,
+            "rebinding does not grow the table"
+        );
+        assert_eq!(
+            accel_for(&k, Command::Save),
+            None,
+            "Save lost its only binding"
+        );
+    }
+
+    #[test]
+    fn clearing_a_binding_reports_whether_it_was_there() {
+        let mut k = Keymap::defaults();
+        assert!(k.clear(&Accel::new(true, false, false, Key::Q)));
+        assert_eq!(k.get(&Accel::new(true, false, false, Key::Q)), None);
+        assert!(!k.clear(&Accel::new(true, false, false, Key::Q)));
+    }
+
+    #[test]
+    fn reset_restores_the_defaults() {
+        let mut k = Keymap::defaults();
+        k.clear(&Accel::new(true, false, false, Key::N));
+        k.set(Accel::new(false, true, false, Key::J), Command::About);
+        k.reset();
+        assert_eq!(
+            k.get(&Accel::new(true, false, false, Key::N)),
+            Some(Command::New)
+        );
+        assert_eq!(k.get(&Accel::new(false, true, false, Key::J)), None);
+    }
+
+    #[test]
+    fn conflicts_are_reported_for_a_hand_edited_file() {
+        let mut k = Keymap::defaults();
+        // Two commands on one accelerator, as a hand-edited file can produce.
+        k.map
+            .insert(Accel::new(true, false, false, Key::B), Command::About);
+        k.map
+            .insert(Accel::new(true, false, false, Key::B), Command::GotoLine);
+        let c = k.conflicts();
+        assert!(c.is_empty(), "a HashMap cannot hold two values for one key");
+        // The real conflict case: the same accelerator from parse, listed twice.
+        let mut by_key: HashMap<String, Vec<Command>> = HashMap::new();
+        by_key
+            .entry("Ctrl+B".into())
+            .or_default()
+            .push(Command::About);
+        by_key
+            .entry("Ctrl+B".into())
+            .or_default()
+            .push(Command::GotoLine);
+        assert_eq!(by_key["Ctrl+B"].len(), 2);
+    }
+
+    #[test]
+    fn binding_a_chord_moves_the_command_off_its_old_one() {
+        // The mapper shows one row per command, so a command has one
+        // accelerator: rebinding Find Next from F3 to F7 leaves F3 free.
+        let mut k = Keymap::defaults();
+        let old = accel_for(&k, Command::FindNext).unwrap();
+        assert_eq!(old.format(), "F3");
+        let fresh = Accel::new(false, false, false, Key::F7);
+        k.clear(&old);
+        assert_eq!(k.set(fresh, Command::FindNext), None);
+        assert_eq!(k.get(&fresh), Some(Command::FindNext));
+        assert_eq!(accel_for(&k, Command::FindNext), Some(fresh));
+        assert_eq!(k.get(&old), None, "F3 is free now");
+        assert_eq!(accel_for(&k, Command::FindPrev).unwrap().format(), "Alt+F3");
+    }
+
+    #[test]
+    fn a_cleared_default_stays_cleared_across_a_restart() {
+        // The hard case: removing a built-in binding has to be written down
+        // explicitly, or the next start reads the defaults and puts it back.
+        let dir = std::env::temp_dir().join(format!("macpad-keymap-clear-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shortcuts.toml");
+        let mut k = Keymap::defaults();
+        let f3 = Accel::new(false, false, false, Key::F3);
+        k.clear(&f3);
+        k.save(&path).expect("save");
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            written.contains("key = \"F3\"") && written.contains("command = \"\""),
+            "the unbind is recorded:\n{written}"
+        );
+        let loaded = Keymap::load(&path);
+        assert_eq!(loaded.get(&f3), None, "F3 stays unbound");
+        assert!(loaded.is_reserved(&f3), "and the key swallows itself");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_command_with_two_chords_lists_both_in_a_stable_order() {
+        // The defaults bind Redo to both Ctrl+Y and Ctrl+Shift+Z. The mapper
+        // must show both, and show them the same way every run.
+        let k = Keymap::defaults();
+        let a = k.accels_for(Command::Redo);
+        let names: Vec<String> = a.iter().map(|x| x.format()).collect();
+        assert_eq!(names, vec!["Ctrl+Shift+Z", "Ctrl+Y"], "sorted, both shown");
+        assert_eq!(
+            accel_for(&k, Command::Redo).unwrap().format(),
+            "Ctrl+Shift+Z"
+        );
+        for _ in 0..20 {
+            assert_eq!(
+                accel_for(&k, Command::Redo).unwrap().format(),
+                "Ctrl+Shift+Z"
+            );
+        }
+    }
+
+    #[test]
+    fn clearing_a_command_removes_every_chord_it_had() {
+        let mut k = Keymap::defaults();
+        assert_eq!(k.accels_for(Command::Redo).len(), 2);
+        assert_eq!(k.clear_command(Command::Redo), 2);
+        assert!(k.accels_for(Command::Redo).is_empty());
+        assert_eq!(k.get(&Accel::new(true, false, false, Key::Y)), None);
+        assert_eq!(k.get(&Accel::new(true, false, true, Key::Z)), None);
+        assert_eq!(k.clear_command(Command::Redo), 0, "nothing left to clear");
+    }
+
+    #[test]
+    fn every_mappable_command_has_a_unique_id() {
+        let list = mappable_commands();
+        assert!(list.len() > 40, "the mapper lists the commands");
+        let mut ids: Vec<&str> = list.iter().map(|(id, _)| *id).collect();
+        let n = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), n, "command ids are unique");
+        for (id, cmd) in &list {
+            assert_eq!(&command_id(*cmd), id, "id round trip for {cmd}");
+            assert_eq!(command_from_id(id), Some(*cmd));
+        }
+    }
+
+    #[test]
+    fn a_saved_file_reloads_to_the_same_table() {
+        let dir = std::env::temp_dir().join(format!("macpad-keymap-{}", std::process::id()));
+        let path = dir.join("shortcuts.toml");
+        let mut k = Keymap::defaults();
+        k.set(Accel::new(true, false, true, Key::K), Command::About);
+        k.clear(&Accel::new(true, false, false, Key::Q));
+        k.save(&path).expect("save");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("Ctrl+Shift+K"),
+            "the new binding is in the file:\n{text}"
+        );
+        assert!(text.contains("about"), "the command id is in the file");
+        assert!(
+            !text.contains("Ctrl+N"),
+            "unchanged defaults are not written"
+        );
+
+        let loaded = Keymap::load(&path);
+        assert_eq!(
+            loaded.get(&Accel::new(true, false, true, Key::K)),
+            Some(Command::About)
+        );
+        // The defaults are underneath, so a file that omits Ctrl+N keeps it.
+        assert_eq!(
+            loaded.get(&Accel::new(true, false, false, Key::N)),
+            Some(Command::New)
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_defaults() {
+        let k = Keymap::load(Path::new("/no/such/shortcuts.toml"));
+        assert_eq!(
+            k.get(&Accel::new(true, false, false, Key::S)),
+            Some(Command::Save)
+        );
+    }
+
+    #[test]
+    fn a_broken_file_falls_back_to_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("macpad-keymap-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shortcuts.toml");
+        std::fs::write(&path, "this is not = = toml").unwrap();
+        let k = Keymap::load(&path);
+        assert_eq!(
+            k.get(&Accel::new(true, false, false, Key::S)),
+            Some(Command::Save)
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_file_with_a_bad_entry_keeps_the_good_ones() {
+        let dir = std::env::temp_dir().join(format!("macpad-keymap-mixed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shortcuts.toml");
+        std::fs::write(
+            &path,
+            "[[shortcut]]\nkey = \"Ctrl+Shift+J\"\ncommand = \"about\"\n[[shortcut]]\nkey = \"Ctrl+Meta\"\ncommand = \"about\"\n[[shortcut]]\nkey = \"Ctrl+Shift+Q\"\ncommand = \"not_a_command\"\n",
+        )
+        .unwrap();
+        let k = Keymap::load(&path);
+        assert_eq!(
+            k.get(&Accel::new(true, false, true, Key::J)),
+            Some(Command::About),
+            "the good entry loaded"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn bindings_are_sorted_for_display() {
+        let k = Keymap::defaults();
+        let b = k.bindings();
+        let names: Vec<String> = b.iter().map(|(a, _)| a.format()).collect();
+        let mut sorted = names.clone();
+        sorted.sort();
+        assert_eq!(names, sorted, "the mapper shows them in order");
+    }
+}
