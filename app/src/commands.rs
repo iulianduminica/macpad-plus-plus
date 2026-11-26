@@ -43,6 +43,10 @@ pub enum Command {
     FindInFiles,
     GotoLine,
 
+    /// Notepad++'s type-ahead search: the needle grows as you type and the
+    /// caret moves to the match on every keystroke.
+    IncrementalSearch,
+
     ToggleBookmark,
     NextBookmark,
     PrevBookmark,
@@ -122,6 +126,7 @@ impl fmt::Display for Command {
             Self::FindNext => "Find Next",
             Self::FindPrev => "Find Previous",
             Self::FindInFiles => "Find in Files",
+            Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
             Self::NextBookmark => "Next Bookmark",

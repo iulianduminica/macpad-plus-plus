@@ -255,6 +255,10 @@
     "search.cut_marked": "Markierte Zeilen ausschneiden",
     "search.delete_marked": "Markierte Zeilen löschen",
     "search.delete_unmarked": "Nicht markierte Zeilen löschen",
-    "search.inverse_marks": "Markierung umkehren"
+    "search.inverse_marks": "Markierung umkehren",
+    "find.incremental": "Inkrementelle Suche:",
+    "find.incremental_menu": "Inkrementelle Suche",
+    "find.close": "Schließen",
+    "msg.no_match": "Keine Übereinstimmung"
   }
 }

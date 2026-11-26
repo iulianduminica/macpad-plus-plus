@@ -57,6 +57,13 @@ pub struct MacPadApp {
     pub pending_exit: bool,
     /// When the file watcher last looked at the disk.
     pub watch_at: Instant,
+    /// The incremental (type-ahead) search needle, while its bar is open.
+    pub incremental: Option<String>,
+    /// Where the incremental search started, so Escape restores the caret.
+    pub incremental_origin: usize,
+    /// Where the next incremental step searches from: the start of the last
+    /// match, so extending the needle keeps the match in place.
+    pub incremental_anchor: usize,
     /// Documents that changed on disk while holding unsaved edits. The modal
     /// asks, per file, whether to reload and lose them.
     pub externally_changed: Vec<usize>,
@@ -119,6 +126,9 @@ impl MacPadApp {
             quitting: false,
             pending_exit: false,
             watch_at: Instant::now(),
+            incremental: None,
+            incremental_origin: 0,
+            incremental_anchor: 0,
             externally_changed: Vec::new(),
             window_visible: true,
             tray_tooltip: String::new(),
@@ -1308,6 +1318,15 @@ impl MacPadApp {
             Command::Find => self.open_find(false),
             Command::Replace => self.open_find(true),
             Command::FindInFiles => self.open_find_in_files(),
+            Command::IncrementalSearch => {
+                let i = self.active;
+                let caret = self.docs.get(i).map(|d| d.caret).unwrap_or(0);
+                self.incremental_origin = caret;
+                self.incremental_anchor = caret;
+                self.incremental = Some(String::new());
+                self.status = i18n::t("find.incremental");
+                ctx.request_repaint();
+            }
             Command::FindNext => self.do_find_next(),
             Command::FindPrev => self.do_find_prev(),
             Command::ToggleWrap => {
@@ -1606,6 +1625,14 @@ impl MacPadApp {
                         Command::MarkDialog,
                     );
                     ui.menu_button(i18n::t("menu.search"), |ui| {
+                        item(
+                            ui,
+                            i18n::t("find.incremental_menu"),
+                            "Ctrl+Alt+I",
+                            cmds,
+                            Command::IncrementalSearch,
+                        );
+                        ui.separator();
                         item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
                         item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
                         item(
@@ -2351,6 +2378,9 @@ impl eframe::App for MacPadApp {
         self.handle_drops(ctx);
         self.menu_bar(ctx, &mut cmds);
         self.status_bar(ctx);
+        // Declared after the status bar so it stacks above it, as Notepad++'s
+        // incremental search box sits above its status bar.
+        self.incremental_bar(ctx);
         self.editor_panes(ctx, &mut cmds);
         let global = self.global_accelerators(ctx, &mut cmds);
 

@@ -255,6 +255,10 @@
     "search.cut_marked": "Couper les lignes marquées",
     "search.delete_marked": "Supprimer les lignes marquées",
     "search.delete_unmarked": "Supprimer les lignes non marquées",
-    "search.inverse_marks": "Inverser les marques"
+    "search.inverse_marks": "Inverser les marques",
+    "find.incremental": "Recherche incrémentale :",
+    "find.incremental_menu": "Recherche incrémentale",
+    "find.close": "Fermer",
+    "msg.no_match": "Aucune correspondance"
   }
 }

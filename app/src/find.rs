@@ -61,6 +61,37 @@ pub struct FindState {
     pub focus_pattern: bool,
 }
 
+/// One step of an incremental (type-ahead) search.
+///
+/// Notepad++ searches as you type, and the search is case-insensitive until the
+/// needle contains an uppercase letter — "smart case". `anchor` is where the
+/// search starts: the start of the previous match, so extending the needle
+/// keeps the match under the caret instead of jumping to the next occurrence.
+pub fn incremental_step(
+    doc: &macpad_core::Document,
+    needle: &str,
+    anchor: usize,
+    forward: bool,
+) -> Option<macpad_search::Match> {
+    if needle.is_empty() {
+        return None;
+    }
+    let opts = SearchOptions {
+        case_sensitive: needle.chars().any(char::is_uppercase),
+        mode: MatchMode::Normal,
+        whole_word: false,
+        dot_matches_all: false,
+        wrap: true,
+        backward: !forward,
+    };
+    let m = Matcher::build(needle, &opts).ok()?;
+    if forward {
+        macpad_search::find_next(doc, &m, anchor, true)
+    } else {
+        macpad_search::find_prev(doc, &m, anchor, true)
+    }
+}
+
 impl Default for FindState {
     fn default() -> Self {
         Self {
@@ -416,6 +447,102 @@ impl MacPadApp {
     }
 
     // ---- dialogs --------------------------------------------------------
+
+    /// Notepad++'s incremental search bar: a small field at the bottom of the
+    /// view that searches on every keystroke, with smart case. Escape restores
+    /// the caret to where the search started.
+    pub fn incremental_bar(&mut self, ctx: &egui::Context) {
+        if self.incremental.is_none() {
+            return;
+        }
+        let mut needle = self.incremental.clone().unwrap_or_default();
+        let mut close = false;
+        let mut step: i8 = 0;
+        egui::TopBottomPanel::bottom("incremental_bar")
+            .show_separator_line(true)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("find.incremental"));
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut needle)
+                            .desired_width(240.0)
+                            .frame(true)
+                            .cursor_at_end(true),
+                    );
+                    // The bar owns the keyboard while it is open: every frame,
+                    // so typing cannot drift into the editor.
+                    resp.request_focus();
+                    if ui.input(|i| i.key_pressed(Key::Escape)) {
+                        close = true;
+                    }
+                    if ui.input(|i| i.key_pressed(Key::Enter))
+                        || ui.input(|i| i.key_pressed(Key::ArrowDown))
+                    {
+                        step = 1;
+                    }
+                    if ui.input(|i| i.key_pressed(Key::ArrowUp)) {
+                        step = -1;
+                    }
+                    if ui.button(i18n::t("find.close")).clicked() {
+                        close = true;
+                    }
+                    if !self.find.status.is_empty() {
+                        ui.label(RichText::new(&self.find.status).weak());
+                    }
+                });
+            });
+
+        if close {
+            self.close_incremental();
+            return;
+        }
+        let changed = needle != self.incremental.clone().unwrap_or_default();
+        self.incremental = Some(needle.clone());
+
+        if changed {
+            // Search from the previous match's start, so extending the needle
+            // keeps the match under the caret instead of jumping ahead.
+            let anchor = self.incremental_anchor;
+            let hit = self
+                .docs
+                .get(self.active)
+                .and_then(|d| incremental_step(d, &needle, anchor, true));
+            match hit {
+                Some(m) => {
+                    self.incremental_anchor = m.start;
+                    self.select_match(m.start, m.end);
+                }
+                None => {
+                    self.find.status = i18n::t("msg.no_match");
+                }
+            }
+        }
+        if step != 0 {
+            let i = self.active;
+            let from = self.docs.get(i).map(|d| d.caret).unwrap_or(0);
+            let hit = self
+                .docs
+                .get(i)
+                .and_then(|d| incremental_step(d, &needle, from, step > 0));
+            if let Some(m) = hit {
+                self.incremental_anchor = m.start;
+                self.select_match(m.start, m.end);
+            }
+        }
+    }
+
+    fn close_incremental(&mut self) {
+        self.incremental = None;
+        self.find.status.clear();
+        let i = self.active;
+        let origin = self.incremental_origin;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.set_caret(origin);
+        }
+        if let Some(view) = self.views.get_mut(i) {
+            view.wants_focus = true;
+        }
+    }
 
     pub fn show_find_panels(&mut self, ctx: &egui::Context) {
         self.poll_scan();
@@ -842,5 +969,75 @@ impl MacPadApp {
         if let Some(i) = clicked {
             self.open_scan_result(i);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::incremental_step;
+    use macpad_core::Document;
+    use std::time::Instant;
+
+    fn doc() -> Document {
+        let mut d = Document::new();
+        d.set_text("hello world\nthe hero walks\nHELLO again\n", Instant::now());
+        d
+    }
+
+    #[test]
+    fn an_empty_needle_matches_nothing() {
+        let d = doc();
+        assert!(incremental_step(&d, "", 0, true).is_none());
+    }
+
+    #[test]
+    fn smart_case_is_insensitive_until_an_uppercase_letter_appears() {
+        let d = doc();
+        let m = incremental_step(&d, "hello", 0, true).expect("a match");
+        assert_eq!(m.start, 0, "a lowercase needle finds the lowercase word");
+        let m = incremental_step(&d, "HELLO", 0, true).expect("a match");
+        assert_eq!(
+            d.rope.slice(m.start..m.end),
+            "HELLO",
+            "an uppercase needle is case-sensitive"
+        );
+        assert_eq!(m.start, 27);
+    }
+
+    #[test]
+    fn extending_the_needle_from_the_match_start_keeps_the_match_in_place() {
+        let d = doc();
+        let first = incremental_step(&d, "he", 0, true).unwrap();
+        assert_eq!(first.start, 0);
+        let next = incremental_step(&d, "hel", first.start, true).unwrap();
+        assert_eq!(next.start, 0, "the match stays under the caret");
+    }
+
+    #[test]
+    fn searching_from_after_a_match_finds_the_next_one() {
+        let d = doc();
+        let first = incremental_step(&d, "hello", 0, true).unwrap();
+        let second = incremental_step(&d, "hello", first.end, true).unwrap();
+        assert!(second.start > first.start);
+    }
+
+    #[test]
+    fn the_search_wraps_at_the_end_of_the_document() {
+        let d = doc();
+        let m = incremental_step(&d, "hello", d.len() - 1, true).expect("wraps around");
+        assert_eq!(m.start, 0);
+    }
+
+    #[test]
+    fn backward_search_walks_back_from_the_end() {
+        let d = doc();
+        let m = incremental_step(&d, "hello", d.len(), false).expect("a match");
+        assert_eq!(m.start, 27, "the last occurrence, walking back");
+    }
+
+    #[test]
+    fn a_needle_that_matches_nothing_reports_none() {
+        let d = doc();
+        assert!(incremental_step(&d, "zebra", 0, true).is_none());
     }
 }

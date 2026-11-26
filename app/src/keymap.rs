@@ -285,6 +285,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         FindNext => "find_next",
         FindPrev => "find_prev",
         FindInFiles => "find_in_files",
+        IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
         MarkDialog => "mark_dialog",
@@ -353,6 +354,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         FindNext,
         FindPrev,
         FindInFiles,
+        IncrementalSearch,
         GotoLine,
         ToggleBookmark,
         MarkDialog,
@@ -463,6 +465,8 @@ impl Keymap {
         ins(true, false, false, F, Command::Find);
         ins(true, false, false, H, Command::Replace);
         ins(true, false, true, F, Command::FindInFiles);
+        // Notepad++'s type-ahead search.
+        ins(true, true, false, I, Command::IncrementalSearch);
         ins(true, false, false, G, Command::GotoLine);
         ins(true, false, false, D, Command::DuplicateLine);
         ins(true, false, false, L, Command::DeleteLine);

@@ -255,6 +255,10 @@
     "search.cut_marked": "剪切标记行",
     "search.delete_marked": "删除标记行",
     "search.delete_unmarked": "删除未标记行",
-    "search.inverse_marks": "反转标记"
+    "search.inverse_marks": "反转标记",
+    "find.incremental": "增量搜索：",
+    "find.incremental_menu": "增量搜索",
+    "find.close": "关闭",
+    "msg.no_match": "没有匹配"
   }
 }

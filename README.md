@@ -180,6 +180,24 @@ Verified live: `ERROR` over a 7-line file marked 4 lines (tinted, gutter
 squares, `4 line(s) marked`), and Delete Marked Lines left the 3 unmarked lines
 with `4 line(s) deleted`.
 
+## Incremental search
+
+`Ctrl+Alt+I` opens Notepad++'s type-ahead bar at the bottom of the view, above
+the status bar. It searches **as you type**: every keystroke moves the selection
+to the match, and extending the needle keeps the match under the caret instead
+of jumping ahead — the search restarts from the previous match's *start*, not
+its end. `Enter` / `Down` go to the next match, `Up` to the previous, `Escape`
+restores the caret to where the search began and closes the bar.
+
+The needle is **smart case**: case-insensitive until it contains an uppercase
+letter, so `hero` finds `Hero` and `HERO` does not. The bar owns the keyboard
+while it is open — it re-requests focus every frame, so typing cannot drift into
+the editor.
+
+Verified live: typing `hero` selected the first one (`Sel 4`, bar showing
+`Line 1`), `Enter` moved to the second (`Line 3`), and `Escape` put the caret
+back at `Ln 4, Col 1` with the bar gone.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -639,11 +657,11 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
-- **Notepad++ features not implemented yet.** The Edit menu and Search ▸ Mark
-  are done; the rest of the app is not. Still missing, roughly in the order
-  users miss them: the **macro recorder** (Ctrl+M record/run/save/playback);
-  **rectangular selection, the column editor (Alt+C) and multi-caret editing**
-  (`Ctrl+drag`, Select All That Matches); **incremental search**;
+- **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark and
+  incremental search are done; the rest of the app is not. Still missing,
+  roughly in the order users miss them: the **macro recorder**
+  (Ctrl+M record/run/save/playback); **rectangular selection, the column editor
+  (Alt+C) and multi-caret editing** (`Ctrl+drag`, Select All That Matches);
   **Function List** and **Document Map**; **code folding**;
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from

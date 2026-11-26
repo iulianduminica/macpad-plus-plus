@@ -1,25 +1,4 @@
-menu.search	Recherche
-mark.title	Marquer
-mark.bookmark	Marquer la ligne en favori
-mark.all	Tout marquer
-mark.inverse	Inverser les marques
-mark.clear	Effacer toutes les marques
-mark.copy	Copier les lignes marquées
-mark.cut	Couper les lignes marquées
-mark.delete	Supprimer les lignes marquées
-mark.delete_unmarked	Supprimer les lignes non marquées
-mark.marked_n	{n} ligne(s) marquée(s)
-mark.cleared	Marques effacées
-mark.deleted_n	{n} ligne(s) supprimée(s)
-mark.copied_n	{n} ligne(s) copiée(s) dans le presse-papiers
-mark.cut_n	{n} ligne(s) coupée(s) vers le presse-papiers
-mark.none	Rien n'est marqué
-search.mark	Marquer…
-search.next_mark	Aller au marqueur suivant
-search.prev_mark	Aller au marqueur précédent
-search.clear_marks	Effacer toutes les marques
-search.copy_marked	Copier les lignes marquées
-search.cut_marked	Couper les lignes marquées
-search.delete_marked	Supprimer les lignes marquées
-search.delete_unmarked	Supprimer les lignes non marquées
-search.inverse_marks	Inverser les marques
+find.incremental	Recherche incrémentale :
+find.incremental_menu	Recherche incrémentale
+find.close	Fermer
+msg.no_match	Aucune correspondance
