@@ -1,6 +1,3 @@
-url.opened	已打开 {u}
-url.failed	无法打开 {u}：{e}
-url.not_a_link	这不是链接。
-view.sync_scroll	同步滚动
-view.sync_on	滚动已同步。
-view.sync_off	滚动已独立。
+edit.complete_word	补全单词
+edit.call_tip	函数提示
+complete.none	此处没有可补全的内容。

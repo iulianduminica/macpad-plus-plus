@@ -2916,6 +2916,20 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::WordComplete => {
+                if let Some(v) = self.views.get_mut(self.active) {
+                    v.request_completion = true;
+                }
+                self.status = i18n::t("edit.complete_word");
+                ctx.request_repaint();
+            }
+            Command::CallTip => {
+                if let Some(v) = self.views.get_mut(self.active) {
+                    v.request_call_tip = true;
+                }
+                self.status = i18n::t("edit.call_tip");
+                ctx.request_repaint();
+            }
             Command::ToggleSyncScroll => {
                 self.settings.sync_scrolling = !self.settings.sync_scrolling;
                 self.status = i18n::t(if self.settings.sync_scrolling {
@@ -3441,6 +3455,14 @@ impl MacPadApp {
                         cmds,
                         Command::PrevBookmark,
                     );
+                    item(
+                        ui,
+                        i18n::t("edit.complete_word"),
+                        "Ctrl+Enter",
+                        cmds,
+                        Command::WordComplete,
+                    );
+                    item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
                     ui.separator();
                     item(
                         ui,
@@ -3637,6 +3659,14 @@ impl MacPadApp {
                         Command::BinaryDecode,
                     );
                     ui.separator();
+                    item(
+                        ui,
+                        i18n::t("edit.complete_word"),
+                        "Ctrl+Enter",
+                        cmds,
+                        Command::WordComplete,
+                    );
+                    item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
                     item(
                         ui,
                         i18n::t("charmap.title"),

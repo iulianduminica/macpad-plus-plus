@@ -61,6 +61,10 @@ pub enum Command {
     OpenUrl,
     /// Notepad++'s Synchronize Scrolling for the split view.
     ToggleSyncScroll,
+    /// Notepad++'s Edit > Complete Word.
+    WordComplete,
+    /// Notepad++'s call tip.
+    CallTip,
     /// Notepad++'s Style Configurator.
     StyleConfigurator,
     // ---- bracket matching and indent guides ----
@@ -211,6 +215,8 @@ impl fmt::Display for Command {
             Self::InsertCharacter => "Insert Character...",
             Self::OpenUrl => "Open URL",
             Self::ToggleSyncScroll => "Synchronize Scrolling",
+            Self::WordComplete => "Complete Word",
+            Self::CallTip => "Call Tip",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",

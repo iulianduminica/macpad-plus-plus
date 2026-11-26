@@ -12,6 +12,7 @@
 
 pub mod brackets;
 pub mod chars;
+pub mod complete;
 pub mod convert;
 pub mod document;
 pub mod edit;

@@ -778,6 +778,43 @@ UTF-8 by construction, or .NET with an explicit `[System.Text.Encoding]::UTF8`.
 The `add-strings.ps1` helper already does the latter, which is why the
 localization files — full of accented and CJK text — came through clean.
 
+## Auto-completion and call tips
+
+**Complete Word** (`Ctrl+Enter`) offers the words already in the document that
+start with the one under the caret; **Call Tip** (`F4`) shows the signature of
+the call the caret is inside. Both are in the Tools and Edit menus.
+
+The engine is `macpad_core::complete`, and it is pure string work — no parser,
+no tags file, no index to keep in sync:
+
+- **Completions are ranked by how often the word appears**, then alphabetically,
+  so the word you have typed ten times is on top. The word under the caret is
+  excluded, so the list never offers back what you have already written. Case is
+  ignored when matching and kept when showing: typing `al` offers `Alpha`.
+- **A call tip shows the definition, not the call.** A line like
+  `add(1, 2);` has a name followed by `(` just like the definition does, and a
+  tip reading `add(1, 2)` tells you nothing — the point is the parameter names.
+  So a candidate on a line introduced by a definition keyword (`fn`, `def`,
+  `function`, `void`, `public`, `struct`, and about forty others) wins, and a
+  bare call is only a fallback. That is a heuristic and the code says so; it
+  needs no parser and gets the right answer in the languages people write here.
+- **The tip follows the innermost call.** Scanning back from the caret counts
+  parentheses, so in `outer(inner(a, b), c)` the tip is `inner` between `a` and
+  `b` and `outer` after the inner pair closes.
+
+Verified live: typing `tot` and pressing `Ctrl+Enter` opened a popup offering
+`total`, and `Tab` accepted it — the line reads `total` with the caret after it.
+With the caret inside `add(1, 2)` on a line that also contains the definition,
+`F4` showed **`add(a: i32, b: i32)`** above the caret: the definition's
+signature, not the call's arguments.
+
+**Notepad++'s own chords are not available here.** `Ctrl+Space` is Windows'
+input-language switch and `Alt+Escape` cycles windows; both are consumed by the
+system before a winit window sees them, which is visible in the harness as
+unrelated windows shuffling. A chord ending in `Shift+Enter` fares no better —
+it reaches the editor as a plain `Enter` and inserts a newline. So the bindings
+are ours: `Ctrl+Enter` and `F4`, both rebindable in the Shortcut Mapper.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1237,17 +1274,27 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
+- **A click on a menu item also lands in the editor.** The widget places the
+  caret from raw pointer events, and a menu is drawn on top of the editor,
+  inside the editor's own rectangle, so the press that picks the item moves the
+  caret to the point under it first. It is invisible for almost every command —
+  the caret was already where the user put it — but a command that reads the
+  caret at the moment it runs (a call tip, a completion) sees the position the
+  click left behind. The fix is to ignore a press that lands on an open menu;
+  egui 0.32 does not expose the open areas' rectangles through a public API, so
+  this is not yet done. Keyboard chords are unaffected.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
   matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
   mode, the paste history, the character panel, portable mode, Ctrl+click to
-  open a URL and synchronised scrolling are done; the rest of the app is not.
+  open a URL, synchronised scrolling, word completion and call tips are done;
+  the rest of the app is not.
   Still missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to
   HTML and RTF, and Print**); **export to PDF**;
-  **auto-completion and call tips**; **indent guides that follow a block**
+  **indent guides that follow a block**
   (the current ones are per line), and the **Speech** utility. Macros do
   not record caret movement (see **Macros**), and the paste history does not
   record copies from other applications (see **Overwrite mode, and the paste

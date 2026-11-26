@@ -422,6 +422,14 @@
     "url.not_a_link": "Ce n'est pas un lien.",
     "view.sync_scroll": "Synchroniser le défilement",
     "view.sync_on": "Le défilement est synchronisé.",
-    "view.sync_off": "Le défilement est indépendant."
+    "view.sync_off": "Le défilement est indépendant.",
+    "edit.complete_word": "Compléter le mot",
+    "edit.call_tip": "Astuce sur la fonction",
+    "complete.none": "Rien à compléter ici.",
+    "view.sync_scroll": "Synchroniser le défilement",
+    "url.opened": "{u} ouvert",
+    "edit.complete_word": "Compléter le mot",
+    "edit.call_tip": "Astuce sur la fonction",
+    "complete.none": "Rien à compléter ici."
   }
 }

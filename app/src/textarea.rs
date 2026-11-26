@@ -233,6 +233,48 @@ pub fn indent_of(doc: &Document, line: usize, tab_width: usize) -> usize {
     }
 }
 
+/// The word-completion popup: the candidates, which one is highlighted, and the
+/// word they are replacing.
+#[derive(Clone, Debug)]
+pub struct Completion {
+    pub items: Vec<String>,
+    pub selected: usize,
+    /// The character range of the word being completed.
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Notepad++'s word completion: offer the words in this document that start with
+/// the one under the caret.
+pub fn open_completion(doc: &Document, state: &mut EditorState) {
+    let text = doc.rope.text();
+    let (s, e) = macpad_core::complete::word_range(&text, doc.caret);
+    // Character offsets, not bytes: slicing the string with them would panic
+    // inside a multi-byte character.
+    let chars: Vec<char> = text.chars().collect();
+    let prefix: String = chars[s..e].iter().collect();
+    let items = macpad_core::complete::completions(&text, &prefix, Some(s), 10);
+    state.completion = if items.is_empty() {
+        None
+    } else {
+        Some(Completion {
+            items,
+            selected: 0,
+            start: s,
+            end: e,
+        })
+    };
+}
+
+/// Notepad++'s call tip: the signature of the call the caret is inside.
+pub fn open_call_tip(doc: &Document, state: &mut EditorState) {
+    let text = doc.rope.text();
+    let name = macpad_core::complete::call_context(&text, doc.caret);
+    state.call_tip = name
+        .as_deref()
+        .and_then(|n| macpad_core::complete::signature(&text, n));
+}
+
 /// Per-view scroll and caret state. Two split views of one document each have
 /// their own `EditorState`. Not `Clone`: it owns the highlighting cache, which
 /// owns a worker channel.
@@ -267,6 +309,12 @@ pub struct EditorState {
     /// A URL the user Ctrl+clicked, for the app to open. The command is `Copy`,
     /// so the text has to live here.
     pub open_url: Option<String>,
+    /// The word-completion popup, and the call tip above the caret.
+    pub completion: Option<Completion>,
+    pub call_tip: Option<String>,
+    /// Set by the menu items; the widget acts on these next frame.
+    pub request_completion: bool,
+    pub request_call_tip: bool,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -305,6 +353,10 @@ impl Default for EditorState {
             bracket_key: (u64::MAX, usize::MAX),
             overwrite: false,
             open_url: None,
+            completion: None,
+            call_tip: None,
+            request_completion: false,
+            request_call_tip: false,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -399,6 +451,14 @@ pub fn show(
         usize::MAX
     };
     metrics.wrap_cols = cols;
+    // A menu item asked for completion or a call tip: do it here, where the
+    // document and the view are both at hand, then clear the request.
+    if std::mem::take(&mut state.request_completion) {
+        open_completion(doc, state);
+    }
+    if std::mem::take(&mut state.request_call_tip) {
+        open_call_tip(doc, state);
+    }
     // Folding: refresh the levels for this text, then build the window of rows
     // that skips the hidden lines. The flags are taken out first because the
     // walk borrows them while the result is assigned back into `state`.
@@ -1068,6 +1128,73 @@ pub fn show(
         }
     }
 
+    // The call tip, above the caret: the signature of the call the caret is
+    // inside. An Area with real widgets, so it takes clicks.
+    let (cx, cy) = match caret_i {
+        Some(i) => {
+            let col_in_row = if cols == usize::MAX {
+                caret_lc.col
+            } else {
+                caret_lc.col - crate::wrap::row_start(caret_row, cols)
+            };
+            (
+                text_x(col_in_row).clamp(rect.left() + gutter_w, rect.right()),
+                row_y(i),
+            )
+        }
+        None => (rect.left() + gutter_w, rect.top()),
+    };
+    if let Some(tip) = state.call_tip.clone() {
+        egui::Area::new(egui::Id::new("macpad_call_tip"))
+            .fixed_pos(egui::pos2(cx, (cy - line_height * 1.6).max(rect.top())))
+            .order(egui::Order::Foreground)
+            .show(&ctx.clone(), |ui| {
+                let resp = ui.button(egui::RichText::new(tip.clone()).monospace().small());
+                if resp.clicked() {
+                    state.call_tip = None;
+                }
+            });
+    }
+
+    // The completion popup, below the caret.
+    if let Some(c) = state.completion.clone() {
+        let pos = egui::pos2(cx, cy + line_height);
+        let mut pick: Option<usize> = None;
+        egui::Area::new(egui::Id::new("macpad_completion"))
+            .fixed_pos(pos)
+            .order(egui::Order::Foreground)
+            .show(&ctx.clone(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_max_width(320.0);
+                    for (n, item) in c.items.iter().enumerate() {
+                        let sel = n == c.selected;
+                        let btn = ui.add(
+                            egui::Button::new(
+                                egui::RichText::new(item.clone())
+                                    .monospace()
+                                    .small()
+                                    .strong(),
+                            )
+                            .min_size(egui::vec2(200.0, 0.0))
+                            .fill(if sel {
+                                ui.style().visuals.selection.bg_fill
+                            } else {
+                                egui::Color32::TRANSPARENT
+                            }),
+                        );
+                        if btn.clicked() {
+                            pick = Some(n);
+                        }
+                    }
+                });
+            });
+        if let Some(n) = pick {
+            if let Some(live) = state.completion.as_mut() {
+                live.selected = n;
+            }
+        }
+    }
+
     draw_vscroll(
         &painter,
         rect,
@@ -1226,6 +1353,54 @@ fn handle_key(
     let rect = ev.rect;
     let cmd = m.ctrl || m.command;
     let shift = m.shift;
+
+    // While the completion popup is open it owns these keys, so they are
+    // handled before the keymap and before the motion table.
+    if state.completion.is_some() {
+        let accept = matches!(key, egui::Key::Tab | egui::Key::Enter);
+        let dismiss = key == egui::Key::Escape;
+        let next = key == egui::Key::ArrowDown;
+        let prev = key == egui::Key::ArrowUp;
+        if accept || dismiss || next || prev {
+            let n = state
+                .completion
+                .as_ref()
+                .map_or(0, |c| c.items.len().max(1));
+            if next {
+                if let Some(c) = state.completion.as_mut() {
+                    c.selected = (c.selected + 1) % n;
+                }
+            } else if prev {
+                if let Some(c) = state.completion.as_mut() {
+                    c.selected = (c.selected + n - 1) % n;
+                }
+            } else if dismiss {
+                state.completion = None;
+            } else if accept {
+                let pick = state
+                    .completion
+                    .as_ref()
+                    .and_then(|c| c.items.get(c.selected).cloned());
+                let (start, end) = state
+                    .completion
+                    .as_ref()
+                    .map(|c| (c.start, c.end))
+                    .unwrap_or((0, 0));
+                state.completion = None;
+                if let Some(word) = pick {
+                    doc.set_selection(start, end);
+                    doc.insert_text(&word, now);
+                    state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
+                }
+            }
+            return;
+        }
+    }
+    // Any other key closes the popup and the call tip, and falls through: the
+    // user is typing, and the list follows the text.
+    if !matches!(key, egui::Key::ArrowLeft | egui::Key::ArrowRight) {
+        state.completion = None;
+    }
 
     // The user's bindings come first, for bare keys as much as for chords:
     // Notepad++ lets you bind F7, and a cleared built-in chord must swallow

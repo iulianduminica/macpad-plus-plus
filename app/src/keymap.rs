@@ -296,6 +296,8 @@ pub fn command_id(cmd: Command) -> &'static str {
         // Not mappable: it is a mouse gesture, not a command to bind.
         OpenUrl => "open_url",
         ToggleSyncScroll => "toggle_sync_scroll",
+        WordComplete => "word_complete",
+        CallTip => "call_tip",
         StyleConfigurator => "style_configurator",
         GotoMatchingBracket => "goto_matching_bracket",
         ToggleIndentGuides => "toggle_indent_guides",
@@ -403,6 +405,8 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ShowClipboardHistory,
         InsertCharacter,
         ToggleSyncScroll,
+        WordComplete,
+        CallTip,
         StyleConfigurator,
         GotoMatchingBracket,
         ToggleIndentGuides,
@@ -553,6 +557,14 @@ impl Keymap {
         ins(true, false, false, F2, Command::ToggleBookmark);
         // Notepad++'s Go to Matching Brace.
         ins(true, false, false, B, Command::GotoMatchingBracket);
+        // Notepad++'s completion chords. Its own two are taken by Windows here:
+        // Ctrl+Space is the input-language switch and Alt+Escape cycles windows,
+        // and a winit window sees them after the system has had its turn. Word
+        // completion is Ctrl+Enter; the call tip is F4, because a chord ending
+        // in Enter with Shift is reported as the plain Enter by the time it
+        // reaches the editor.
+        ins(true, false, false, Enter, Command::WordComplete);
+        ins(false, false, false, F4, Command::CallTip);
         // Notepad++'s clipboard history plugin uses Ctrl+Alt+V.
         ins(true, true, false, V, Command::ShowClipboardHistory);
         // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which

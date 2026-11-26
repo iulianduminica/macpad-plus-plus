@@ -422,6 +422,14 @@
     "url.not_a_link": "Das ist kein Link.",
     "view.sync_scroll": "Scrollen synchronisieren",
     "view.sync_on": "Scrollen wird synchronisiert.",
-    "view.sync_off": "Scrollen ist unabhängig."
+    "view.sync_off": "Scrollen ist unabhängig.",
+    "edit.complete_word": "Wort vervollständigen",
+    "edit.call_tip": "Funktionshinweis",
+    "complete.none": "Hier gibt es nichts zu vervollständigen.",
+    "view.sync_scroll": "Scrollen synchronisieren",
+    "url.opened": "{u} geöffnet",
+    "edit.complete_word": "Wort vervollständigen",
+    "edit.call_tip": "Funktionshinweis",
+    "complete.none": "Hier gibt es nichts zu vervollständigen."
   }
 }
