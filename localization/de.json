@@ -309,6 +309,20 @@
     "caret.no_below": "Nichts unterhalb zum Hinzufügen.",
     "caret.no_above": "Nichts oberhalb zum Hinzufügen.",
     "caret.matches_n": "{n} Übereinstimmungen ausgewählt",
-    "caret.no_more_matches": "Keine weiteren Übereinstimmungen."
+    "caret.no_more_matches": "Keine weiteren Übereinstimmungen.",
+    "run.title": "Ausführen…",
+    "run.command": "Ausführen:",
+    "run.run": "Ausführen",
+    "run.silently": "Still ausführen",
+    "run.save": "Speichern…",
+    "run.saved": "Gespeicherte Befehle",
+    "run.delete": "Löschen",
+    "run.history": "Zuletzt",
+    "run.name": "Name:",
+    "run.hint": "Variablen: $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)",
+    "run.empty": "Nichts auszuführen.",
+    "run.started": "{p} gestartet",
+    "run.failed": "Konnte {p} nicht ausführen: {e}",
+    "run.saved_ok": "Gespeicherter Befehl „{n}“"
   }
 }

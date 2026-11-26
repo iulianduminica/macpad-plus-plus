@@ -57,6 +57,14 @@ pub struct MacPadApp {
     pub func_at: Option<Instant>,
     /// Notepad++'s Document Map panel.
     pub show_doc_map: bool,
+    /// The Run dialog (F5): the command line, the saved runs, and the history.
+    pub show_run: bool,
+    pub run_focus: bool,
+    pub run_cmd: String,
+    pub run_name: String,
+    pub show_run_save: bool,
+    pub runs: macpad_core::runner::Library,
+    pub run_history: Vec<String>,
     /// System clipboard, used for the Edit > Paste menu item. Keyboard Ctrl+V
     /// is delivered by the windowing system as a text event and needs none.
     pub clipboard: Option<arboard::Clipboard>,
@@ -189,6 +197,16 @@ impl MacPadApp {
             func_focus: false,
             func_at: None,
             show_doc_map: false,
+            show_run: false,
+            run_focus: false,
+            run_cmd: String::new(),
+            run_name: String::new(),
+            show_run_save: false,
+            runs: serde_json::from_str(
+                &std::fs::read_to_string(Self::runs_path()).unwrap_or_default(),
+            )
+            .unwrap_or_default(),
+            run_history: Vec::new(),
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
             split: Split::default(),
@@ -1702,6 +1720,215 @@ impl MacPadApp {
         };
     }
 
+    /// Notepad++'s Run dialog (F5): a command line with `$(VARIABLE)` expansion,
+    /// a history of what was run, and the saved runs.
+    fn run_modal(&mut self, ctx: &egui::Context) {
+        if self.show_run {
+            let mut run = false;
+            let mut silent = false;
+            let mut save = false;
+            let history = self.run_history.clone();
+            let saved = self.runs.runs.clone();
+            egui::Window::new(i18n::t("run.title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        self.show_run = false;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("run.command"));
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut self.run_cmd)
+                                .desired_width(380.0)
+                                .hint_text("python \"$(FULL_CURRENT_PATH)\""),
+                        );
+                        // Every frame: the editor widget locks the arrows and
+                        // Escape to itself while it has focus.
+                        field.request_focus();
+                        if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            run = true;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("run.run")).clicked() {
+                            run = true;
+                        }
+                        if ui.button(i18n::t("run.silently")).clicked() {
+                            silent = true;
+                        }
+                        if ui.button(i18n::t("run.save")).clicked() {
+                            save = true;
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            self.show_run = false;
+                        }
+                    });
+                    ui.label(RichText::new(i18n::t("run.hint")).small());
+                    ui.separator();
+                    if !saved.is_empty() {
+                        ui.strong(i18n::t("run.saved"));
+                        for s in &saved {
+                            ui.horizontal(|ui| {
+                                if ui.button(s.name.clone()).clicked() {
+                                    self.run_cmd = s.cmd.clone();
+                                }
+                                if ui.small_button(i18n::t("run.delete")).clicked() {
+                                    self.runs.remove(&s.name);
+                                    if let Err(e) = self.write_runs() {
+                                        self.status = e;
+                                    }
+                                }
+                            });
+                        }
+                        ui.separator();
+                    }
+                    if !history.is_empty() {
+                        ui.strong(i18n::t("run.history"));
+                        for h in history.iter().take(8) {
+                            if ui
+                                .selectable_label(false, RichText::new(h).monospace())
+                                .clicked()
+                            {
+                                self.run_cmd = h.clone();
+                            }
+                        }
+                    }
+                });
+            if run {
+                self.show_run = false;
+                self.run_command(false);
+            }
+            if silent {
+                self.show_run = false;
+                self.run_command(true);
+            }
+            if save {
+                self.show_run = false;
+                self.run_name = self.run_cmd.trim().to_string();
+                self.show_run_save = true;
+            }
+        }
+
+        if self.show_run_save {
+            let mut apply = false;
+            egui::Window::new(i18n::t("run.save"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        self.show_run_save = false;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("run.name"));
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut self.run_name).desired_width(220.0),
+                        );
+                        field.request_focus();
+                        if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            apply = true;
+                        }
+                    });
+                    ui.label(RichText::new(self.run_cmd.clone()).monospace().weak());
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("col.ok")).clicked() {
+                            apply = true;
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            self.show_run_save = false;
+                        }
+                    });
+                });
+            if apply {
+                self.show_run_save = false;
+                self.save_run();
+            }
+        }
+    }
+
+    fn save_run(&mut self) {
+        let cmd = self.run_cmd.trim().to_string();
+        if cmd.is_empty() {
+            self.status = i18n::t("run.empty");
+            return;
+        }
+        let name = if self.run_name.trim().is_empty() {
+            cmd.clone()
+        } else {
+            self.run_name.trim().to_string()
+        };
+        self.runs.put(macpad_core::runner::Saved {
+            name: name.clone(),
+            cmd,
+        });
+        self.status = match self.write_runs() {
+            Ok(()) => i18n::trf("run.saved_ok", &[("n", &name)]),
+            Err(e) => e,
+        };
+    }
+
+    fn runs_path() -> std::path::PathBuf {
+        crate::settings::Settings::config_dir().join("runs.json")
+    }
+
+    fn write_runs(&self) -> Result<(), String> {
+        let s = serde_json::to_string_pretty(&self.runs).map_err(|e| e.to_string())?;
+        std::fs::write(Self::runs_path(), s).map_err(|e| e.to_string())
+    }
+
+    /// Spawn the dialog's command. The expansion and the split into program and
+    /// arguments are the core's, and tested; this only launches.
+    fn run_command(&mut self, silent: bool) {
+        let i = self.active;
+        let (path, word) = match self.docs.get(i) {
+            Some(d) => {
+                let r = d.word_range_at(d.caret);
+                (d.path.clone(), d.rope.slice(r))
+            }
+            None => (None, String::new()),
+        };
+        let app_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        let cx = macpad_core::runner::Context::live(path.as_deref(), &word, app_dir.as_deref());
+        let expanded = macpad_core::runner::expand(self.run_cmd.trim(), &cx);
+        let (prog, args) = macpad_core::runner::split(&expanded);
+        if prog.is_empty() {
+            self.status = i18n::t("run.empty");
+            return;
+        }
+        let mut c = std::process::Command::new(&prog);
+        c.args(&args);
+        // `silent` only means something on Windows, where a spawned console
+        // program gets a window; the flag has no counterpart elsewhere.
+        #[cfg(not(windows))]
+        let _ = silent;
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW: "Run silently" gets no console flashing up.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            if silent {
+                c.creation_flags(CREATE_NO_WINDOW);
+            }
+        }
+        match c.spawn() {
+            Ok(child) => {
+                self.status = i18n::trf("run.started", &[("p", &prog)]);
+                let _ = child.id();
+                let cmd = self.run_cmd.trim().to_string();
+                self.run_history.insert(0, cmd);
+                self.run_history.dedup();
+                self.run_history.truncate(25);
+            }
+            Err(e) => {
+                self.status = i18n::trf("run.failed", &[("p", &prog), ("e", &e.to_string())]);
+            }
+        }
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -1896,6 +2123,22 @@ impl MacPadApp {
                 if self.show_func_list {
                     self.func_focus = true;
                 }
+                ctx.request_repaint();
+            }
+            Command::Run => {
+                self.show_run = true;
+                self.run_focus = true;
+                ctx.request_repaint();
+            }
+            Command::RunSilently => {
+                self.show_run = true;
+                self.run_focus = true;
+                self.run_command(true);
+                ctx.request_repaint();
+            }
+            Command::SaveRun => {
+                self.run_name = self.run_cmd.trim().to_string();
+                self.show_run_save = true;
                 ctx.request_repaint();
             }
             Command::AddCaretBelow => {
@@ -2360,6 +2603,15 @@ impl MacPadApp {
                         Command::MarkDialog,
                     );
                     ui.menu_button(i18n::t("menu.search"), |ui| {
+                        item(ui, i18n::t("run.title"), "F5", cmds, Command::Run);
+                        item(
+                            ui,
+                            i18n::t("run.silently"),
+                            "Ctrl+Shift+F5",
+                            cmds,
+                            Command::RunSilently,
+                        );
+                        ui.separator();
                         item(
                             ui,
                             i18n::t("find.incremental_menu"),
@@ -2888,6 +3140,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.run_modal(ctx);
         self.macro_modals(ctx);
         self.column_editor_modal(ctx);
         if self.show_about {

@@ -309,6 +309,20 @@
     "caret.no_below": "下方没有可添加光标的位置。",
     "caret.no_above": "上方没有可添加光标的位置。",
     "caret.matches_n": "已选择 {n} 个匹配项",
-    "caret.no_more_matches": "没有更多匹配项。"
+    "caret.no_more_matches": "没有更多匹配项。",
+    "run.title": "运行…",
+    "run.command": "运行：",
+    "run.run": "运行",
+    "run.silently": "静默运行",
+    "run.save": "保存…",
+    "run.saved": "已保存的运行",
+    "run.delete": "删除",
+    "run.history": "最近",
+    "run.name": "名称：",
+    "run.hint": "变量：$(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)",
+    "run.empty": "没有可运行的内容。",
+    "run.started": "已启动 {p}",
+    "run.failed": "无法运行 {p}：{e}",
+    "run.saved_ok": "已保存运行“{n}”"
   }
 }

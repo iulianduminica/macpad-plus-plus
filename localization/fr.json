@@ -309,6 +309,20 @@
     "caret.no_below": "Rien en dessous pour ajouter un curseur.",
     "caret.no_above": "Rien au-dessus pour ajouter un curseur.",
     "caret.matches_n": "{n} occurrence(s) sélectionnée(s)",
-    "caret.no_more_matches": "Pas d'autre occurrence."
+    "caret.no_more_matches": "Pas d'autre occurrence.",
+    "run.title": "Exécuter…",
+    "run.command": "Exécuter :",
+    "run.run": "Exécuter",
+    "run.silently": "Exécuter en silencieux",
+    "run.save": "Enregistrer…",
+    "run.saved": "Exécutions enregistrées",
+    "run.delete": "Supprimer",
+    "run.history": "Récentes",
+    "run.name": "Nom :",
+    "run.hint": "Variables : $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)",
+    "run.empty": "Rien à exécuter.",
+    "run.started": "{p} lancé",
+    "run.failed": "Impossible d'exécuter {p} : {e}",
+    "run.saved_ok": "Exécution enregistrée « {n} »"
   }
 }

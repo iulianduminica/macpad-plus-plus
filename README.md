@@ -432,6 +432,46 @@ machines, and the shell swallows it before the app sees a key — the first live
 test moved the caret to the end of the file and typed there. The binding is
 `Alt+Shift+Down/Up` instead, and it is mappable.
 
+## Run
+
+**F5** opens Notepad++'s **Run** dialog: type a command line, press Enter (or
+click **Run**), and it is spawned. **Run Silently** spawns it with
+`CREATE_NO_WINDOW`, so no console flashes up. **Save…** names the command and
+stores it in `runs.json` next to the settings; saved runs and a recent history
+are listed in the dialog and click to reuse.
+
+The command line supports Notepad++'s variables, expanded by
+`macpad_core::runner`:
+
+```
+$(FULL_CURRENT_PATH)  $(CURRENT_DIRECTORY)  $(NAME_PART)  $(EXT_PART)
+$(CURRENT_WORD)       $(NPP_DIRECTORY)
+$(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
+```
+
+Three rules make it behave:
+
+- a **quoted run is one argument**, and a quoted program with spaces in its path
+  is one program, so `python "my script.py" -v` names one program, not two;
+- the **path variables expand to an empty string** when the document has no path
+  (an unsaved buffer), as Notepad++ does, so the command stays runnable rather
+  than receiving a literal `$(NAME_PART)`;
+- an **unknown variable is left exactly as written**, so `$(NOT_A_THING)`
+  survives instead of vanishing, and an unterminated `$(` is text.
+
+The expansion, the splitting and the saved-run list are pure and tested in the
+core; the app only spawns what they return. The core owns the chrono dependency,
+so the app builds a context with `Context::live(...)` and never names a chrono
+type.
+
+Notepad++ binds "Run silently" to `Ctrl+F5`, which this app gives to **Insert
+Current Date/Time**; Run silently is `Ctrl+Shift+F5`.
+
+Verified live: F5 opened the dialog with the field focused; typing
+`cmd /c echo hello from macpad > …\macpad-ran.txt` and pressing Enter closed the
+dialog, reported **`Started cmd`** in the status bar, left the document untouched,
+and the spawned process created the file containing **`hello from macpad`**.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -893,11 +933,11 @@ Packaging, as far as it has been proven:
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
-  recorder, code folding, the Function List, the Document Map and multi-caret
-  editing are done; the rest of the app is not. Still missing, roughly in the
-  order users miss them:
-  **Run (F5)**; the **Style Configurator**; **Print** and **export to
-  HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
+  recorder, code folding, the Function List, the Document Map, multi-caret
+  editing and Run are done; the rest of the app is not. Still missing, roughly
+  in the order users miss them:
+  the **Style Configurator**; **Print** and **export to HTML/RTF/PDF**;
+  **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,
   **overwrite (OVR) mode**, **synchronised scrolling**, **Ctrl+click to open a

@@ -288,6 +288,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        Run => "run",
+        RunSilently => "run_silently",
+        SaveRun => "save_run",
         AddCaretBelow => "add_caret_below",
         AddCaretAbove => "add_caret_above",
         SelectAllThatMatches => "select_all_that_matches",
@@ -374,6 +377,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        Run,
+        RunSilently,
+        SaveRun,
         AddCaretBelow,
         AddCaretAbove,
         SelectAllThatMatches,
@@ -507,6 +513,10 @@ impl Keymap {
         // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
         // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
         ins(true, false, false, F2, Command::ToggleBookmark);
+        // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which
+        // this app gives to Insert Current Date/Time, so it is Ctrl+Shift+F5.
+        ins(false, false, false, F5, Command::Run);
+        ins(true, false, true, F5, Command::RunSilently);
         // Multi-caret editing. Not Ctrl+Alt+Arrow: that is the display-rotation
         // hotkey on many machines, and the shell swallows it before the app
         // sees a key.

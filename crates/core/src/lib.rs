@@ -16,6 +16,7 @@ pub mod encoding;
 pub mod folding;
 pub mod lineops;
 pub mod rope;
+pub mod runner;
 pub mod symbols;
 
 pub use document::{BlockSel, DeleteMode, DocError, Document, MoveDir};

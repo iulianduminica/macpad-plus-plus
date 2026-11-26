@@ -48,6 +48,13 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- Run (Notepad++'s Search > Run, F5) ----
+    /// Open the Run dialog.
+    Run,
+    /// Run the dialog's command with no console window.
+    RunSilently,
+    /// Name the dialog's command and store it.
+    SaveRun,
     // ---- multiple carets ----
     /// Add a caret below every caret, at the same column.
     AddCaretBelow,
@@ -167,6 +174,9 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::Run => "Run...",
+            Self::RunSilently => "Run Silently",
+            Self::SaveRun => "Save Run...",
             Self::AddCaretBelow => "Add Caret Below",
             Self::AddCaretAbove => "Add Caret Above",
             Self::SelectAllThatMatches => "Select All That Matches",
