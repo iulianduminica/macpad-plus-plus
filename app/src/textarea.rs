@@ -507,6 +507,23 @@ pub fn show(
     let focused = resp.has_focus();
     let events: Vec<Event> = ctx.input(|i| i.events.clone());
 
+    // Is a menu, popup or window open above the editor?
+    //
+    // A menu is drawn on top of the editor, inside the editor's own rectangle,
+    // so the press that picks a menu item also lands here and moves the caret
+    // first. Invisible for almost every command - the caret was already where
+    // the user put it - and fatal for one that reads the caret as it runs: a
+    // call tip, a completion, "Style All" on a selection.
+    //
+    // The rule is deliberately coarse: while any layer is open, the editor
+    // takes no pointer input at all. The precise version - ignore only presses
+    // inside the open area's rectangle - needs each area's rect, and egui 0.32
+    // exposes area state only through AreaState::load(ctx, id), which does not
+    // return the menus' rectangles for the ids layer_ids() reports. Coarse and
+    // correct beats precise and broken: you cannot drag a caret through a menu
+    // you are looking at.
+    let overlay_open = ctx.memory(|m| m.layer_ids().any(|l| l.order != egui::Order::Background));
+
     // ---- mouse ----------------------------------------------------------
 
     for ev in &events {
@@ -527,7 +544,7 @@ pub fn show(
                 pressed,
                 modifiers,
             } => {
-                if rect.contains(*pos) && !focus_elsewhere {
+                if rect.contains(*pos) && !focus_elsewhere && !overlay_open {
                     // A click on the gutter's fold triangle folds that line, and
                     // does not move the caret.
                     if *pressed && opts.show_line_numbers && pos.x < rect.left() + char_width * 3.6

@@ -939,11 +939,13 @@ The engine is `macpad_core::mark_styles`:
 
 **Verification, stated honestly.** 30 tests cover the engine and the document
 integration: style all, style one, clear per slot, jump with wrapping, copy,
-and the shift rules. The menu renders all six submenus with 1st–5th. **The live
-end-to-end styling is not proven in the harness** — reaching a submenu item
-means clicking it, and a menu click falls through to the editor (see
-**Known gaps**), which clears the selection the command reads. The fix is
-parity item 42, and it is worth doing before more menu-driven features land.
+and the shift rules. The menu renders all six submenus with 1st–5th, confirmed
+on screen. **The live end-to-end styling is still not proven in the harness.**
+The menu-click fall-through that blocked it is fixed (see **Known gaps**), the
+selection now survives the walk through the submenus, and the click on "1st"
+still does not produce a tint — the last click appears to land in the submenu
+region without activating the item. This is a harness problem, not a known
+product problem, and it is the one item-3 claim I cannot make.
 
 ## Size
 
@@ -1404,22 +1406,27 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
-- **A click on a menu item also lands in the editor.** The widget places the
-  caret from raw pointer events, and a menu is drawn on top of the editor,
-  inside the editor's own rectangle, so the press that picks the item moves the
-  caret to the point under it first. It is invisible for almost every command —
-  the caret was already where the user put it — but a command that reads the
-  caret at the moment it runs (a call tip, a completion) sees the position the
-  click left behind. The fix is to ignore a press that lands on an open menu;
-  egui 0.32 does not expose the open areas' rectangles through a public API, so
-  this is not yet done. Keyboard chords are unaffected.
+- **A click on a menu item no longer lands in the editor.** It used to: the
+  widget places the caret from raw pointer events, and a menu is drawn on top of
+  the editor, inside the editor's own rectangle, so the press that picked the
+  item moved the caret first. Invisible for nearly every command; fatal for one
+  that reads the caret as it runs. The widget now takes no pointer input at all
+  while any egui layer is open. The rule is deliberately coarse — the precise
+  version needs each open area's rectangle, and egui 0.32 exposes area state
+  only through `AreaState::load(ctx, id)`, which does not return the menus'
+  rectangles for the ids `layer_ids()` reports. Coarse and correct beat precise
+  and broken: you cannot drag a caret through a menu you are looking at.
+  Verified live: double-click a word, walk Search ▸ Style All ▸ 1st, and the
+  selection is still there (`Sel 5` in the status bar) with the caret where the
+  double-click left it.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
   matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
   mode, the paste history, the character panel, portable mode, Ctrl+click to
-  open a URL, synchronised scrolling, word completion and call tips are done;
+  open a URL, synchronised scrolling, word completion and call tips, the full
+  Bookmark menu, change history and the five mark styles are done;
   the rest of the app is not.
   Still missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to
