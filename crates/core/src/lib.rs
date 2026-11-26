@@ -10,6 +10,7 @@
 //! and restored on save, which keeps the line index, the search engine and the
 //! renderer free of end-of-line special cases (the same model Scintilla uses).
 
+pub mod brackets;
 pub mod convert;
 pub mod document;
 pub mod edit;

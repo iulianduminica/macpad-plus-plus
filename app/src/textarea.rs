@@ -30,6 +30,10 @@ pub struct EditorOptions {
     pub show_line_numbers: bool,
     pub wrap: bool,
     pub highlight_current_line: bool,
+    /// Vertical lines at each indentation stop.
+    pub indent_guides: bool,
+    /// Tint the bracket that matches the one at the caret.
+    pub match_brackets: bool,
 }
 
 impl Default for EditorOptions {
@@ -40,6 +44,8 @@ impl Default for EditorOptions {
             show_line_numbers: true,
             wrap: false,
             highlight_current_line: true,
+            indent_guides: true,
+            match_brackets: true,
         }
     }
 }
@@ -133,6 +139,100 @@ impl FoldState {
     }
 }
 
+/// The bracket pair for the caret, as document offsets.
+///
+/// The scan goes line by line, not over the whole text: a 10 MB file is read
+/// only as far as the pair, and a pair is nearly always close by. The core's
+/// `brackets::pair_at` is the same rule over a char slice, and is what the
+/// tests exercise.
+pub fn bracket_pair(doc: &Document, off: usize) -> Option<(usize, usize)> {
+    use macpad_core::brackets::{close_of, is_bracket, is_open, open_of};
+    let lc = doc.rope.offset_to_line_col(off);
+    let raw = doc.rope.line_str(lc.line)?;
+    let chars: Vec<char> = raw.chars().collect();
+    let idx = if chars.get(lc.col).copied().is_some_and(is_bracket) {
+        lc.col
+    } else if lc.col > 0 && is_bracket(chars[lc.col - 1]) {
+        lc.col - 1
+    } else {
+        return None;
+    };
+    let c = chars[idx];
+    let abs = |line: usize, col: usize| doc.rope.line_col_to_offset(line, col);
+    if is_open(c) {
+        let close = close_of(c)?;
+        let mut depth = 1usize;
+        for (k, ch) in chars[idx + 1..].iter().enumerate() {
+            if *ch == c {
+                depth += 1;
+            } else if *ch == close {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((abs(lc.line, idx), abs(lc.line, idx + 1 + k)));
+                }
+            }
+        }
+        for l in lc.line + 1..doc.rope.line_count() {
+            let Some(s) = doc.rope.line_str(l) else {
+                continue;
+            };
+            let ls = doc.rope.line_start(l).unwrap_or(0);
+            for (k, ch) in s.char_indices() {
+                if ch == c {
+                    depth += 1;
+                } else if ch == close {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((abs(lc.line, idx), ls + k));
+                    }
+                }
+            }
+        }
+        None
+    } else {
+        let open = open_of(c)?;
+        let mut depth = 1usize;
+        for k in (0..idx).rev() {
+            let ch = chars[k];
+            if ch == c {
+                depth += 1;
+            } else if ch == open {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((abs(lc.line, k), abs(lc.line, idx)));
+                }
+            }
+        }
+        for l in (0..lc.line).rev() {
+            let Some(s) = doc.rope.line_str(l) else {
+                continue;
+            };
+            let ls = doc.rope.line_start(l).unwrap_or(0);
+            let owned: Vec<char> = s.chars().collect();
+            for k in (0..owned.len()).rev() {
+                let ch = owned[k];
+                if ch == c {
+                    depth += 1;
+                } else if ch == open {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((ls + k, abs(lc.line, idx)));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The width, in visual columns, of a line's leading whitespace.
+pub fn indent_of(doc: &Document, line: usize, tab_width: usize) -> usize {
+    match doc.rope.line_str(line) {
+        Some(s) => macpad_core::brackets::indent_width(&s, tab_width),
+        None => 0,
+    }
+}
+
 /// Per-view scroll and caret state. Two split views of one document each have
 /// their own `EditorState`. Not `Clone`: it owns the highlighting cache, which
 /// owns a worker channel.
@@ -157,6 +257,10 @@ pub struct EditorState {
     /// The fold structure, and the style it was computed for.
     pub fold: FoldState,
     pub fold_style: macpad_core::folding::FoldStyle,
+    /// The bracket pair to tint, and the `(revision, caret)` it was computed
+    /// for. Recomputing every frame would scan the file on every repaint.
+    pub bracket: Option<(usize, usize)>,
+    pub bracket_key: (u64, usize),
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -191,6 +295,8 @@ impl Default for EditorState {
             typed: Vec::new(),
             fold: FoldState::default(),
             fold_style: macpad_core::folding::FoldStyle::Braces,
+            bracket: None,
+            bracket_key: (u64::MAX, usize::MAX),
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -646,6 +752,64 @@ pub fn show(
                 0.0,
                 fill,
             );
+        }
+    }
+
+    // Indent guides: a faint vertical line at each indentation stop the line
+    // reaches. Consecutive rows in the same block draw at the same x, so the
+    // segments join into one continuous guide.
+    if opts.indent_guides && opts.tab_width > 0 {
+        let guide = text_color.gamma_multiply(0.22);
+        for (i, vp) in rows.iter().enumerate() {
+            let width = indent_of(doc, vp.line, opts.tab_width);
+            let mut level = 1;
+            while level * opts.tab_width <= width {
+                let x = text_x(level * opts.tab_width);
+                if x > rect.left() + gutter_w && x < rect.right() {
+                    painter.line_segment(
+                        [Pos2::new(x, row_y(i)), Pos2::new(x, row_y(i) + line_height)],
+                        Stroke::new(1.0_f32, guide),
+                    );
+                }
+                level += 1;
+            }
+        }
+    }
+
+    // The matching bracket, tinted at both ends.
+    if opts.match_brackets {
+        let key = (doc.rope.revision(), doc.caret);
+        if state.bracket_key != key {
+            state.bracket_key = key;
+            state.bracket = bracket_pair(doc, doc.caret);
+        }
+        if let Some((a, b)) = state.bracket {
+            let tint = text_color.gamma_multiply(0.28);
+            for off in [a, b] {
+                let lc = doc.rope.offset_to_line_col(off);
+                let vrow = if cols == usize::MAX {
+                    0
+                } else {
+                    crate::wrap::row_of_col(lc.col, cols)
+                };
+                let Some(i) = rows.iter().position(|p| p.line == lc.line && p.row == vrow) else {
+                    continue;
+                };
+                let col_in_row = if cols == usize::MAX {
+                    lc.col
+                } else {
+                    lc.col - crate::wrap::row_start(vrow, cols)
+                };
+                let x = text_x(col_in_row);
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        Pos2::new(x, row_y(i)),
+                        Pos2::new(x + char_width, row_y(i) + line_height),
+                    ),
+                    0.0,
+                    tint,
+                );
+            }
         }
     }
 

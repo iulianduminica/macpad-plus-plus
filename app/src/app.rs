@@ -170,6 +170,8 @@ impl MacPadApp {
             show_line_numbers: settings.show_line_numbers,
             wrap: settings.word_wrap,
             highlight_current_line: settings.highlight_current_line,
+            indent_guides: settings.indent_guides,
+            match_brackets: settings.match_brackets,
         };
         let mut app = Self {
             docs: Vec::new(),
@@ -2198,6 +2200,52 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::GotoMatchingBracket => {
+                let i = self.active;
+                let target = self
+                    .docs
+                    .get(i)
+                    .and_then(|d| crate::textarea::bracket_pair(d, d.caret))
+                    .map(|(a, b)| if self.docs[i].caret <= a { b } else { a });
+                match target {
+                    Some(off) => {
+                        if let Some(doc) = self.docs.get_mut(i) {
+                            doc.set_caret(off);
+                            let lc = doc.rope.offset_to_line_col(off);
+                            if let Some(v) = self.views.get_mut(i) {
+                                v.target_col = lc.col;
+                                v.top_line = lc.line.saturating_sub(4);
+                                v.top_row = 0;
+                                v.wants_focus = true;
+                            }
+                        }
+                        self.status = i18n::t("bracket.jumped");
+                    }
+                    None => self.status = i18n::t("bracket.none"),
+                }
+            }
+            Command::ToggleIndentGuides => {
+                self.opts.indent_guides = !self.opts.indent_guides;
+                self.settings.indent_guides = self.opts.indent_guides;
+                self.status = i18n::t(if self.opts.indent_guides {
+                    "bracket.guides_on"
+                } else {
+                    "bracket.guides_off"
+                });
+            }
+            Command::ToggleMatchBrackets => {
+                self.opts.match_brackets = !self.opts.match_brackets;
+                self.settings.match_brackets = self.opts.match_brackets;
+                for v in &mut self.views {
+                    v.bracket = None;
+                    v.bracket_key = (u64::MAX, usize::MAX);
+                }
+                self.status = i18n::t(if self.opts.match_brackets {
+                    "bracket.match_on"
+                } else {
+                    "bracket.match_off"
+                });
+            }
             Command::Base64Encode
             | Command::Base64Decode
             | Command::HexEncode
@@ -2838,6 +2886,29 @@ impl MacPadApp {
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("bracket.goto"),
+                        "Ctrl+B",
+                        cmds,
+                        Command::GotoMatchingBracket,
+                    );
+                    // The command owns the flip, so these are plain items with
+                    // a mark: a bound checkbox would flip it and the command
+                    // would flip it straight back.
+                    if ui
+                        .button(egui::RichText::new(i18n::t("bracket.guides")))
+                        .clicked()
+                    {
+                        cmds.push(Command::ToggleIndentGuides);
+                    }
+                    if ui
+                        .button(egui::RichText::new(i18n::t("bracket.match")))
+                        .clicked()
+                    {
+                        cmds.push(Command::ToggleMatchBrackets);
+                    }
+                    ui.separator();
                     item(
                         ui,
                         i18n::t("view.function_list"),

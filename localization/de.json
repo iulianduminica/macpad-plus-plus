@@ -352,6 +352,15 @@
     "conv.failed": "Dekodierung fehlgeschlagen: {e}",
     "conv.no_clipboard": "Die Zwischenablage enthält keinen Text.",
     "conv.html_pasted": "Als HTML-Fragment eingefügt",
-    "conv.rtf_pasted": "Als RTF-Fragment eingefügt"
+    "conv.rtf_pasted": "Als RTF-Fragment eingefügt",
+    "bracket.goto": "Zum passenden Klammerpaar springen",
+    "bracket.guides": "Einrückungslinien anzeigen",
+    "bracket.match": "Passende Klammer hervorheben",
+    "bracket.jumped": "Zum passenden Klammerpaar gesprungen.",
+    "bracket.none": "Hier gibt es kein passendes Klammerpaar.",
+    "bracket.guides_on": "Einrückungslinien ein.",
+    "bracket.guides_off": "Einrückungslinien aus.",
+    "bracket.match_on": "Klammerhervorhebung ein.",
+    "bracket.match_off": "Klammerhervorhebung aus."
   }
 }

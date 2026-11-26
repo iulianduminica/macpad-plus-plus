@@ -288,6 +288,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        GotoMatchingBracket => "goto_matching_bracket",
+        ToggleIndentGuides => "toggle_indent_guides",
+        ToggleMatchBrackets => "toggle_match_brackets",
         Base64Encode => "base64_encode",
         Base64Decode => "base64_decode",
         HexEncode => "hex_encode",
@@ -385,6 +388,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        GotoMatchingBracket,
+        ToggleIndentGuides,
+        ToggleMatchBrackets,
         Base64Encode,
         Base64Decode,
         HexEncode,
@@ -529,6 +535,8 @@ impl Keymap {
         // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
         // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
         ins(true, false, false, F2, Command::ToggleBookmark);
+        // Notepad++'s Go to Matching Brace.
+        ins(true, false, false, B, Command::GotoMatchingBracket);
         // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which
         // this app gives to Insert Current Date/Time, so it is Ctrl+Shift+F5.
         ins(false, false, false, F5, Command::Run);

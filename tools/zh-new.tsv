@@ -1,15 +1,9 @@
-conv.menu	转换所选内容
-menu.tools	工具
-conv.b64_encode	Base64 编码
-conv.b64_decode	Base64 解码
-conv.hex_encode	十六进制编码
-conv.hex_decode	十六进制解码
-conv.bin_encode	二进制编码
-conv.bin_decode	二进制解码
-conv.paste_html	作为 HTML 粘贴
-conv.paste_rtf	作为 RTF 粘贴
-conv.done	已转换：{n} 个字符
-conv.failed	解码失败：{e}
-conv.no_clipboard	剪贴板中没有文本。
-conv.html_pasted	已作为 HTML 片段粘贴
-conv.rtf_pasted	已作为 RTF 片段粘贴
+bracket.goto	跳转到匹配的括号
+bracket.guides	显示缩进参考线
+bracket.match	高亮匹配的括号
+bracket.jumped	已跳转到匹配的括号。
+bracket.none	此处没有匹配的括号。
+bracket.guides_on	缩进参考线已开启。
+bracket.guides_off	缩进参考线已关闭。
+bracket.match_on	括号高亮已开启。
+bracket.match_off	括号高亮已关闭。

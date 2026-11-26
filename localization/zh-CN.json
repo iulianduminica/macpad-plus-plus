@@ -352,6 +352,15 @@
     "conv.failed": "解码失败：{e}",
     "conv.no_clipboard": "剪贴板中没有文本。",
     "conv.html_pasted": "已作为 HTML 片段粘贴",
-    "conv.rtf_pasted": "已作为 RTF 片段粘贴"
+    "conv.rtf_pasted": "已作为 RTF 片段粘贴",
+    "bracket.goto": "跳转到匹配的括号",
+    "bracket.guides": "显示缩进参考线",
+    "bracket.match": "高亮匹配的括号",
+    "bracket.jumped": "已跳转到匹配的括号。",
+    "bracket.none": "此处没有匹配的括号。",
+    "bracket.guides_on": "缩进参考线已开启。",
+    "bracket.guides_off": "缩进参考线已关闭。",
+    "bracket.match_on": "括号高亮已开启。",
+    "bracket.match_off": "括号高亮已关闭。"
   }
 }

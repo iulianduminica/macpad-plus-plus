@@ -48,6 +48,11 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- bracket matching and indent guides ----
+    /// Move the caret to the bracket that matches the one at it.
+    GotoMatchingBracket,
+    ToggleIndentGuides,
+    ToggleMatchBrackets,
     // ---- encodings of the selection (Notepad++'s bundled MIME Tools) ----
     Base64Encode,
     Base64Decode,
@@ -184,6 +189,9 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::GotoMatchingBracket => "Go to Matching Brace",
+            Self::ToggleIndentGuides => "Show Indent Guides",
+            Self::ToggleMatchBrackets => "Highlight Matching Bracket",
             Self::Base64Encode => "Encode in Base64",
             Self::Base64Decode => "Decode in Base64",
             Self::HexEncode => "Encode in Hexadecimal",

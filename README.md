@@ -519,6 +519,40 @@ Verified live: selecting `Hello, World!` and choosing **Encode in Base64** gave
 **Decode in Base64** restored `Hello, World!` and reported `Converted: 14
 characters`.
 
+## Bracket matching and indent guides
+
+The pair at the caret is tinted at **both ends**, and **Ctrl+B** jumps the caret
+to the partner — Notepad++'s *Go to Matching Brace*. **View ▸ Show Indent Guides**
+and **View ▸ Highlight Matching Bracket** turn each off, and both settings persist.
+
+The rule is the usual one: from a bracket, count the nesting outward until the
+depth returns to zero. A caret sitting just after a bracket counts as being on
+it, which is where a caret naturally is after typing `(`. An **unmatched bracket
+reports nothing** rather than pairing with something wrong.
+
+**Angle brackets are deliberately not paired.** In C, Java and JavaScript,
+`a < b` and generics make `<`/`>` too ambiguous to match, and Notepad++ only
+pairs them inside HTML.
+
+The scan is **line by line from the caret**, not over the whole text: a 10 MB
+file is read only as far as the pair, and a pair is nearly always close by. The
+result is cached in the view against `(rope revision, caret)`, so a repaint does
+not rescan — only a caret move or an edit does.
+
+**This scan is not a lexer**, and the tests say so out loud: in `f("(")` the `(`
+inside the string raises the depth, so the real `)` matches *it* and the outer
+`(` is left unmatched. Doing better needs the syntax engine's token spans, which
+is the honest next step; pretending it works would be worse.
+
+Indent guides are a faint vertical line at each indentation stop a line reaches,
+drawn per visual row so the segments join into one continuous guide, and a tab
+advances to the next stop rather than by a fixed amount.
+
+Verified live on a Rust file: with the caret just after the `)` of `fn main()`,
+the pair was tinted and the guides ran down the indented block at levels 1 and 2;
+**Ctrl+B** moved the caret to the `(` at **Ln 1, Col 8** and reported
+`Jumped to the matching brace.`
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -981,13 +1015,14 @@ Packaging, as far as it has been proven:
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
-  editing, Run, the Base64/hex/binary conversions and Paste as HTML/RTF are
-  done; the rest of the app is not. Still missing, roughly in the order users
-  miss them:
+  editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
+  matching and indent guides are done; the rest of the app is not. Still
+  missing, roughly in the order users miss them:
   the **Style Configurator**; **Print** and **export to HTML/RTF/PDF**;
   the **character panel** and **clipboard history**;
-  **auto-completion and call tips**; **bracket matching**, **indent guides**,
-  **overwrite (OVR) mode**, **synchronised scrolling**, **Ctrl+click to open a
+  **auto-completion and call tips**; **indent guides that follow a block**
+  (the current ones are per line), **overwrite (OVR) mode**,
+  **synchronised scrolling**, **Ctrl+click to open a
   URL**; **portable (local-config) mode**; and the **Speech** utility. Macros do
   not record caret movement (see **Macros**). The plugin ABI is a documented
   best-effort shim, not full plugin support.

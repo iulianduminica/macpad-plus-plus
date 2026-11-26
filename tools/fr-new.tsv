@@ -1,15 +1,9 @@
-conv.menu	Convertir la sélection
-menu.tools	Outils
-conv.b64_encode	Encoder en Base64
-conv.b64_decode	Décoder en Base64
-conv.hex_encode	Encoder en hexadécimal
-conv.hex_decode	Décoder en hexadécimal
-conv.bin_encode	Encoder en binaire
-conv.bin_decode	Décoder en binaire
-conv.paste_html	Coller en HTML
-conv.paste_rtf	Coller en RTF
-conv.done	Converti : {n} caractères
-conv.failed	Échec du décodage : {e}
-conv.no_clipboard	Le presse-papiers ne contient pas de texte.
-conv.html_pasted	Collé comme fragment HTML
-conv.rtf_pasted	Collé comme fragment RTF
+bracket.goto	Aller à l'accolade correspondante
+bracket.guides	Afficher les repères d'indentation
+bracket.match	Surligner l'accolade correspondante
+bracket.jumped	Placé sur l'accolade correspondante.
+bracket.none	Pas d'accolade correspondante ici.
+bracket.guides_on	Repères d'indentation activés.
+bracket.guides_off	Repères d'indentation désactivés.
+bracket.match_on	Surlignage des accolades activé.
+bracket.match_off	Surlignage des accolades désactivé.

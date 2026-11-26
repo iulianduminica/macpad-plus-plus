@@ -44,6 +44,10 @@ pub struct Settings {
     pub show_line_numbers: bool,
     pub word_wrap: bool,
     pub highlight_current_line: bool,
+    /// Notepad++'s indent guides and matching-bracket highlight, both on by
+    /// default because both are what people expect to see.
+    pub indent_guides: bool,
+    pub match_brackets: bool,
     pub theme: Theme,
     pub window: WindowState,
     pub recent_files: Vec<PathBuf>,
@@ -71,6 +75,8 @@ impl Default for Settings {
             show_line_numbers: true,
             word_wrap: false,
             highlight_current_line: true,
+            indent_guides: true,
+            match_brackets: true,
             theme: Theme::System,
             window: WindowState::default(),
             recent_files: Vec::new(),
