@@ -1,4 +1,4 @@
-// MacPad++ — a modern text editor, rewritten in Rust.
+// MacPad++ â€” a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 
 use syntect::easy::HighlightLines;
-use syntect::highlighting::{FontStyle, Style, Theme, ThemeSet};
+use syntect::highlighting::{Color, FontStyle, Style, StyleModifier, Theme, ThemeSet};
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 
 /// A run of characters sharing one style. Offsets are characters, not bytes.
@@ -43,6 +43,73 @@ impl StyleRun {
     }
 }
 
+/// One named theme style, as the Style Configurator edits it. A `None` colour
+/// means the style inherits the theme's base colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleSpec {
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+}
+
+/// A theme rule, listed by the Style Configurator. `scope` is the selector the
+/// rule targets, which is the closest thing a syntect theme has to Notepad++'s
+/// style names.
+#[derive(Clone, Debug)]
+pub struct StyleInfo {
+    pub index: usize,
+    pub scope: String,
+    pub spec: StyleSpec,
+}
+
+fn to_rgb(c: Color) -> [u8; 3] {
+    [c.r, c.g, c.b]
+}
+
+/// A rule's selectors as readable text: `comment`, `string.quoted - meta`,
+/// several joined with ` | `. This is what the Style Configurator lists.
+fn scope_label(sel: &syntect::highlighting::ScopeSelectors) -> String {
+    let parts: Vec<String> = sel
+        .selectors
+        .iter()
+        .map(|s| {
+            let mut t = s.path.to_string();
+            for e in &s.excludes {
+                t.push_str(" -");
+                t.push_str(&e.to_string());
+            }
+            t
+        })
+        .collect();
+    if parts.is_empty() {
+        "(all)".to_string()
+    } else {
+        parts.join(" | ")
+    }
+}
+
+fn from_rgb(a: [u8; 3]) -> Color {
+    Color {
+        r: a[0],
+        g: a[1],
+        b: a[2],
+        a: 0xFF,
+    }
+}
+
+fn spec_of(m: &StyleModifier) -> StyleSpec {
+    let f = m.font_style.unwrap_or(FontStyle::empty());
+    StyleSpec {
+        fg: m.foreground.map(to_rgb),
+        bg: m.background.map(to_rgb),
+        bold: f.contains(FontStyle::BOLD),
+        italic: f.contains(FontStyle::ITALIC),
+        underline: f.contains(FontStyle::UNDERLINE),
+    }
+}
+
 /// One entry in the Language menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LanguageInfo {
@@ -57,6 +124,8 @@ const DEFAULT_THEME: &str = "base16-ocean.dark";
 pub struct SyntaxEngine {
     ss: Arc<SyntaxSet>,
     theme: Arc<Theme>,
+    /// The theme as loaded, with no user overrides, so they can all be undone.
+    base_theme: Arc<Theme>,
     theme_name: String,
     plain: Style,
     /// User-defined languages. They live in the index space above the
@@ -75,12 +144,14 @@ impl SyntaxEngine {
     pub fn load() -> Self {
         let ss = Arc::new(SyntaxSet::load_defaults_nonewlines());
         let themes = ThemeSet::load_defaults();
-        let theme = themes
-            .themes
-            .get(DEFAULT_THEME)
-            .cloned()
-            .or_else(|| themes.themes.values().next().cloned())
-            .unwrap_or_default();
+        let theme = Arc::new(
+            themes
+                .themes
+                .get(DEFAULT_THEME)
+                .cloned()
+                .or_else(|| themes.themes.values().next().cloned())
+                .unwrap_or_default(),
+        );
         let theme_name = theme
             .name
             .clone()
@@ -88,7 +159,8 @@ impl SyntaxEngine {
         let plain = Self::plain_style(&theme);
         Self {
             ss,
-            theme: Arc::new(theme),
+            theme: Arc::clone(&theme),
+            base_theme: theme,
             theme_name,
             plain,
             udl: Vec::new(),
@@ -125,9 +197,74 @@ impl SyntaxEngine {
             return false;
         };
         self.plain = Self::plain_style(theme);
-        self.theme = Arc::new(theme.clone());
+        let theme = Arc::new(theme.clone());
+        self.base_theme = Arc::clone(&theme);
+        self.theme = theme;
         self.theme_name = name.to_string();
         true
+    }
+
+    /// Every rule the theme defines, in the order the Style Configurator lists
+    /// them. A syntect theme has no style names, so each rule is labelled by
+    /// the scope selector it targets â€” `comment`, `keyword`, `string.quoted`
+    /// and so on â€” which is the same thing Notepad++'s list shows.
+    pub fn styles(&self) -> Vec<StyleInfo> {
+        self.theme
+            .scopes
+            .iter()
+            .enumerate()
+            .map(|(i, item)| StyleInfo {
+                index: i,
+                scope: scope_label(&item.scope),
+                spec: spec_of(&item.style),
+            })
+            .collect()
+    }
+
+    /// What one rule looks like right now.
+    pub fn style_of(&self, index: usize) -> Option<StyleSpec> {
+        self.theme.scopes.get(index).map(|i| spec_of(&i.style))
+    }
+
+    /// Override one rule. Returns false when the index is out of range.
+    pub fn set_style(&mut self, index: usize, spec: StyleSpec) -> bool {
+        if index >= self.theme.scopes.len() {
+            return false;
+        }
+        let mut theme = (*self.theme).clone();
+        let mut f = FontStyle::empty();
+        if spec.bold {
+            f |= FontStyle::BOLD;
+        }
+        if spec.italic {
+            f |= FontStyle::ITALIC;
+        }
+        if spec.underline {
+            f |= FontStyle::UNDERLINE;
+        }
+        theme.scopes[index].style = StyleModifier {
+            foreground: spec.fg.map(from_rgb),
+            background: spec.bg.map(from_rgb),
+            font_style: Some(f),
+        };
+        self.theme = Arc::new(theme);
+        true
+    }
+
+    /// What one rule looks like in the theme as loaded, with no overrides —
+    /// what "Restore" puts back.
+    pub fn base_style_of(&self, index: usize) -> Option<StyleSpec> {
+        self.base_theme.scopes.get(index).map(|i| spec_of(&i.style))
+    }
+
+    /// Drop every override and go back to the theme as loaded.
+    pub fn clear_styles(&mut self) {
+        self.theme = Arc::clone(&self.base_theme);
+    }
+
+    /// How many rules the theme defines.
+    pub fn style_count(&self) -> usize {
+        self.theme.scopes.len()
     }
 
     pub fn plain_color(&self) -> [u8; 3] {
@@ -474,7 +611,7 @@ mod tests {
         let e = engine();
         let idx = e.find_for_path(&PathBuf::from("x.rs")).unwrap();
         let mut s = e.session(idx).unwrap();
-        let line = "// héllo wörld ✨";
+        let line = "// hÃ©llo wÃ¶rld âœ¨";
         let runs = s.highlight(line);
         assert_eq!(runs.last().map(|r| r.end), Some(line.chars().count()));
     }
@@ -581,5 +718,86 @@ mod tests {
             crate::udl::UdlError::Malformed
         );
         assert_eq!(e.udl_count(), 0, "a failed load registers nothing");
+    }
+    #[test]
+    fn the_theme_lists_its_rules_with_readable_labels() {
+        let e = engine();
+        let st = e.styles();
+        assert!(st.len() > 10, "a real theme has many rules");
+        assert_eq!(st.len(), e.style_count());
+        for (n, s) in st.iter().enumerate() {
+            assert_eq!(s.index, n, "the list is in order");
+            assert!(!s.scope.is_empty(), "every rule has a label");
+        }
+        // The labels are scope selectors, so these common ones are there.
+        let joined = st
+            .iter()
+            .map(|s| s.scope.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for want in ["comment", "string", "keyword"] {
+            assert!(joined.contains(want), "no rule labelled {want}: {joined}");
+        }
+    }
+
+    #[test]
+    fn a_style_override_round_trips_and_can_be_undone() {
+        let mut e = engine();
+        let i = 0;
+        let start = e.style_of(i).expect("rule 0");
+        let spec = StyleSpec {
+            fg: Some([10, 200, 30]),
+            bg: Some([1, 2, 3]),
+            bold: true,
+            italic: false,
+            underline: true,
+        };
+        assert!(e.set_style(i, spec));
+        assert_eq!(e.style_of(i), Some(spec));
+        e.clear_styles();
+        assert_eq!(e.style_of(i), Some(start), "clearing restores the theme");
+        assert!(
+            !e.set_style(e.style_count() + 9, spec),
+            "out of range is refused"
+        );
+    }
+
+    #[test]
+    fn an_override_changes_how_a_line_is_coloured() {
+        // The proof the API is wired to what the editor draws, not just to the
+        // struct it edits.
+        let mut e = engine();
+        let lang = e.find_for_path(&PathBuf::from("a.rs")).expect("rust");
+        let before = {
+            let mut s = e.session(lang).unwrap();
+            s.highlight("// a comment")
+        };
+        assert!(
+            before.iter().any(|r| r.fg != e.plain_color()),
+            "a comment is coloured by the theme to begin with"
+        );
+        let cmt = e
+            .styles()
+            .into_iter()
+            .find(|s| s.scope.starts_with("comment"))
+            .expect("a comment rule");
+        let mut spec = e.style_of(cmt.index).unwrap();
+        spec.fg = Some([250, 7, 26]);
+        assert!(e.set_style(cmt.index, spec));
+        let after = {
+            let mut s = e.session(lang).unwrap();
+            s.highlight("// a comment")
+        };
+        assert_ne!(before, after, "the colours changed");
+        assert!(
+            after.iter().any(|r| r.fg == [250, 7, 26]),
+            "the override is what the editor sees"
+        );
+        e.clear_styles();
+        let back = {
+            let mut s = e.session(lang).unwrap();
+            s.highlight("// a comment")
+        };
+        assert_eq!(back, before, "clearing restores the theme");
     }
 }

@@ -16,5 +16,5 @@ pub mod engine;
 pub mod udl;
 
 pub use cache::SyntaxCache;
-pub use engine::{HighlightSession, LanguageInfo, StyleRun, SyntaxEngine};
+pub use engine::{HighlightSession, LanguageInfo, StyleInfo, StyleRun, StyleSpec, SyntaxEngine};
 pub use udl::{UdlError, UdlHighlighter, UdlStyles, UserLang, parse_udl};

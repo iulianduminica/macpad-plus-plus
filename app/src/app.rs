@@ -59,6 +59,16 @@ pub struct MacPadApp {
     pub show_doc_map: bool,
     /// The Run dialog (F5): the command line, the saved runs, and the history.
     pub show_run: bool,
+    /// Notepad++'s Style Configurator.
+    pub show_style_config: bool,
+    pub style_list: Vec<macpad_syntax::StyleInfo>,
+    pub style_sel: Option<usize>,
+    pub style_filter: String,
+    pub style_use_fg: bool,
+    pub style_fg: [u8; 3],
+    pub style_bold: bool,
+    pub style_italic: bool,
+    pub style_underline: bool,
     pub run_focus: bool,
     pub run_cmd: String,
     pub run_name: String,
@@ -130,6 +140,33 @@ pub struct MacPadApp {
 
 /// The commands that drive the recorder itself. Recording them would produce a
 /// macro that stops recording, which cannot be replayed sensibly.
+/// The Style Configurator's palette: the colours people reach for, and the
+/// theme's own base colour for "back to normal".
+const PALETTE: &[(u8, u8, u8)] = &[
+    (255, 0, 0),
+    (255, 128, 0),
+    (255, 220, 0),
+    (0, 200, 0),
+    (0, 200, 200),
+    (80, 140, 255),
+    (220, 80, 220),
+    (160, 90, 255),
+    (255, 255, 255),
+    (128, 128, 128),
+    (0, 0, 0),
+];
+
+/// The stored form of a style override, to the engine's form.
+fn stored_spec(o: &crate::settings::StyleOverride) -> macpad_syntax::StyleSpec {
+    macpad_syntax::StyleSpec {
+        fg: o.fg,
+        bg: o.bg,
+        bold: o.bold,
+        italic: o.italic,
+        underline: o.underline,
+    }
+}
+
 fn is_macro_command(cmd: Command) -> bool {
     matches!(
         cmd,
@@ -200,6 +237,15 @@ impl MacPadApp {
             func_at: None,
             show_doc_map: false,
             show_run: false,
+            show_style_config: false,
+            style_list: Vec::new(),
+            style_sel: None,
+            style_filter: String::new(),
+            style_use_fg: true,
+            style_fg: [255, 255, 255],
+            style_bold: false,
+            style_italic: false,
+            style_underline: false,
             run_focus: false,
             run_cmd: String::new(),
             run_name: String::new(),
@@ -273,16 +319,281 @@ impl MacPadApp {
     /// UI needs a light code theme. Switching also drops the highlight caches,
     /// which are keyed on the text, not on the theme.
     fn apply_syntax_theme(&mut self, dark: bool) {
-        let name = if dark {
-            "base16-ocean.dark"
+        let name = if self.settings.syntax_theme.is_empty() {
+            if dark {
+                "base16-ocean.dark"
+            } else {
+                "base16-ocean.light"
+            }
+            .to_string()
         } else {
-            "base16-ocean.light"
+            self.settings.syntax_theme.clone()
         };
-        if self.engine.set_theme(name) {
+        if self.engine.set_theme(&name) {
+            // Switching theme wipes the overrides, so put them back.
+            self.reapply_overrides();
             for view in &mut self.views {
                 view.syntax = macpad_syntax::SyntaxCache::default();
             }
         }
+    }
+
+    /// Re-apply every stored override to the theme that is loaded now, matching
+    /// on the scope selector.
+    fn reapply_overrides(&mut self) {
+        let stored = self.settings.style_overrides.clone();
+        let styles = self.engine.styles();
+        for o in &stored {
+            if let Some(st) = styles.iter().find(|s| s.scope == o.scope) {
+                self.engine.set_style(st.index, stored_spec(o));
+            }
+        }
+    }
+
+    /// Notepad++'s Style Configurator: pick a theme, pick a rule, set its
+    /// colours and font style, and see it in the editor straight away.
+    fn style_configurator(&mut self, ctx: &egui::Context) {
+        if !self.show_style_config {
+            return;
+        }
+        let dark = is_dark(self.settings.theme, ctx);
+        let mut save = false;
+        egui::Window::new(i18n::t("style.title"))
+            .collapsible(false)
+            .resizable(true)
+            .default_width(660.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.show_style_config = false;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("style.theme"));
+                    let names = self.engine.theme_names();
+                    let cur = self.engine.theme_name().to_string();
+                    egui::ComboBox::from_id_salt("style_theme")
+                        .selected_text(cur.clone())
+                        .show_ui(ui, |ui| {
+                            for n in &names {
+                                if ui
+                                    .selectable_label(n == &cur, RichText::new(n).monospace())
+                                    .clicked()
+                                {
+                                    self.settings.syntax_theme = n.clone();
+                                    self.apply_syntax_theme(dark);
+                                    self.style_list = self.engine.styles();
+                                    self.style_sel = None;
+                                }
+                            }
+                        });
+                    if ui.button(i18n::t("style.theme_reset")).clicked() {
+                        self.settings.syntax_theme = String::new();
+                        self.apply_syntax_theme(dark);
+                        self.style_list = self.engine.styles();
+                        self.style_sel = None;
+                    }
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.style_filter)
+                                .hint_text(i18n::t("style.filter"))
+                                .desired_width(230.0),
+                        );
+                        let filter = self.style_filter.to_lowercase();
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .max_height(260.0)
+                            .max_width(230.0)
+                            .show(ui, |ui| {
+                                let shown: Vec<usize> = self
+                                    .style_list
+                                    .iter()
+                                    .filter(|s| {
+                                        filter.is_empty()
+                                            || s.scope.to_lowercase().contains(&filter)
+                                    })
+                                    .map(|s| s.index)
+                                    .collect();
+                                for i in shown {
+                                    let s = &self.style_list[i];
+                                    if ui
+                                        .selectable_label(
+                                            self.style_sel == Some(i),
+                                            RichText::new(s.scope.as_str()).monospace().small(),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.style_sel = Some(i);
+                                        if let Some(sp) = self.engine.style_of(i) {
+                                            self.style_use_fg = sp.fg.is_some();
+                                            self.style_fg = sp.fg.unwrap_or([255, 255, 255]);
+                                            self.style_bold = sp.bold;
+                                            self.style_italic = sp.italic;
+                                            self.style_underline = sp.underline;
+                                        }
+                                    }
+                                }
+                            });
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| match self.style_sel {
+                        Some(i) => {
+                            let scope = self.style_list[i].scope.clone();
+                            ui.label(RichText::new(scope).monospace().strong());
+                            ui.checkbox(&mut self.style_use_fg, i18n::t("style.use_fg"));
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("style.fg"));
+                                ui.add_enabled_ui(self.style_use_fg, |ui| {
+                                    for (n, v) in self.style_fg.iter_mut().enumerate() {
+                                        ui.horizontal(|ui| {
+                                            ui.label(["R", "G", "B"][n]);
+                                            ui.add(egui::DragValue::new(v).range(0..=255).speed(2));
+                                        });
+                                    }
+                                });
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut self.style_bold, i18n::t("style.bold"));
+                                ui.checkbox(&mut self.style_italic, i18n::t("style.italic"));
+                                ui.checkbox(&mut self.style_underline, i18n::t("style.underline"));
+                            });
+                            // A palette, because typing three numbers into a
+                            // spin box is the worst way to pick a colour.
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("style.palette"));
+                                for &(r, g, b) in PALETTE {
+                                    let col = egui::Color32::from_rgb(r, g, b);
+                                    let btn = ui.add(
+                                        egui::Button::new("  ")
+                                            .fill(col)
+                                            .min_size(egui::vec2(20.0, 16.0)),
+                                    );
+                                    if btn.clicked() {
+                                        self.style_fg = [r, g, b];
+                                        self.style_use_fg = true;
+                                    }
+                                    if self.style_use_fg && self.style_fg == [r, g, b] {
+                                        btn.on_hover_text(format!("#{r:02X}{g:02X}{b:02X}"));
+                                    }
+                                }
+                            });
+                            ui.separator();
+                            let swatch = if self.style_use_fg {
+                                self.style_fg
+                            } else {
+                                self.engine.plain_color()
+                            };
+                            let (r, g, b) = (swatch[0], swatch[1], swatch[2]);
+                            ui.horizontal(|ui| {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(r, g, b),
+                                    "AaBbCcDd 0123456789",
+                                );
+                                ui.label(
+                                    RichText::new(format!("#{r:02X}{g:02X}{b:02X}")).monospace(),
+                                );
+                            });
+                        }
+                        None => {
+                            ui.label(i18n::t("style.pick"));
+                        }
+                    });
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("style.apply")).clicked() {
+                        self.apply_style();
+                    }
+                    if ui.button(i18n::t("style.revert")).clicked() {
+                        self.revert_style();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(i18n::t("style.save")).clicked() {
+                            save = true;
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            // Cancel abandons what was applied in this session,
+                            // not what was saved.
+                            self.reapply_overrides();
+                            for view in &mut self.views {
+                                view.syntax = macpad_syntax::SyntaxCache::default();
+                            }
+                            self.show_style_config = false;
+                        }
+                    });
+                });
+            });
+        if save {
+            self.show_style_config = false;
+            let _ = self.settings.save();
+            self.status = i18n::t("style.saved");
+        }
+    }
+
+    /// Apply the dialog's editor to the selected rule, live, and remember it.
+    fn apply_style(&mut self) {
+        let Some(i) = self.style_sel else {
+            return;
+        };
+        let spec = macpad_syntax::StyleSpec {
+            fg: if self.style_use_fg {
+                Some(self.style_fg)
+            } else {
+                None
+            },
+            bg: None,
+            bold: self.style_bold,
+            italic: self.style_italic,
+            underline: self.style_underline,
+        };
+        if !self.engine.set_style(i, spec) {
+            return;
+        }
+        let scope = self.style_list[i].scope.clone();
+        let o = crate::settings::StyleOverride {
+            scope: scope.clone(),
+            fg: spec.fg,
+            bg: spec.bg,
+            bold: spec.bold,
+            italic: spec.italic,
+            underline: spec.underline,
+        };
+        match self
+            .settings
+            .style_overrides
+            .iter_mut()
+            .find(|x| x.scope == scope)
+        {
+            Some(slot) => *slot = o,
+            None => self.settings.style_overrides.push(o),
+        }
+        for view in &mut self.views {
+            view.syntax = macpad_syntax::SyntaxCache::default();
+        }
+        self.status = i18n::trf("style.applied", &[("n", &scope)]);
+    }
+
+    /// Put one rule back to what its theme says, and forget the override.
+    fn revert_style(&mut self) {
+        let Some(i) = self.style_sel else {
+            return;
+        };
+        let scope = self.style_list[i].scope.clone();
+        if let Some(sp) = self.engine.base_style_of(i) {
+            self.engine.set_style(i, sp);
+            self.style_use_fg = sp.fg.is_some();
+            self.style_fg = sp.fg.unwrap_or([255, 255, 255]);
+            self.style_bold = sp.bold;
+            self.style_italic = sp.italic;
+            self.style_underline = sp.underline;
+        }
+        self.settings.style_overrides.retain(|x| x.scope != scope);
+        for view in &mut self.views {
+            view.syntax = macpad_syntax::SyntaxCache::default();
+        }
+        self.status = i18n::trf("style.reverted", &[("n", &scope)]);
     }
 
     fn load_udls(&mut self) {
@@ -2200,6 +2511,14 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::StyleConfigurator => {
+                self.style_list = self.engine.styles();
+                if self.style_sel.is_none_or(|i| i >= self.style_list.len()) {
+                    self.style_sel = None;
+                }
+                self.show_style_config = true;
+                ctx.request_repaint();
+            }
             Command::GotoMatchingBracket => {
                 let i = self.active;
                 let target = self
@@ -3176,6 +3495,14 @@ impl MacPadApp {
                 }
 
                 ui.menu_button(i18n::t("menu.settings"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("style.title"),
+                        "",
+                        cmds,
+                        Command::StyleConfigurator,
+                    );
+                    ui.separator();
                     for theme in [Theme::Dark, Theme::Light, Theme::System] {
                         let key = match theme {
                             Theme::Dark => "settings.theme_dark",
@@ -3321,6 +3648,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.style_configurator(ctx);
         self.run_modal(ctx);
         self.macro_modals(ctx);
         self.column_editor_modal(ctx);

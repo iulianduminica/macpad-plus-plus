@@ -553,6 +553,49 @@ the pair was tinted and the guides ran down the indented block at levels 1 and 2
 **Ctrl+B** moved the caret to the `(` at **Ln 1, Col 8** and reported
 `Jumped to the matching brace.`
 
+## Style Configurator
+
+**Settings ▸ Style Configurator** is Notepad++'s: choose a theme, choose a style
+rule, set its colour and font style, and see it in the editor immediately.
+
+- **Theme** dropdown over every theme syntect ships, plus **Follow the UI
+  theme**, which returns to the dark/light pairing the app picks by itself.
+- The **rule list** is every rule the theme defines. A syntect theme has no
+  style *names*, so each rule is labelled by the **scope selector it targets** —
+  `comment | punctuation.definition.comment`, `variable.parameter.function`,
+  and so on — with a filter box, because there are dozens.
+- The editor sets the **foreground colour** (a palette of eleven swatches, three
+  number fields, and a live `AaBbCcDd 0123456789 #RRGGBB` preview), plus
+  **bold**, **italic** and **underline**.
+- **Apply** changes the editor at once. **Restore this rule** puts it back to
+  what the theme says. **Cancel** abandons what was applied in this session
+  without touching what was saved. **Save & Close** writes the settings.
+
+Overrides are stored **keyed by the scope selector**, not by the rule's index:
+the index of a rule moves between themes, its selector does not. On startup, and
+after every theme switch, the stored overrides are re-applied to the theme that
+is loaded.
+
+The engine API is `styles()`, `style_of(i)`, `set_style(i, spec)`,
+`base_style_of(i)` and `clear_styles()`; the theme is kept as an `Arc` with a
+pristine copy beside it, so an override is a clone-and-replace and "restore" is
+free.
+
+**The palette exists because the number fields did not work under the test
+harness.** Setting R to 255 by clicking a `DragValue` and typing sent the digits
+to the **document** instead — the spin box never took keyboard focus — so Apply
+re-applied the unchanged colour and the file gained a stray `255`. That is a
+harness limitation, not a user-facing bug, but it pointed at a real one: typing
+three numbers is a poor way to pick a colour. Clicking a swatch is better for
+people and works under automation.
+
+Verified live on a Rust file: the comment rule showed the theme's real colour
+(`R 101 G 115 B 126`, `#65737E`); clicking the red swatch and **Apply** turned
+`// a comment to recolour` **red** in the editor while every other token kept its
+colour, and the status bar reported `Applied to comment | punctuation.definition.comment`;
+**Save & Close** wrote the override to `settings.toml`, and after a **full
+restart the comment was still red**.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1016,9 +1059,9 @@ Packaging, as far as it has been proven:
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
-  matching and indent guides are done; the rest of the app is not. Still
-  missing, roughly in the order users miss them:
-  the **Style Configurator**; **Print** and **export to HTML/RTF/PDF**;
+  matching, indent guides and the Style Configurator are done; the rest of the
+  app is not. Still missing, roughly in the order users miss them:
+  **Print** and **export to HTML/RTF/PDF**;
   the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **indent guides that follow a block**
   (the current ones are per line), **overwrite (OVR) mode**,

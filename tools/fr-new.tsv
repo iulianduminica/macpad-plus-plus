@@ -1,9 +1,17 @@
-bracket.goto	Aller à l'accolade correspondante
-bracket.guides	Afficher les repères d'indentation
-bracket.match	Surligner l'accolade correspondante
-bracket.jumped	Placé sur l'accolade correspondante.
-bracket.none	Pas d'accolade correspondante ici.
-bracket.guides_on	Repères d'indentation activés.
-bracket.guides_off	Repères d'indentation désactivés.
-bracket.match_on	Surlignage des accolades activé.
-bracket.match_off	Surlignage des accolades désactivé.
+style.title	Configurateur de styles
+style.theme	Thème :
+style.theme_reset	Suivre le thème de l'interface
+style.filter	Filtrer la liste…
+style.apply	Appliquer
+style.revert	Restaurer la règle
+style.save	Enregistrer et fermer
+style.use_fg	Donner sa propre couleur à cette règle
+style.fg	Couleur :
+style.palette	Choisir :
+style.bold	Gras
+style.italic	Italique
+style.underline	Souligné
+style.pick	Choisissez une règle à gauche.
+style.applied	Appliqué à {n}
+style.reverted	{n} restauré dans le thème
+style.saved	Styles enregistrés

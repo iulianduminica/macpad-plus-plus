@@ -36,6 +36,19 @@ impl Default for WindowState {
     }
 }
 
+/// One Style Configurator override, keyed by the scope selector the theme rule
+/// targets. A rule's index moves between themes; its selector does not, so the
+/// selector is the key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StyleOverride {
+    pub scope: String,
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -49,6 +62,9 @@ pub struct Settings {
     pub indent_guides: bool,
     pub match_brackets: bool,
     pub theme: Theme,
+    /// The syntax theme by name; empty means follow the UI's dark/light.
+    pub syntax_theme: String,
+    pub style_overrides: Vec<StyleOverride>,
     pub window: WindowState,
     pub recent_files: Vec<PathBuf>,
     pub max_recent_files: usize,
@@ -78,6 +94,8 @@ impl Default for Settings {
             indent_guides: true,
             match_brackets: true,
             theme: Theme::System,
+            syntax_theme: String::new(),
+            style_overrides: Vec::new(),
             window: WindowState::default(),
             recent_files: Vec::new(),
             max_recent_files: 20,

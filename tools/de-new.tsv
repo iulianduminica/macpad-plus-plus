@@ -1,9 +1,17 @@
-bracket.goto	Zum passenden Klammerpaar springen
-bracket.guides	Einrückungslinien anzeigen
-bracket.match	Passende Klammer hervorheben
-bracket.jumped	Zum passenden Klammerpaar gesprungen.
-bracket.none	Hier gibt es kein passendes Klammerpaar.
-bracket.guides_on	Einrückungslinien ein.
-bracket.guides_off	Einrückungslinien aus.
-bracket.match_on	Klammerhervorhebung ein.
-bracket.match_off	Klammerhervorhebung aus.
+style.title	Stil-Configurator
+style.theme	Theme:
+style.theme_reset	Dem UI-Theme folgen
+style.filter	Liste filtern…
+style.apply	Anwenden
+style.revert	Regel wiederherstellen
+style.save	Speichern und schließen
+style.use_fg	Dieser Regel eine eigene Farbe geben
+style.fg	Farbe:
+style.palette	Waehle:
+style.bold	Fett
+style.italic	Kursiv
+style.underline	Unterstrichen
+style.pick	Wählen Sie links eine Regel aus.
+style.applied	Auf {n} angewendet
+style.reverted	{n} auf das Theme zurückgesetzt
+style.saved	Stileinstellungen gespeichert

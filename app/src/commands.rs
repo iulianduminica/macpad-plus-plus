@@ -48,6 +48,8 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    /// Notepad++'s Style Configurator.
+    StyleConfigurator,
     // ---- bracket matching and indent guides ----
     /// Move the caret to the bracket that matches the one at it.
     GotoMatchingBracket,
@@ -189,6 +191,7 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",
             Self::ToggleMatchBrackets => "Highlight Matching Bracket",
