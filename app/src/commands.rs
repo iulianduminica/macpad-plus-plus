@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     New,
     Open,
@@ -48,6 +48,23 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- macro recorder (Notepad++'s Macro menu) ----
+    /// Begin a fresh recording.
+    StartRecording,
+    /// End the recording; the steps stay available to run.
+    StopRecording,
+    /// Begin recording on top of the current macro, keeping its steps.
+    AppendToMacro,
+    /// Run the recorded macro once.
+    RunMacro,
+    /// Ask how many times to run it.
+    RunMultiple,
+    /// Name and store the recorded macro.
+    SaveMacro,
+    /// Choose a stored macro and make it the current one.
+    LoadMacro,
+    /// Delete a stored macro.
+    DeleteMacro,
     /// Notepad++'s column editor (Alt+C): insert text or a number series at a
     /// fixed column on every line of the selection.
     ColumnEditor,
@@ -132,6 +149,14 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::StartRecording => "Start Recording",
+            Self::StopRecording => "Stop Recording",
+            Self::AppendToMacro => "Begin Recording on Current Macro",
+            Self::RunMacro => "Run a Macro",
+            Self::RunMultiple => "Run a Multiple...",
+            Self::SaveMacro => "Save Current Recorded Macro...",
+            Self::LoadMacro => "Load a Macro...",
+            Self::DeleteMacro => "Remove a Macro...",
             Self::ColumnEditor => "Column Editor...",
             Self::NextBookmark => "Next Bookmark",
             Self::PrevBookmark => "Previous Bookmark",

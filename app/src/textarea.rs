@@ -62,6 +62,9 @@ pub struct EditorState {
     pub click_count: usize,
     /// The (line, column) where an Alt+drag started, while one is in progress.
     pub block_anchor: Option<(usize, usize)>,
+    /// Text inserted by typing this frame, for the macro recorder. The app
+    /// drains it; the widget only appends.
+    pub typed: Vec<String>,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -93,6 +96,7 @@ impl Default for EditorState {
             last_click: None,
             click_count: 0,
             block_anchor: None,
+            typed: Vec::new(),
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -374,6 +378,7 @@ pub fn show(
                     let clean: String = text.chars().filter(|c| !c.is_control()).collect();
                     if !clean.is_empty() {
                         doc.insert_text(&clean, now);
+                        state.typed.push(clean.clone());
                         state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
                         auto_scroll(doc, state, rect, &metrics);
                     }
@@ -391,6 +396,9 @@ pub fn show(
                         .collect();
                     if !clean.is_empty() {
                         doc.insert_text(&clean, now);
+                        // A paste is content the user put in the document; the
+                        // recorder treats it like typing.
+                        state.typed.push(clean.clone());
                         state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
                         auto_scroll(doc, state, rect, &metrics);
                     }
@@ -993,6 +1001,7 @@ fn handle_key(
             let mut text = String::from("\n");
             text.push_str(&indent);
             doc.insert_text(&text, now);
+            state.typed.push(text.clone());
             state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
         }
         Key::Backspace => doc.backspace(now),

@@ -271,6 +271,27 @@
     "col.hint": "Sans texte, insère une série de nombres à la colonne de la sélection.",
     "col.ok": "OK",
     "col.inserted_n": "Inséré sur {n} ligne(s)",
-    "edit.column_editor": "Éditeur de colonnes…"
+    "edit.column_editor": "Éditeur de colonnes…",
+    "menu.macro": "Macro",
+    "macro.start": "Démarrer l'enregistrement",
+    "macro.stop": "Arrêter l'enregistrement",
+    "macro.append": "Continuer l'enregistrement du macro actuel",
+    "macro.run": "Exécuter le macro",
+    "macro.run_multiple": "Exécuter plusieurs fois…",
+    "macro.save": "Enregistrer le macro actuel…",
+    "macro.load": "Charger un macro…",
+    "macro.delete": "Supprimer un macro…",
+    "macro.list": "Macros enregistrés",
+    "macro.list_empty": "Aucun macro enregistré.",
+    "macro.times": "Nombre d'exécutions :",
+    "macro.name": "Nom :",
+    "macro.save_hint": "Sauvegardé dans macros.json à côté des paramètres.",
+    "macro.steps_n": "Macro actuel : {n} étape(s)",
+    "macro.recording": "Enregistrement…",
+    "macro.recorded_n": "Macro enregistré : {n} étape(s)",
+    "macro.ran_n": "Macro exécuté {n} fois",
+    "macro.nothing": "Rien d'enregistré pour le moment.",
+    "macro.saved": "Macro « {n} » enregistré",
+    "macro.loaded": "Macro « {n} » chargé"
   }
 }

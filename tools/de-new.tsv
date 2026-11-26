@@ -1,12 +1,21 @@
-col.title	Spalteneditor
-col.text	Text einfügen:
-col.initial	Anfang:
-col.step	Schritt:
-col.digits	Stellen:
-col.dec	Dezimal
-col.hex	Hexadezimal
-col.octal	Oktaal
-col.hint	Ohne Text wird eine Zahlenreihe an der Spalte der Auswahl eingefügt.
-col.ok	OK
-col.inserted_n	Auf {n} Zeile(n) eingefügt
-edit.column_editor	Spalteneditor…
+menu.macro	Makro
+macro.start	Aufzeichnung starten
+macro.stop	Aufzeichnung beenden
+macro.append	Aufzeichnung zum aktuellen Makro hinzufügen
+macro.run	Makro ausführen
+macro.run_multiple	Makro mehrfach ausführen…
+macro.save	Aktuelles Makro speichern…
+macro.load	Makro laden…
+macro.delete	Makro entfernen…
+macro.list	Gespeicherte Makros
+macro.list_empty	Noch keine Makros gespeichert.
+macro.times	Anzahl der Durchläufe:
+macro.name	Name:
+macro.save_hint	Wird als macros.json neben den Einstellungen gespeichert.
+macro.steps_n	Aktuelles Makro: {n} Schritt(e)
+macro.recording	Aufzeichnung…
+macro.recorded_n	Makro aufgezeichnet: {n} Schritt(e)
+macro.ran_n	Makro {n} Mal ausgeführt
+macro.nothing	Noch nichts aufgezeichnet.
+macro.saved	Makro „{n}“ gespeichert
+macro.loaded	Makro „{n}“ geladen

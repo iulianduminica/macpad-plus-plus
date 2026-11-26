@@ -1,12 +1,21 @@
-col.title	列编辑器
-col.text	插入文本：
-col.initial	起始：
-col.step	步长：
-col.digits	位数：
-col.dec	十进制
-col.hex	十六进制
-col.octal	八进制
-col.hint	不填文本时，在选区所在列插入数字序列。
-col.ok	确定
-col.inserted_n	已在 {n} 行插入
-edit.column_editor	列编辑器…
+menu.macro	宏
+macro.start	开始录制
+macro.stop	停止录制
+macro.append	在当前宏上继续录制
+macro.run	运行宏
+macro.run_multiple	多次运行…
+macro.save	保存当前宏…
+macro.load	载入宏…
+macro.delete	删除宏…
+macro.list	已保存的宏
+macro.list_empty	尚未保存任何宏。
+macro.times	运行次数：
+macro.name	名称：
+macro.save_hint	保存在设置目录旁的 macros.json 中。
+macro.steps_n	当前宏：{n} 步
+macro.recording	正在录制…
+macro.recorded_n	宏已录制：{n} 步
+macro.ran_n	宏已运行 {n} 次
+macro.nothing	尚未录制任何内容。
+macro.saved	已保存宏“{n}”
+macro.loaded	已载入宏“{n}”

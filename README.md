@@ -252,6 +252,41 @@ before the closure. `tools/probe.ps1` captures a window without raising it,
 which is how the "it paints but never pumps" state is told apart from a harness
 bug.
 
+## Macros
+
+The **Macro** menu records, replays and stores macros.
+
+`Ctrl+Shift+R` starts recording, `Ctrl+Shift+Q` stops, `Ctrl+Shift+P` runs the
+macro once, `Ctrl+Shift+O` asks how many times. Save, Load and Remove are in the
+menu; the saved macros live in `macros.json` next to the settings.
+
+A macro is a list of two kinds of step: a **command**, and **typed text**.
+Notepad++ records keystrokes; recording the *command* the keystroke resolved to
+is strictly better here, because the macro survives a keymap change and because
+playback goes through the same `run` a menu click goes through — there is no
+second interpreter to keep in sync. Consecutive typing merges into one insert, so
+a macro never inserts "h", "e", "l", "l", "o" one character at a time.
+
+Three rules keep the recorder honest:
+
+- the **macro commands themselves are not recorded** — a macro that stops
+  recording cannot be replayed sensibly;
+- **playback is not recorded**, or running a macro would grow it;
+- **appending** (`Begin Recording on Current Macro`) keeps the existing steps and
+  adds after them, as Notepad++'s does.
+
+Verified live: record `Enter` + `done` (the status bar reported
+`Macro recorded: 1 step(s)`, the two inserts merged into one step), then run it
+twice — the document grew `done`, `done`, `done` on consecutive lines and the
+status bar reported `Ran the macro 1 time(s)`.
+
+**What is not recorded, and why.** Caret movement (arrows, `End`, `Home`,
+`Ctrl+Right`) is handled inside the editor widget, not as a command, so a macro
+does not capture it. A macro therefore replays *edits and commands at the current
+caret*, not a cursor path. Notepad++ records the keystrokes and so can move the
+caret; closing that gap means promoting caret moves to recorded steps, which is
+the natural next piece of work here.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -712,19 +747,19 @@ Packaging, as far as it has been proven:
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
-  incremental search, rectangular selection and the column editor are done; the
-  rest of the app is not. Still missing, roughly in the order users miss them:
-  the **macro recorder**
-  (Ctrl+M record/run/save/playback); **multi-caret editing** (`Ctrl+drag`,
-  Select All That Matches, the column editor at Alt+C);
-  **Function List** and **Document Map**; **code folding**;
+  incremental search, rectangular selection, the column editor and the macro
+  recorder are done; the rest of the app is not. Still missing, roughly in the
+  order users miss them:
+  **code folding**; **Function List** and **Document Map**;
+  **multi-caret editing** (`Ctrl+drag`, Select All That Matches);
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,
   **overwrite (OVR) mode**, **synchronised scrolling**, **Ctrl+click to open a
-  URL**; **portable (local-config) mode**; and the **Speech** utility. The
-  plugin ABI is a documented best-effort shim, not full plugin support.
+  URL**; **portable (local-config) mode**; and the **Speech** utility. Macros do
+  not record caret movement (see **Macros**). The plugin ABI is a documented
+  best-effort shim, not full plugin support.
 - The tray's **restore** click has not been exercised by automation: a tray icon
   may sit in Explorer's overflow, so synthesising that click is unreliable. The
   icon is built, close-to-tray hides the window (verified with `IsWindowVisible`

@@ -57,6 +57,17 @@ pub struct MacPadApp {
     pub pending_exit: bool,
     /// The column editor (Alt+C) dialog state.
     pub show_col_editor: bool,
+    /// The macro recorder, and the macros saved to disk.
+    pub recorder: crate::r#macro::Recorder,
+    pub macros: crate::r#macro::MacroLibrary,
+    /// The "Run a Multiple" and "Save Macro" dialogs.
+    pub show_run_multiple: bool,
+    pub show_save_macro: bool,
+    pub show_macro_list: bool,
+    pub macro_count: usize,
+    pub macro_name: String,
+    /// True while a macro is playing, so playback does not record itself.
+    pub playing: bool,
     pub col_text: String,
     pub col_initial: i64,
     pub col_step: i64,
@@ -91,6 +102,22 @@ pub struct MacPadApp {
     pub capturing: Option<Command>,
     /// A message from the last capture attempt, shown in the mapper.
     pub capture_note: String,
+}
+
+/// The commands that drive the recorder itself. Recording them would produce a
+/// macro that stops recording, which cannot be replayed sensibly.
+fn is_macro_command(cmd: Command) -> bool {
+    matches!(
+        cmd,
+        Command::StartRecording
+            | Command::StopRecording
+            | Command::AppendToMacro
+            | Command::RunMacro
+            | Command::RunMultiple
+            | Command::SaveMacro
+            | Command::LoadMacro
+            | Command::DeleteMacro
+    )
 }
 
 impl MacPadApp {
@@ -135,6 +162,14 @@ impl MacPadApp {
             pending_exit: false,
             watch_at: Instant::now(),
             show_col_editor: false,
+            recorder: crate::r#macro::Recorder::default(),
+            macros: crate::r#macro::load(&Self::macro_path()).unwrap_or_default(),
+            show_run_multiple: false,
+            show_save_macro: false,
+            show_macro_list: false,
+            macro_count: 1,
+            macro_name: String::new(),
+            playing: false,
             col_text: String::new(),
             col_initial: 1,
             col_step: 1,
@@ -1244,6 +1279,179 @@ impl MacPadApp {
         }
     }
 
+    /// Run the current macro `count` times. Every step goes through the same
+    /// `run` a menu click goes through, so there is no second interpreter.
+    fn run_macro(&mut self, ctx: &egui::Context, count: usize) {
+        let steps = self.recorder.current.steps.clone();
+        if steps.is_empty() {
+            self.status = i18n::t("macro.nothing");
+            return;
+        }
+        let n = crate::r#macro::run_count(count);
+        // Playback must not record itself, and must not be interrupted by the
+        // focus hand-back that a menu click does.
+        self.playing = true;
+        for _ in 0..n {
+            for step in &steps {
+                match step {
+                    crate::r#macro::Step::Command(c) => self.run(ctx, *c),
+                    crate::r#macro::Step::Insert(t) => {
+                        let i = self.active;
+                        if let Some(doc) = self.docs.get_mut(i) {
+                            doc.insert_text(t, Instant::now());
+                        }
+                    }
+                }
+            }
+        }
+        self.playing = false;
+        self.status = i18n::trf("macro.ran_n", &[("n", &n.to_string())]);
+        ctx.request_repaint();
+    }
+
+    /// The macro dialogs. Enter applies, Escape cancels: the field owns the
+    /// keyboard, which is the path that works.
+    fn macro_modals(&mut self, ctx: &egui::Context) {
+        if self.show_run_multiple {
+            let mut apply = false;
+            egui::Window::new(i18n::t("macro.run_multiple"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        self.show_run_multiple = false;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("macro.times"));
+                        let field = ui.add(
+                            egui::DragValue::new(&mut self.macro_count)
+                                .speed(1)
+                                .range(1..=100_000),
+                        );
+                        field.request_focus();
+                        if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            apply = true;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("col.ok")).clicked() {
+                            apply = true;
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            self.show_run_multiple = false;
+                        }
+                    });
+                });
+            if apply {
+                self.show_run_multiple = false;
+                let n = self.macro_count;
+                self.run_macro(ctx, n);
+            }
+        }
+
+        if self.show_save_macro {
+            let mut apply = false;
+            egui::Window::new(i18n::t("macro.save"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        self.show_save_macro = false;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("macro.name"));
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut self.macro_name).desired_width(180.0),
+                        );
+                        field.request_focus();
+                        if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            apply = true;
+                        }
+                    });
+                    ui.label(RichText::new(i18n::t("macro.save_hint")).weak());
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("col.ok")).clicked() {
+                            apply = true;
+                        }
+                        if ui.button(i18n::t("dlg.cancel")).clicked() {
+                            self.show_save_macro = false;
+                        }
+                    });
+                });
+            if apply {
+                self.show_save_macro = false;
+                self.save_current_macro();
+            }
+        }
+
+        if self.show_macro_list {
+            egui::Window::new(i18n::t("macro.list"))
+                .collapsible(false)
+                .resizable(true)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        self.show_macro_list = false;
+                    }
+                    if self.macros.macros.is_empty() {
+                        ui.label(i18n::t("macro.list_empty"));
+                    }
+                    let names: Vec<String> =
+                        self.macros.macros.iter().map(|m| m.name.clone()).collect();
+                    for name in names {
+                        ui.horizontal(|ui| {
+                            let steps = self.macros.find(&name).map(|m| m.steps.len()).unwrap_or(0);
+                            ui.label(format!("{name} ({steps})"));
+                            if ui.button(i18n::t("macro.load")).clicked() {
+                                if let Some(m) = self.macros.find(&name).cloned() {
+                                    self.recorder.stop();
+                                    self.recorder.current = m;
+                                    self.status = i18n::trf("macro.loaded", &[("n", &name)]);
+                                }
+                                self.show_macro_list = false;
+                            }
+                            if ui.button(i18n::t("macro.delete")).clicked() {
+                                self.macros.macros.retain(|m| m.name != name);
+                                if let Err(e) = self.write_macros() {
+                                    self.status = e;
+                                }
+                            }
+                        });
+                    }
+                });
+        }
+    }
+
+    fn save_current_macro(&mut self) {
+        if self.recorder.current.is_empty() {
+            self.status = i18n::t("macro.nothing");
+            return;
+        }
+        let name = if self.macro_name.trim().is_empty() {
+            format!("macro{}", self.macros.macros.len() + 1)
+        } else {
+            self.macro_name.trim().to_string()
+        };
+        let mut m = crate::r#macro::Macro::new(name.clone());
+        m.steps = self.recorder.current.steps.clone();
+        self.macros.put(m);
+        self.recorder.current.name = name.clone();
+        self.status = match self.write_macros() {
+            Ok(()) => i18n::trf("macro.saved", &[("n", &name)]),
+            Err(e) => e,
+        };
+    }
+
+    fn macro_path() -> std::path::PathBuf {
+        crate::settings::Settings::config_dir().join("macros.json")
+    }
+
+    fn write_macros(&self) -> Result<(), String> {
+        crate::r#macro::save(&Self::macro_path(), &self.macros)
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -1264,6 +1472,13 @@ impl MacPadApp {
     }
 
     pub fn run(&mut self, ctx: &egui::Context, cmd: Command) {
+        // The recorder sees every command the app runs, from a menu, a key, a
+        // plugin or the tray. Macro commands are not recorded: a macro that
+        // stops recording cannot be replayed sensibly. And playback is not
+        // recorded, or running a macro would grow it.
+        if self.recorder.recording && !self.playing && !is_macro_command(cmd) {
+            self.recorder.record(cmd);
+        }
         let now = Instant::now();
         let i = self.active;
         match cmd {
@@ -1424,6 +1639,37 @@ impl MacPadApp {
             }
             Command::ColumnEditor => {
                 self.show_col_editor = true;
+                ctx.request_repaint();
+            }
+            Command::StartRecording => {
+                self.recorder.start();
+                self.status = i18n::t("macro.recording");
+                ctx.request_repaint();
+            }
+            Command::StopRecording => {
+                self.recorder.stop();
+                let n = self.recorder.current.len();
+                self.status = i18n::trf("macro.recorded_n", &[("n", &n.to_string())]);
+                ctx.request_repaint();
+            }
+            Command::AppendToMacro => {
+                let m = self.recorder.current.clone();
+                self.recorder.start_append(m);
+                self.status = i18n::t("macro.recording");
+                ctx.request_repaint();
+            }
+            Command::RunMacro => self.run_macro(ctx, 1),
+            Command::RunMultiple => {
+                self.show_run_multiple = true;
+                ctx.request_repaint();
+            }
+            Command::SaveMacro => {
+                self.macro_name = self.recorder.current.name.clone();
+                self.show_save_macro = true;
+                ctx.request_repaint();
+            }
+            Command::LoadMacro | Command::DeleteMacro => {
+                self.show_macro_list = true;
                 ctx.request_repaint();
             }
             Command::NextBookmark => self.goto_bookmark(1),
@@ -1834,6 +2080,57 @@ impl MacPadApp {
                     });
                 });
 
+                ui.menu_button(i18n::t("menu.macro"), |ui| {
+                    if self.recorder.recording {
+                        item(
+                            ui,
+                            i18n::t("macro.stop"),
+                            "Ctrl+Shift+Q",
+                            cmds,
+                            Command::StopRecording,
+                        );
+                    } else {
+                        item(
+                            ui,
+                            i18n::t("macro.start"),
+                            "Ctrl+Shift+R",
+                            cmds,
+                            Command::StartRecording,
+                        );
+                        item(
+                            ui,
+                            i18n::t("macro.append"),
+                            "",
+                            cmds,
+                            Command::AppendToMacro,
+                        );
+                    }
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("macro.run"),
+                        "Ctrl+Shift+P",
+                        cmds,
+                        Command::RunMacro,
+                    );
+                    item(
+                        ui,
+                        i18n::t("macro.run_multiple"),
+                        "Ctrl+Shift+O",
+                        cmds,
+                        Command::RunMultiple,
+                    );
+                    ui.separator();
+                    item(ui, i18n::t("macro.save"), "", cmds, Command::SaveMacro);
+                    item(ui, i18n::t("macro.load"), "", cmds, Command::LoadMacro);
+                    item(ui, i18n::t("macro.delete"), "", cmds, Command::DeleteMacro);
+                    ui.separator();
+                    let n = self.recorder.current.len();
+                    ui.label(
+                        RichText::new(i18n::trf("macro.steps_n", &[("n", &n.to_string())])).weak(),
+                    );
+                });
+
                 ui.menu_button(i18n::t("menu.view"), |ui| {
                     let mut wrap = self.opts.wrap;
                     ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));
@@ -2210,6 +2507,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.macro_modals(ctx);
         self.column_editor_modal(ctx);
         if self.show_about {
             egui::Window::new(i18n::t("help.about"))
@@ -2523,6 +2821,15 @@ impl eframe::App for MacPadApp {
         self.keymap_capture(ctx);
         self.handle_drops(ctx);
         self.menu_bar(ctx, &mut cmds);
+        // Drain the typed text the editor collected this frame, so a macro
+        // records what was typed, not just what was commanded.
+        if self.recorder.recording {
+            if let Some(view) = self.views.get_mut(self.active) {
+                for t in view.typed.drain(..) {
+                    self.recorder.record_text(&t);
+                }
+            }
+        }
         self.status_bar(ctx);
         // Declared after the status bar so it stacks above it, as Notepad++'s
         // incremental search box sits above its status bar.

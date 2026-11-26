@@ -16,6 +16,7 @@ mod find;
 mod i18n;
 mod keymap;
 mod linecommands;
+mod r#macro;
 mod session;
 mod settings;
 mod split;

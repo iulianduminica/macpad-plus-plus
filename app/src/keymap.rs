@@ -288,6 +288,14 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        StartRecording => "start_recording",
+        StopRecording => "stop_recording",
+        AppendToMacro => "append_to_macro",
+        RunMacro => "run_macro",
+        RunMultiple => "run_multiple",
+        SaveMacro => "save_macro",
+        LoadMacro => "load_macro",
+        DeleteMacro => "delete_macro",
         ColumnEditor => "column_editor",
         MarkDialog => "mark_dialog",
         MarkAll => "mark_all",
@@ -358,6 +366,14 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        StartRecording,
+        StopRecording,
+        AppendToMacro,
+        RunMacro,
+        RunMultiple,
+        SaveMacro,
+        LoadMacro,
+        DeleteMacro,
         ColumnEditor,
         MarkDialog,
         MarkAll,
@@ -477,6 +493,14 @@ impl Keymap {
         ins(true, false, false, F2, Command::ToggleBookmark);
         // Notepad++'s column editor.
         ins(false, true, false, C, Command::ColumnEditor);
+        // The macro recorder. Notepad++ binds these to Ctrl+Shift+Start and
+        // Ctrl+Shift+End; there is no Start/Stop key on a modern keyboard, and
+        // its Ctrl+Shift+U and Ctrl+Shift+M are taken here by UPPERCASE and
+        // Random case, so R, Q, P and O are ours.
+        ins(true, false, true, R, Command::StartRecording);
+        ins(true, false, true, Q, Command::StopRecording);
+        ins(true, false, true, P, Command::RunMacro);
+        ins(true, false, true, O, Command::RunMultiple);
         ins(false, false, false, F2, Command::NextBookmark);
         ins(false, false, true, F2, Command::PrevBookmark);
         ins(false, false, false, F1, Command::NextMark);
