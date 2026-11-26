@@ -292,6 +292,9 @@
     "macro.ran_n": "宏已运行 {n} 次",
     "macro.nothing": "尚未录制任何内容。",
     "macro.saved": "已保存宏“{n}”",
-    "macro.loaded": "已载入宏“{n}”"
+    "macro.loaded": "已载入宏“{n}”",
+    "view.toggle_fold": "切换当前折叠",
+    "view.fold_all": "全部折叠",
+    "view.unfold_all": "全部展开"
   }
 }

@@ -48,6 +48,13 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- code folding ----
+    /// Fold or unfold the block that starts at the caret's line.
+    ToggleFold,
+    /// Close every fold in the document.
+    FoldAll,
+    /// Open every fold in the document.
+    UnfoldAll,
     // ---- macro recorder (Notepad++'s Macro menu) ----
     /// Begin a fresh recording.
     StartRecording,
@@ -149,6 +156,9 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::ToggleFold => "Toggle Current Fold",
+            Self::FoldAll => "Fold All",
+            Self::UnfoldAll => "Unfold All",
             Self::StartRecording => "Start Recording",
             Self::StopRecording => "Stop Recording",
             Self::AppendToMacro => "Begin Recording on Current Macro",

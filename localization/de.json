@@ -292,6 +292,9 @@
     "macro.ran_n": "Makro {n} Mal ausgeführt",
     "macro.nothing": "Noch nichts aufgezeichnet.",
     "macro.saved": "Makro „{n}“ gespeichert",
-    "macro.loaded": "Makro „{n}“ geladen"
+    "macro.loaded": "Makro „{n}“ geladen",
+    "view.toggle_fold": "Aktuelle Klappstelle umschalten",
+    "view.fold_all": "Alle einklappen",
+    "view.unfold_all": "Alle ausklappen"
   }
 }

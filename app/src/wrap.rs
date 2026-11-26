@@ -116,9 +116,103 @@ where
     out
 }
 
+/// A window of visual rows that skips the lines `hidden` reports — code
+/// folding. A folded range contributes no rows at all, so a fold changes the
+/// row count, the scroll range and every hit test.
+pub fn walk_visible<F>(
+    start: VPos,
+    line_count: usize,
+    cols: Cols,
+    max: usize,
+    len_of: F,
+    hidden: &impl Fn(usize) -> bool,
+) -> Vec<VPos>
+where
+    F: Fn(usize) -> usize,
+{
+    let mut out = Vec::new();
+    let mut cur = start;
+    while out.len() < max && cur.line < line_count {
+        if hidden(cur.line) {
+            match next_visible(cur.line, line_count, hidden) {
+                Some(l) => {
+                    cur = VPos { line: l, row: 0 };
+                }
+                None => break,
+            }
+            continue;
+        }
+        out.push(cur);
+        let next = row_down(cur, cols, len_of(cur.line), line_count);
+        if next == cur {
+            // The end of a line whose successors are all hidden.
+            match next_visible(cur.line, line_count, hidden) {
+                Some(l) if l > cur.line => {
+                    cur = VPos { line: l, row: 0 };
+                }
+                _ => break,
+            }
+            continue;
+        }
+        cur = next;
+    }
+    out
+}
+
+fn next_visible(from: usize, line_count: usize, hidden: &impl Fn(usize) -> bool) -> Option<usize> {
+    (from + 1..line_count).find(|&l| !hidden(l))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fold_skips_every_row_of_the_hidden_lines() {
+        // Five lines, none wrapped: hiding 1..4 leaves lines 0 and 4.
+        let hidden = |l: usize| (1..4).contains(&l);
+        let rows = walk_visible(VPos { line: 0, row: 0 }, 5, 80, 10, |_| 3, &hidden);
+        assert_eq!(
+            rows,
+            vec![VPos { line: 0, row: 0 }, VPos { line: 4, row: 0 }]
+        );
+    }
+
+    #[test]
+    fn a_fold_skips_the_rows_of_a_wrapped_hidden_line_too() {
+        // Line 1 is 200 characters wide at 80 columns: three rows, all hidden.
+        let rows = walk_visible(
+            VPos { line: 0, row: 0 },
+            3,
+            80,
+            10,
+            |l| if l == 1 { 200 } else { 3 },
+            &|l| l == 1,
+        );
+        assert_eq!(
+            rows,
+            vec![VPos { line: 0, row: 0 }, VPos { line: 2, row: 0 }]
+        );
+    }
+
+    #[test]
+    fn walking_from_inside_a_fold_jumps_to_the_next_visible_line() {
+        let rows = walk_visible(VPos { line: 2, row: 0 }, 5, 80, 10, |_| 3, &|l| l < 4);
+        assert_eq!(rows, vec![VPos { line: 4, row: 0 }]);
+    }
+
+    #[test]
+    fn a_fold_at_the_end_of_the_document_stops_the_walk() {
+        let rows = walk_visible(VPos { line: 0, row: 0 }, 4, 80, 10, |_| 3, &|l| l > 0);
+        assert_eq!(rows, vec![VPos { line: 0, row: 0 }]);
+    }
+
+    #[test]
+    fn an_empty_fold_behaves_exactly_like_walk() {
+        let plain = walk(VPos { line: 0, row: 0 }, 4, 80, 10, |_| 3);
+        let folded = walk_visible(VPos { line: 0, row: 0 }, 4, 80, 10, |_| 3, &|_| false);
+        assert_eq!(plain, folded);
+    }
 
     #[test]
     fn row_count_is_ceil_of_len_over_cols() {

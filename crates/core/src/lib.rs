@@ -13,6 +13,7 @@
 pub mod document;
 pub mod edit;
 pub mod encoding;
+pub mod folding;
 pub mod lineops;
 pub mod rope;
 

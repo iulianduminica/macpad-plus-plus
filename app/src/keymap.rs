@@ -288,6 +288,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        ToggleFold => "toggle_fold",
+        FoldAll => "fold_all",
+        UnfoldAll => "unfold_all",
         StartRecording => "start_recording",
         StopRecording => "stop_recording",
         AppendToMacro => "append_to_macro",
@@ -366,6 +369,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        ToggleFold,
+        FoldAll,
+        UnfoldAll,
         StartRecording,
         StopRecording,
         AppendToMacro,
@@ -491,6 +497,11 @@ impl Keymap {
         // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
         // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
         ins(true, false, false, F2, Command::ToggleBookmark);
+        // Code folding. Notepad++ folds by level on Ctrl+Alt+1..8; the block at
+        // the caret is the one people reach for, so that is what is bound.
+        ins(true, true, false, L, Command::ToggleFold);
+        ins(true, true, true, K, Command::FoldAll);
+        ins(true, true, true, J, Command::UnfoldAll);
         // Notepad++'s column editor.
         ins(false, true, false, C, Command::ColumnEditor);
         // The macro recorder. Notepad++ binds these to Ctrl+Shift+Start and

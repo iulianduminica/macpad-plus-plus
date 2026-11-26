@@ -41,6 +41,8 @@ pub struct MacPadApp {
     pub find: FindState,
     /// Grammars and theme for syntax highlighting.
     pub engine: macpad_syntax::SyntaxEngine,
+    /// The fold style for each syntax index, resolved at startup.
+    pub fold_styles: Vec<macpad_core::folding::FoldStyle>,
     /// System clipboard, used for the Edit > Paste menu item. Keyboard Ctrl+V
     /// is delivered by the windowing system as a text event and needs none.
     pub clipboard: Option<arboard::Clipboard>,
@@ -123,6 +125,14 @@ fn is_macro_command(cmd: Command) -> bool {
 impl MacPadApp {
     pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
+        // The fold style per language, resolved once: the widget needs it every
+        // frame and the engine's language list is not cheap to rebuild.
+        let engine = macpad_syntax::SyntaxEngine::load();
+        let fold_styles: Vec<macpad_core::folding::FoldStyle> = engine
+            .languages()
+            .iter()
+            .map(|l| macpad_core::folding::style_for(&l.name))
+            .collect();
         // `settings` moves into the struct below, so read what is still needed
         // after that first.
         let theme = settings.theme;
@@ -153,7 +163,8 @@ impl MacPadApp {
             untitled_seq: 0,
             startup_files,
             find: FindState::default(),
-            engine: macpad_syntax::SyntaxEngine::load(),
+            engine,
+            fold_styles,
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
             split: Split::default(),
@@ -1637,6 +1648,29 @@ impl MacPadApp {
                     doc.toggle_bookmark();
                 }
             }
+            Command::ToggleFold => {
+                if let Some(view) = self.views.get_mut(i) {
+                    let line = self
+                        .docs
+                        .get(i)
+                        .map(|d| d.rope.offset_to_line_col(d.caret).line)
+                        .unwrap_or(0);
+                    view.fold.toggle(line);
+                }
+                ctx.request_repaint();
+            }
+            Command::FoldAll => {
+                if let Some(view) = self.views.get_mut(i) {
+                    view.fold.fold_all();
+                }
+                ctx.request_repaint();
+            }
+            Command::UnfoldAll => {
+                if let Some(view) = self.views.get_mut(i) {
+                    view.fold.unfold_all();
+                }
+                ctx.request_repaint();
+            }
             Command::ColumnEditor => {
                 self.show_col_editor = true;
                 ctx.request_repaint();
@@ -2132,6 +2166,28 @@ impl MacPadApp {
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("view.toggle_fold"),
+                        "Ctrl+Alt+L",
+                        cmds,
+                        Command::ToggleFold,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.fold_all"),
+                        "Ctrl+Alt+Shift+K",
+                        cmds,
+                        Command::FoldAll,
+                    );
+                    item(
+                        ui,
+                        i18n::t("view.unfold_all"),
+                        "Ctrl+Alt+Shift+J",
+                        cmds,
+                        Command::UnfoldAll,
+                    );
+                    ui.separator();
                     let mut wrap = self.opts.wrap;
                     ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));
                     if wrap != self.opts.wrap {
@@ -2820,6 +2876,14 @@ impl eframe::App for MacPadApp {
         // A shortcut capture owns the keyboard for one key press.
         self.keymap_capture(ctx);
         self.handle_drops(ctx);
+        // Folding: the style follows the view's language.
+        if let Some(view) = self.views.get_mut(self.active) {
+            view.fold_style = self
+                .fold_styles
+                .get(view.syntax_idx)
+                .copied()
+                .unwrap_or_default();
+        }
         self.menu_bar(ctx, &mut cmds);
         // Drain the typed text the editor collected this frame, so a macro
         // records what was typed, not just what was commanded.

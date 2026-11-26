@@ -44,6 +44,95 @@ impl Default for EditorOptions {
     }
 }
 
+/// The fold structure for one document: the levels, which lines are hidden,
+/// and which headers the user has closed. Recomputed when the rope's revision
+/// changes, which is every edit.
+#[derive(Debug, Default)]
+pub struct FoldState {
+    pub levels: Vec<u8>,
+    pub hidden: Vec<bool>,
+    /// Header lines the user has closed.
+    pub folded: std::collections::BTreeSet<usize>,
+    rev: u64,
+    style: macpad_core::folding::FoldStyle,
+    /// Folding is skipped on documents too big to re-scan on every keystroke.
+    disabled: bool,
+}
+
+impl FoldState {
+    pub const MAX_LINES: usize = 50_000;
+
+    /// Refresh the levels for `doc`. Cheap when nothing changed: the rope's
+    /// revision is the same and the style has not moved.
+    pub fn sync(&mut self, doc: &macpad_core::Document, style: macpad_core::folding::FoldStyle) {
+        if self.rev == doc.rope.revision() && self.style == style {
+            return;
+        }
+        self.rev = doc.rope.revision();
+        self.style = style;
+        if style == macpad_core::folding::FoldStyle::None || doc.line_count() > Self::MAX_LINES {
+            self.levels.clear();
+            self.hidden.clear();
+            self.folded.clear();
+            self.disabled = true;
+            return;
+        }
+        self.disabled = false;
+        self.levels = macpad_core::folding::fold_levels(&doc.text(), style);
+        // A fold whose header no longer starts a fold is dropped, so typing
+        // cannot leave a range hidden with no way to open it again.
+        let open = macpad_core::folding::foldable(&self.levels);
+        self.folded.retain(|h| open.contains(h));
+        self.rebuild();
+    }
+
+    fn headers(&self) -> Vec<usize> {
+        self.folded.iter().copied().collect()
+    }
+
+    fn rebuild(&mut self) {
+        self.hidden = macpad_core::folding::hidden_lines(&self.levels, &self.headers());
+    }
+
+    pub fn is_hidden(&self, line: usize) -> bool {
+        self.hidden.get(line).copied().unwrap_or(false)
+    }
+
+    /// True when a fold starts at `line`.
+    pub fn foldable_at(&self, line: usize) -> bool {
+        match (self.levels.get(line), self.levels.get(line + 1)) {
+            (Some(&a), Some(&b)) => b > a,
+            _ => false,
+        }
+    }
+
+    pub fn is_folded(&self, line: usize) -> bool {
+        self.folded.contains(&line)
+    }
+
+    pub fn toggle(&mut self, line: usize) {
+        if !self.foldable_at(line) {
+            return;
+        }
+        if !self.folded.remove(&line) {
+            self.folded.insert(line);
+        }
+        self.rebuild();
+    }
+
+    pub fn fold_all(&mut self) {
+        self.folded = macpad_core::folding::foldable(&self.levels)
+            .into_iter()
+            .collect();
+        self.rebuild();
+    }
+
+    pub fn unfold_all(&mut self) {
+        self.folded.clear();
+        self.hidden.clear();
+    }
+}
+
 /// Per-view scroll and caret state. Two split views of one document each have
 /// their own `EditorState`. Not `Clone`: it owns the highlighting cache, which
 /// owns a worker channel.
@@ -65,6 +154,9 @@ pub struct EditorState {
     /// Text inserted by typing this frame, for the macro recorder. The app
     /// drains it; the widget only appends.
     pub typed: Vec<String>,
+    /// The fold structure, and the style it was computed for.
+    pub fold: FoldState,
+    pub fold_style: macpad_core::folding::FoldStyle,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -97,6 +189,8 @@ impl Default for EditorState {
             click_count: 0,
             block_anchor: None,
             typed: Vec::new(),
+            fold: FoldState::default(),
+            fold_style: macpad_core::folding::FoldStyle::Braces,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -158,8 +252,11 @@ pub fn show(
     let line_height = (opts.font_size * 1.45).max(10.0);
     let char_width = ui.fonts(|f| f.glyph_width(&font_id, 'M')).max(1.0);
     let digits = doc.line_count().to_string().len().max(2);
+    // The gutter carries, left to right: the bookmark dot, the mark square, the
+    // fold triangle, then the right-aligned line number. The last two columns
+    // are the fold margin.
     let gutter_w = if opts.show_line_numbers {
-        (digits as f32 + 1.6) * char_width
+        (digits as f32 + 3.4) * char_width
     } else {
         12.0
     };
@@ -188,7 +285,12 @@ pub fn show(
         usize::MAX
     };
     metrics.wrap_cols = cols;
-    state.rows = crate::wrap::walk(
+    // Folding: refresh the levels for this text, then build the window of rows
+    // that skips the hidden lines. The flags are taken out first because the
+    // walk borrows them while the result is assigned back into `state`.
+    state.fold.sync(doc, state.fold_style);
+    let hidden = state.fold.hidden.clone();
+    state.rows = crate::wrap::walk_visible(
         crate::wrap::VPos {
             line: state.top_line,
             row: state.top_row,
@@ -197,6 +299,7 @@ pub fn show(
         cols,
         view_rows,
         |l| visual_len(doc, l, opts.tab_width),
+        &|l| hidden.get(l).copied().unwrap_or(false),
     );
     if state.wants_focus {
         resp.request_focus();
@@ -251,6 +354,18 @@ pub fn show(
                 modifiers,
             } => {
                 if rect.contains(*pos) && !focus_elsewhere {
+                    // A click on the gutter's fold triangle folds that line, and
+                    // does not move the caret.
+                    if *pressed && opts.show_line_numbers && pos.x < rect.left() + char_width * 3.6
+                    {
+                        let off = pos_to_offset(doc, rect, state, &metrics, *pos);
+                        let line = doc.rope.offset_to_line_col(off).line;
+                        if state.fold.foldable_at(line) {
+                            state.fold.toggle(line);
+                            ctx.request_repaint();
+                            continue;
+                        }
+                    }
                     resp.request_focus();
                     let off = pos_to_offset(doc, rect, state, &metrics, *pos);
                     if *pressed {
@@ -316,7 +431,12 @@ pub fn show(
                     MouseWheelUnit::Point => delta.y / line_height,
                     MouseWheelUnit::Page => delta.y * view_rows as f32,
                 };
-                let max_top = doc.line_count().saturating_sub(1);
+                // With folds, the last line may be hidden: scrolling to it would
+                // show nothing but blank space.
+                let mut max_top = doc.line_count().saturating_sub(1);
+                while max_top > 0 && state.fold.is_hidden(max_top) {
+                    max_top -= 1;
+                }
                 state.top_line = (state.top_line as f32 - rows)
                     .round()
                     .clamp(0.0, max_top as f32) as usize;
@@ -645,6 +765,31 @@ pub fn show(
                     char_width * 0.28,
                     sel_fill,
                 );
+            }
+            // A fold marker: a triangle pointing down when the block is open,
+            // right when it is closed. Clicking it folds and unfolds.
+            if state.fold.foldable_at(vp.line) {
+                let cy = row_y(i) + line_height * 0.5;
+                let cx = rect.left() + char_width * 2.7;
+                let s = char_width * 0.42;
+                let pts = if state.fold.is_folded(vp.line) {
+                    vec![
+                        Pos2::new(cx - s * 0.5, cy - s),
+                        Pos2::new(cx - s * 0.5, cy + s),
+                        Pos2::new(cx + s * 0.9, cy),
+                    ]
+                } else {
+                    vec![
+                        Pos2::new(cx - s, cy - s * 0.5),
+                        Pos2::new(cx + s, cy - s * 0.5),
+                        Pos2::new(cx, cy + s * 0.9),
+                    ]
+                };
+                painter.add(egui::epaint::Shape::convex_polygon(
+                    pts,
+                    gutter_fg,
+                    egui::Stroke::NONE,
+                ));
             }
             // A mark is a square, a bookmark a circle: the two sets are
             // independent, and a line can carry both.

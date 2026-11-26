@@ -292,6 +292,9 @@
     "macro.ran_n": "Macro exécuté {n} fois",
     "macro.nothing": "Rien d'enregistré pour le moment.",
     "macro.saved": "Macro « {n} » enregistré",
-    "macro.loaded": "Macro « {n} » chargé"
+    "macro.loaded": "Macro « {n} » chargé",
+    "view.toggle_fold": "Basculer le pli courant",
+    "view.fold_all": "Tout replier",
+    "view.unfold_all": "Tout déplier"
   }
 }

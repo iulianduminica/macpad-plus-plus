@@ -1,21 +1,3 @@
-menu.macro	宏
-macro.start	开始录制
-macro.stop	停止录制
-macro.append	在当前宏上继续录制
-macro.run	运行宏
-macro.run_multiple	多次运行…
-macro.save	保存当前宏…
-macro.load	载入宏…
-macro.delete	删除宏…
-macro.list	已保存的宏
-macro.list_empty	尚未保存任何宏。
-macro.times	运行次数：
-macro.name	名称：
-macro.save_hint	保存在设置目录旁的 macros.json 中。
-macro.steps_n	当前宏：{n} 步
-macro.recording	正在录制…
-macro.recorded_n	宏已录制：{n} 步
-macro.ran_n	宏已运行 {n} 次
-macro.nothing	尚未录制任何内容。
-macro.saved	已保存宏“{n}”
-macro.loaded	已载入宏“{n}”
+view.toggle_fold	切换当前折叠
+view.fold_all	全部折叠
+view.unfold_all	全部展开

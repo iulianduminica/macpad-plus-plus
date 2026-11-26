@@ -287,6 +287,45 @@ caret*, not a cursor path. Notepad++ records the keystrokes and so can move the
 caret; closing that gap means promoting caret moves to recorded steps, which is
 the natural next piece of work here.
 
+## Code folding
+
+The gutter shows a **triangle** on every line that starts a fold: pointing down
+when the block is open, right when it is closed. **Click it** to fold or unfold.
+**View ▸ Toggle Current Fold** (`Ctrl+Alt+L`), **Fold All**
+(`Ctrl+Alt+Shift+K`) and **Unfold All** (`Ctrl+Alt+Shift+J`) do the same from the
+keyboard, and Notepad++'s fold-by-level chords (`Ctrl+Alt+1`…`8`) are mappable.
+
+What folds is computed from the text alone — no parser, no syntax tree — by
+`macpad_core::folding`, which assigns a **level** to every line:
+
+- **braces** for the C family, with a small lexer so a `{` inside a string, a
+  line comment or a block comment is not structure. `#region` / `#endregion` and
+  `#if` / `#endif` fold in every brace language, as they do in Notepad++;
+- **indentation** for Python, YAML, TOML, Makefile and friends, where a blank
+  line keeps its parent's level so it folds away with the block;
+- **tags** for HTML/XML, where void elements (`<br>`, `<img>`), self-closed tags,
+  comments and doctypes never open a fold.
+
+A fold **hides its body and leaves the closing line visible** — the `}` line
+stays on screen, at its parent's level, which is what every editor does and what
+makes a folded file readable. Line numbers are the document's real numbers, so a
+folded view reads `1, 5, 6, 7, 9, 10`.
+
+Folding is a **view** property: two split panes of one document fold
+independently. The levels are recomputed when the rope's revision changes (every
+edit), and folds whose header no longer starts a fold are dropped, so typing
+cannot strand a hidden range with no way to open it. Above 50,000 lines folding
+is skipped, as highlighting is on very large files.
+
+Verified live on a C file: the triangles appeared on exactly the two function
+lines; clicking line 1's flipped it to ▸ and hid lines 2–4, leaving `1`, `5`,
+`6`… on screen; **Fold All** closed both blocks (lines 2–4 and 8 hidden, the
+closing `}` lines visible); **Unfold All** brought every line back. The two
+`Ctrl+Alt+Shift` chords were exercised **through the menu**: SendKeys turns
+Alt+Shift+letter into a character, so the harness cannot type them (it typed a
+literal `K` into the file the first time). The bindings are real and shown in
+the menu — they are just not reachable from the keystroke injector.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -747,10 +786,10 @@ Packaging, as far as it has been proven:
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
-  incremental search, rectangular selection, the column editor and the macro
-  recorder are done; the rest of the app is not. Still missing, roughly in the
-  order users miss them:
-  **code folding**; **Function List** and **Document Map**;
+  incremental search, rectangular selection, the column editor, the macro
+  recorder and code folding are done; the rest of the app is not. Still missing,
+  roughly in the order users miss them:
+  **Function List** and **Document Map**;
   **multi-caret editing** (`Ctrl+drag`, Select All That Matches);
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
