@@ -198,6 +198,60 @@ Verified live: typing `hero` selected the first one (`Sel 4`, bar showing
 `Line 1`), `Enter` moved to the second (`Line 3`), and `Escape` put the caret
 back at `Ln 4, Col 1` with the bar gone.
 
+## Rectangular selection and the column editor
+
+**Alt+drag** selects a rectangle, as in Notepad++ and Scintilla's column mode:
+the columns are caret positions, so a block from column 1 to column 5 covers the
+four characters between them, on every line the drag crosses. The block is
+rendered as one highlight per visual row, clipped to the text that exists on
+that row — a line shorter than the block simply highlights to its end.
+
+With a block active, the ordinary editing keys do the column thing:
+
+- **typing** inserts at the block's left edge on **every** line it covers;
+- **Backspace / Delete** remove those columns from every line, as **one undo
+  step**;
+- **Ctrl+C / Ctrl+X** copy the block, one line per document line;
+- **Ctrl+V** pastes into the block. A multi-line paste distributes its lines
+  down the block.
+
+A block is a selection: `has_selection()` is true while one is active, and
+clicking, `set_selection` or `select_all` ends column mode, so the linear and
+rectangular selections can never disagree about what is selected.
+
+**Alt+C** opens the **column editor**: insert the same text, or a number series
+(initial, step, digits padded with leading zeros, decimal/hexadecimal/octal), at
+a fixed column on every line of the block — or of the selection, or at the
+caret's column when there is neither. The series is built in
+`lineops::number_series` and applied by `Document::insert_column`, one undo step
+for the whole insert.
+
+Verified live: Alt+drag over lines 1–5 at columns 2–5 drew a true vertical
+column; typing `X` produced `aXlpha, bXeta, gXamma, dXelta, eXpsilon`; Alt+C
+with `ab` and Enter inserted at the caret's column and the status bar reported
+`Inserted on 1 line(s)`.
+
+**One caveat, recorded honestly.** The column editor's **buttons do not respond
+to the automated harness's clicks** — the dialog holds keyboard focus (its field
+shows a caret, and Enter and Escape work), but pointer events aimed at its
+widgets do not land. The insert path itself is unit-tested
+(`number_series`, `insert_column`) and verified by keyboard. The same
+limitation is noted above for the tab-close modal.
+
+**A trap worth writing down**, because it cost a whole debugging session: the
+editor widget reads raw pointer events, so it also sees clicks aimed at a dialog
+drawn on top of it. The guard is "another widget owns keyboard focus", and the
+first version read it as
+`ctx.memory(|m| m.focused().is_some() && !resp.has_focus())`.
+`Response::has_focus()` takes the context's memory lock **itself**, so calling
+it inside `ctx.memory` re-locks a non-reentrant mutex: the UI thread deadlocked
+on the first frame, having painted it. The app looked alive (it rendered the
+document), reported `Responding: False`, and every harness call that touches the
+window — `SetWindowPos(TOPMOST)` — blocked for minutes. Read `has_focus()`
+before the closure. `tools/probe.ps1` captures a window without raising it,
+which is how the "it paints but never pumps" state is told apart from a harness
+bug.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -657,11 +711,12 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
-- **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark and
-  incremental search are done; the rest of the app is not. Still missing,
-  roughly in the order users miss them: the **macro recorder**
-  (Ctrl+M record/run/save/playback); **rectangular selection, the column editor
-  (Alt+C) and multi-caret editing** (`Ctrl+drag`, Select All That Matches);
+- **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
+  incremental search, rectangular selection and the column editor are done; the
+  rest of the app is not. Still missing, roughly in the order users miss them:
+  the **macro recorder**
+  (Ctrl+M record/run/save/playback); **multi-caret editing** (`Ctrl+drag`,
+  Select All That Matches, the column editor at Alt+C);
   **Function List** and **Document Map**; **code folding**;
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from

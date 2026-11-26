@@ -25,6 +25,10 @@ param(
     [string]$TripleClick = "",
     # "x,y,N" - click N times at the position, 90 ms apart.
     [string]$ClickSeq = "",
+    # "x1,y1,x2,y2" - Alt+drag from the first point to the second: the editor's
+    # rectangular (column) selection. The pointer moves in steps with the button
+    # held, which is what a drag is; a jump straight to the end is not.
+    [string]$AltDrag = "",
     [string]$Out = "drive.png",
     [int]$TypeDelayMs = 300,
     [int]$PostMs = 700
@@ -50,8 +54,11 @@ public static void Raise(IntPtr h) {
   ShowWindow(h, 9);                                  // SW_RESTORE
   SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x0040 | 0x0001 | 0x0002); // TOPMOST, SHOWWINDOW, NOSIZE
   SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0040 | 0x0001 | 0x0002); // NOTOPMOST
-  SetForegroundWindow(h);
-  BringWindowToTop(h);
+  // SetForegroundWindow and BringWindowToTop are deliberately NOT called here.
+  // They send to, or wait on, the target's message queue: for a window the OS
+  // reports as not responding (which an eframe/GL window does even while it
+  // paints fine), BringWindowToTop blocks for minutes. TOPMOST is enough - the
+  // harness clicks by screen position, and the topmost window is what is there.
 }
 [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
 [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
@@ -64,18 +71,29 @@ public delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
 /// (a tooltip, a drag helper) as soon as the app has more than one, and then
 /// every click lands on a 16x16 rectangle.
 public static IntPtr LargestWindow(uint pid) {
-  IntPtr best = IntPtr.Zero; long bestArea = 0;
-  EnumWindows((h, l) => {
-    uint p; GetWindowThreadProcessId(h, out p);
-    if (p != pid || !IsWindowVisible(h)) return true;
-    RECT r; if (!GetWindowRect(h, out r)) return true;
-    long area = (long)(r.R - r.L) * (r.B - r.T);
-    if (area > bestArea) { bestArea = area; best = h; }
-    return true;
-  }, IntPtr.Zero);
-  return best;
+  // The callback runs inside native code, so an inline lambda can be garbage
+  // collected while the enumeration is in flight - which hangs the caller. The
+  // delegate is created once and kept in a static field, and the state it
+  // accumulates lives in statics too.
+  if (_cb == null) _cb = Cb;
+  _pid = pid; _best = IntPtr.Zero; _bestArea = 0;
+  EnumWindows(_cb, IntPtr.Zero);
+  return _best;
+}
+static EnumWindowsProc _cb;
+static uint _pid;
+static IntPtr _best;
+static long _bestArea;
+static bool Cb(IntPtr h, IntPtr l) {
+  uint p; GetWindowThreadProcessId(h, out p);
+  if (p != _pid || !IsWindowVisible(h)) return true;
+  RECT r; if (!GetWindowRect(h, out r)) return true;
+  long area = (long)(r.R - r.L) * (r.B - r.T);
+  if (area > _bestArea) { _bestArea = area; _best = h; }
+  return true;
 }
 [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 '@ | Out-Null
 
 $proc = Get-Process macpad -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -158,6 +176,36 @@ foreach ($pair in $DoubleClick.Split("|")) {
     Click-Sequence ([int]$xy[0].Trim()) ([int]$xy[1].Trim()) 2
 }
 
+function Alt-Drag([int]$x1, [int]$y1, [int]$x2, [int]$y2) {
+    # Alt held, button down at the start, pointer stepped to the end, button up.
+    # Stepping matters: the widget extends the block on PointerMoved, so a
+    # single jump would leave a zero-width block.
+    [Win32.Drive]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)          # Alt down
+    Start-Sleep -Milliseconds 120
+    [Win32.Drive]::SetCursorPos($rect.L + $x1, $rect.T + $y1) | Out-Null
+    Start-Sleep -Milliseconds 150
+    [Win32.Drive]::mouse_event(0x02, 0, 0, 0, 0)                     # left down
+    $steps = 14
+    for ($i = 1; $i -le $steps; $i++) {
+        $x = $x1 + [int](($x2 - $x1) * $i / $steps)
+        $y = $y1 + [int](($y2 - $y1) * $i / $steps)
+        [Win32.Drive]::SetCursorPos($rect.L + $x, $rect.T + $y) | Out-Null
+        Start-Sleep -Milliseconds 35
+    }
+    [Win32.Drive]::SetCursorPos($rect.L + $x2, $rect.T + $y2) | Out-Null
+    Start-Sleep -Milliseconds 120
+    [Win32.Drive]::mouse_event(0x04, 0, 0, 0, 0)                     # left up
+    Start-Sleep -Milliseconds 150
+    [Win32.Drive]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)          # Alt up
+    Start-Sleep -Milliseconds 200
+}
+
+foreach ($spec in $AltDrag.Split("|")) {
+    if (-not $spec.Trim()) { continue }
+    $xy = $spec.Split(",")
+    Alt-Drag ([int]$xy[0].Trim()) ([int]$xy[1].Trim()) ([int]$xy[2].Trim()) ([int]$xy[3].Trim())
+}
+
 if ($Keys) {
     foreach ($entry in $Keys.Split("|")) {
         if (-not $entry.Trim()) { continue }
@@ -165,7 +213,9 @@ if ($Keys) {
             $xy = $entry.Substring(1).Split(",")
             Click-At ([int]$xy[0].Trim()) ([int]$xy[1].Trim())
         } else {
-            [System.Windows.Forms.SendKeys]::SendWait($entry)
+            # SendWait, not Send: Send requires the CALLING process to pump Windows
+        # messages, and a console PowerShell does not, so it throws.
+        [System.Windows.Forms.SendKeys]::SendWait($entry)
             Start-Sleep -Milliseconds $TypeDelayMs
         }
     }

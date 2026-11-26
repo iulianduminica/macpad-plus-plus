@@ -1,4 +1,12 @@
-find.incremental	增量搜索：
-find.incremental_menu	增量搜索
-find.close	关闭
-msg.no_match	没有匹配
+col.title	列编辑器
+col.text	插入文本：
+col.initial	起始：
+col.step	步长：
+col.digits	位数：
+col.dec	十进制
+col.hex	十六进制
+col.octal	八进制
+col.hint	不填文本时，在选区所在列插入数字序列。
+col.ok	确定
+col.inserted_n	已在 {n} 行插入
+edit.column_editor	列编辑器…

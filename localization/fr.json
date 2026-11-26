@@ -259,6 +259,18 @@
     "find.incremental": "Recherche incrémentale :",
     "find.incremental_menu": "Recherche incrémentale",
     "find.close": "Fermer",
-    "msg.no_match": "Aucune correspondance"
+    "msg.no_match": "Aucune correspondance",
+    "col.title": "Éditeur de colonnes",
+    "col.text": "Insérer le texte :",
+    "col.initial": "Début :",
+    "col.step": "Pas :",
+    "col.digits": "Chiffres :",
+    "col.dec": "Décimal",
+    "col.hex": "Hexadécimal",
+    "col.octal": "Octal",
+    "col.hint": "Sans texte, insère une série de nombres à la colonne de la sélection.",
+    "col.ok": "OK",
+    "col.inserted_n": "Inséré sur {n} ligne(s)",
+    "edit.column_editor": "Éditeur de colonnes…"
   }
 }

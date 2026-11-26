@@ -72,6 +72,53 @@ pub enum MoveDir {
     Down,
 }
 
+/// A rectangular (column) selection, in line and character-**caret**-position
+/// coordinates, as Scintilla's column mode and Notepad++'s Alt+drag define it:
+/// a block from column 1 to column 5 covers the four characters between those
+/// caret positions, exactly as a linear selection from offset 1 to 5 covers four
+/// characters. Normalized so `from_line <= to_line`; the columns are normalized
+/// by [`BlockSel::cols`], because dragging leftwards keeps the same block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockSel {
+    pub from_line: usize,
+    pub from_col: usize,
+    pub to_line: usize,
+    pub to_col: usize,
+}
+
+impl BlockSel {
+    pub fn new(a_line: usize, a_col: usize, b_line: usize, b_col: usize) -> Self {
+        if a_line <= b_line {
+            Self {
+                from_line: a_line,
+                from_col: a_col,
+                to_line: b_line,
+                to_col: b_col,
+            }
+        } else {
+            Self {
+                from_line: b_line,
+                from_col: b_col,
+                to_line: a_line,
+                to_col: a_col,
+            }
+        }
+    }
+
+    /// The columns the block spans, left to right.
+    pub fn cols(&self) -> (usize, usize) {
+        (
+            self.from_col.min(self.to_col),
+            self.from_col.max(self.to_col),
+        )
+    }
+
+    /// The lines the block covers, inclusive of the last.
+    pub fn lines(&self) -> std::ops::Range<usize> {
+        self.from_line..self.to_line + 1
+    }
+}
+
 /// One open file.
 #[derive(Clone, Debug)]
 pub struct Document {
@@ -89,6 +136,10 @@ pub struct Document {
     /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
     /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
     pub marks: BTreeSet<usize>,
+    /// A rectangular (column) selection, set by Alt+drag. When it is present it
+    /// takes precedence over the linear selection for copy, cut, paste and
+    /// delete, as in Scintilla's column mode.
+    pub block: Option<BlockSel>,
     pub wrap: bool,
     pub read_only: bool,
     pub size_limit: u64,
@@ -122,6 +173,7 @@ impl Document {
             anchor: 0,
             bookmarks: BTreeSet::new(),
             marks: BTreeSet::new(),
+            block: None,
             wrap: false,
             read_only: false,
             size_limit: DEFAULT_SIZE_LIMIT,
@@ -171,25 +223,29 @@ impl Document {
 
     #[inline]
     pub fn has_selection(&self) -> bool {
-        self.selection().is_some()
+        self.block.is_some() || self.selection().is_some()
     }
 
-    /// Move the caret and drop the selection.
+    /// Move the caret and drop the selection. A rectangular selection ends
+    /// too: clicking somewhere is leaving column mode.
     pub fn set_caret(&mut self, off: usize) {
         let off = off.min(self.rope.len());
         self.caret = off;
         self.anchor = off;
+        self.block = None;
     }
 
     /// Set a selection; `end` becomes the caret.
     pub fn set_selection(&mut self, start: usize, end: usize) {
         self.anchor = start.min(self.rope.len());
         self.caret = end.min(self.rope.len());
+        self.block = None;
     }
 
     pub fn select_all(&mut self) {
         self.anchor = 0;
         self.caret = self.rope.len();
+        self.block = None;
     }
 
     /// Char range of the word containing (or nearest to) `off`.
@@ -304,6 +360,166 @@ impl Document {
     /// Insert the current date or time at the caret, as Notepad++ does.
     pub fn insert_datetime(&mut self, short: bool, now: Instant) {
         self.insert_text(&crate::lineops::datetime(short), now);
+    }
+
+    // ---- rectangular (column) selection ---------------------------------
+
+    /// Set a block selection from two (line, column) corners.
+    pub fn select_block(&mut self, a_line: usize, a_col: usize, b_line: usize, b_col: usize) {
+        self.block = Some(BlockSel::new(a_line, a_col, b_line, b_col));
+        // The linear selection is not meaningful alongside a block; drop it so
+        // the two cannot disagree about what is selected.
+        let end = self.block_end_offset();
+        self.caret = end;
+        self.anchor = end;
+    }
+
+    pub fn clear_block(&mut self) {
+        self.block = None;
+    }
+
+    pub fn has_block(&self) -> bool {
+        self.block.is_some()
+    }
+
+    /// The caret offset at the block's bottom-right corner.
+    fn block_end_offset(&self) -> usize {
+        let Some(b) = self.block else {
+            return self.caret;
+        };
+        let (_lo, hi) = b.cols();
+        let line = b.to_line.min(self.line_count().saturating_sub(1));
+        let start = self.rope.line_start(line).unwrap_or(0);
+        let len = self.rope.line_len(line);
+        start + hi.min(len)
+    }
+
+    /// The byte range of the block on each line it covers. A line shorter than
+    /// the block's right edge contributes an empty range at its end, which is
+    /// what makes typing in column mode append to short lines.
+    pub fn block_ranges(&self) -> Vec<std::ops::Range<usize>> {
+        let Some(b) = self.block else {
+            return Vec::new();
+        };
+        let (lo, hi) = b.cols();
+        let mut out = Vec::new();
+        for line in b.lines() {
+            let Some(start) = self.rope.line_start(line) else {
+                continue;
+            };
+            let len = self.rope.line_len(line);
+            let a = lo.min(len);
+            let e = hi.min(len);
+            if a < e {
+                out.push(start + a..start + e);
+            } else {
+                out.push(start + a..start + a);
+            }
+        }
+        out
+    }
+
+    /// The text inside the block, one line per document line.
+    pub fn block_text(&self) -> String {
+        let mut out = Vec::new();
+        for r in self.block_ranges() {
+            out.push(self.rope.slice(r));
+        }
+        out.join("\n")
+    }
+
+    /// Delete the block on every line it covers, as one undo step.
+    pub fn delete_block(&mut self, now: Instant) {
+        let ranges = self.block_ranges();
+        if ranges.iter().all(|r| r.is_empty()) {
+            return;
+        }
+        // Apply right-to-left so earlier offsets stay valid.
+        let mut txn = Transaction::new();
+        for r in ranges.iter().rev() {
+            if r.is_empty() {
+                continue;
+            }
+            let removed = self.rope.slice(r.clone());
+            self.rope.remove(r.clone());
+            txn.push(Edit::deletion(r.start, removed));
+        }
+        if txn.is_empty() {
+            return;
+        }
+        let caret = self.block_end_offset();
+        self.undo.record(txn, now);
+        self.caret = caret.min(self.rope.len());
+        self.anchor = self.caret;
+        self.block = None;
+    }
+
+    /// Insert `text` at the left edge of the block on every line. A multi-line
+    /// `text` distributes its lines down the block, as Notepad++'s column editor
+    /// does; a single line is inserted on each line.
+    pub fn insert_in_block(&mut self, text: &str, now: Instant) {
+        let Some(b) = self.block else {
+            self.insert_text(text, now);
+            return;
+        };
+        let (lo, _hi) = b.cols();
+        let lines: Vec<&str> = text.split('\n').collect();
+        let targets: Vec<usize> = b
+            .lines()
+            .filter_map(|l| self.rope.line_start(l).map(|start| (start, l)))
+            .map(|(start, l)| start + lo.min(self.rope.line_len(l)))
+            .collect();
+        // Insert bottom-up so the offsets computed above stay valid.
+        let mut txn = Transaction::new();
+        for (i, at) in targets.iter().enumerate().rev() {
+            let piece = if lines.len() == 1 {
+                lines[0]
+            } else {
+                lines.get(i).copied().unwrap_or("")
+            };
+            if piece.is_empty() {
+                continue;
+            }
+            self.rope.insert(*at, piece);
+            txn.push(Edit::insertion(*at, piece));
+        }
+        if txn.is_empty() {
+            return;
+        }
+        self.undo.record(txn, now);
+        self.block = None;
+        self.caret = self.caret.min(self.rope.len());
+        self.anchor = self.caret;
+    }
+
+    /// Insert one string per line, starting at `line` and column `col`, as one
+    /// undo step. This is Notepad++'s column editor: the same text on every
+    /// line, or a number series, inserted at a fixed column.
+    pub fn insert_column(&mut self, line: usize, col: usize, pieces: &[String], now: Instant) {
+        if pieces.is_empty() {
+            return;
+        }
+        // Bottom-up, so the offsets computed for each line stay valid.
+        let mut txn = Transaction::new();
+        for (i, piece) in pieces.iter().enumerate().rev() {
+            let l = line + i;
+            let Some(start) = self.rope.line_start(l) else {
+                continue;
+            };
+            if piece.is_empty() {
+                continue;
+            }
+            let at = start + col.min(self.rope.line_len(l));
+            self.rope.insert(at, piece);
+            txn.push(Edit::insertion(at, piece.clone()));
+        }
+        if txn.is_empty() {
+            return;
+        }
+        self.undo.record(txn, now);
+        self.block = None;
+        self.caret = self.caret.min(self.rope.len());
+        self.anchor = self.caret;
     }
 
     pub fn goto_line(&mut self, line: usize) {
@@ -446,9 +662,15 @@ impl Document {
     }
 
     /// Insert `text` at the caret, replacing the selection if there is one.
-    /// CRLF and CR in the inserted text are normalised to `\n`.
+    /// CRLF and CR in the inserted text are normalised to `\n`. With a
+    /// rectangular selection active, the text goes into the block's column on
+    /// every line it covers, as Notepad++'s column mode does.
     pub fn insert_text(&mut self, text: &str, now: Instant) {
         let text = crate::encoding::normalize_newlines(text);
+        if self.block.is_some() {
+            self.insert_in_block(&text, now);
+            return;
+        }
         let text = text.as_ref();
         let mut txn = Transaction::new();
         let mut caret = self.caret;
@@ -477,6 +699,10 @@ impl Document {
     }
 
     pub fn delete_selection(&mut self, now: Instant) {
+        if self.block.is_some() {
+            self.delete_block(now);
+            return;
+        }
         let Some(sel) = self.selection() else { return };
         self.apply_edit(
             Edit::deletion(sel.start, self.rope.slice(sel.clone())),
@@ -1091,6 +1317,90 @@ mod tests {
         assert!(d.changed_on_disk(), "a missing file is noticed");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_block_selection_reads_the_rectangle() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nghijkl\nmnopqr\n", Instant::now());
+        // Caret positions: columns 1..5 is the four characters between them, on
+        // each of the three lines the block covers.
+        d.select_block(0, 1, 2, 5);
+        assert_eq!(d.block_text(), "bcde\nhijk\nnopq");
+        assert!(d.has_block());
+    }
+
+    #[test]
+    fn dragging_leftwards_and_upwards_gives_the_same_block() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nghijkl\nmnopqr\n", Instant::now());
+        d.select_block(2, 5, 0, 1);
+        let a = d.block_text();
+        assert_eq!(a, "bcde\nhijk\nnopq");
+        d.select_block(0, 1, 2, 5);
+        assert_eq!(
+            d.block_text(),
+            a,
+            "the drag direction does not change the block"
+        );
+    }
+
+    #[test]
+    fn deleting_a_block_removes_the_columns_on_every_line_in_one_undo() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nghijkl\nmnopqr\n", Instant::now());
+        d.select_block(0, 1, 2, 5);
+        d.delete_block(Instant::now());
+        assert_eq!(d.text(), "af\ngl\nmr\n");
+        assert!(!d.has_block(), "the block is consumed by the delete");
+        assert!(d.undo(Instant::now()));
+        assert_eq!(d.text(), "abcdef\nghijkl\nmnopqr\n");
+    }
+
+    #[test]
+    fn inserting_in_a_block_puts_the_text_at_the_left_edge_of_each_line() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nghijkl\nmnopqr\n", Instant::now());
+        d.select_block(0, 2, 2, 2);
+        d.insert_in_block("XY", Instant::now());
+        assert_eq!(d.text(), "abXYcdef\nghXYijkl\nmnXYopqr\n");
+    }
+
+    #[test]
+    fn a_block_wider_than_a_short_line_covers_what_exists() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nab\nabcdef\n", Instant::now());
+        d.select_block(0, 1, 2, 5);
+        let ranges = d.block_ranges();
+        // The short line has only one character inside the block's columns.
+        assert_eq!(d.rope.slice(ranges[1].clone()), "b");
+        // Insertion happens at the left edge, so it lands at the same column on
+        // every line, including the short one.
+        d.insert_in_block("Z", Instant::now());
+        assert_eq!(d.text(), "aZbcdef\naZb\naZbcdef\n");
+    }
+
+    #[test]
+    fn a_multi_line_insert_distributes_its_lines_down_the_block() {
+        let mut d = Document::new();
+        d.set_text("one\nthree\n", Instant::now());
+        d.select_block(0, 0, 1, 0);
+        d.insert_in_block("A\nB\n", Instant::now());
+        assert_eq!(d.text(), "Aone\nBthree\n");
+    }
+
+    #[test]
+    fn a_block_selection_clears_the_linear_selection() {
+        let mut d = Document::new();
+        d.set_text("abcdef\nghijkl\n", Instant::now());
+        d.set_selection(0, 3);
+        d.select_block(0, 1, 1, 3);
+        assert!(d.has_block());
+        assert!(
+            d.selection().is_none(),
+            "the two cannot disagree about what is selected"
+        );
+        assert!(d.has_selection(), "a block is a selection");
     }
 
     #[test]

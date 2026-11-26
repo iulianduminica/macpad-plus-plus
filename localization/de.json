@@ -259,6 +259,18 @@
     "find.incremental": "Inkrementelle Suche:",
     "find.incremental_menu": "Inkrementelle Suche",
     "find.close": "Schließen",
-    "msg.no_match": "Keine Übereinstimmung"
+    "msg.no_match": "Keine Übereinstimmung",
+    "col.title": "Spalteneditor",
+    "col.text": "Text einfügen:",
+    "col.initial": "Anfang:",
+    "col.step": "Schritt:",
+    "col.digits": "Stellen:",
+    "col.dec": "Dezimal",
+    "col.hex": "Hexadezimal",
+    "col.octal": "Oktaal",
+    "col.hint": "Ohne Text wird eine Zahlenreihe an der Spalte der Auswahl eingefügt.",
+    "col.ok": "OK",
+    "col.inserted_n": "Auf {n} Zeile(n) eingefügt",
+    "edit.column_editor": "Spalteneditor…"
   }
 }

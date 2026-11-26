@@ -55,7 +55,15 @@ pub struct MacPadApp {
     /// The user asked to exit and unsaved documents must be accounted for: the
     /// window close is cancelled until the modal answers.
     pub pending_exit: bool,
-    /// When the file watcher last looked at the disk.
+    /// The column editor (Alt+C) dialog state.
+    pub show_col_editor: bool,
+    pub col_text: String,
+    pub col_initial: i64,
+    pub col_step: i64,
+    pub col_digits: usize,
+    pub col_hex: bool,
+    pub col_octal: bool,
+    /// The file watcher last looked at the disk.
     pub watch_at: Instant,
     /// The incremental (type-ahead) search needle, while its bar is open.
     pub incremental: Option<String>,
@@ -126,6 +134,13 @@ impl MacPadApp {
             quitting: false,
             pending_exit: false,
             watch_at: Instant::now(),
+            show_col_editor: false,
+            col_text: String::new(),
+            col_initial: 1,
+            col_step: 1,
+            col_digits: 1,
+            col_hex: false,
+            col_octal: false,
             incremental: None,
             incremental_origin: 0,
             incremental_anchor: 0,
@@ -1115,6 +1130,120 @@ impl MacPadApp {
         }
     }
 
+    /// Notepad++'s column editor: insert the same text, or a number series, at
+    /// a fixed column on every line of the block (or of the selection).
+    fn column_editor_modal(&mut self, ctx: &egui::Context) {
+        if !self.show_col_editor {
+            return;
+        }
+        let mut apply = false;
+        let mut cancel = false;
+        egui::Window::new(i18n::t("col.title"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    cancel = true;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("col.text"));
+                    let field =
+                        ui.add(egui::TextEdit::singleline(&mut self.col_text).desired_width(180.0));
+                    // Every frame, not once: the editor widget locks Tab, the
+                    // arrows and Escape to itself while it holds focus, and
+                    // anything that re-activates the window hands focus back to
+                    // it. The incremental bar uses the same pattern.
+                    field.request_focus();
+                    // Enter in the field applies, as it does in Notepad++'s
+                    // dialog. The field owns the keyboard, so this is the
+                    // reliable path. (egui 0.32 has no Response::entered.)
+                    if field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        apply = true;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("col.initial"));
+                    ui.add(egui::DragValue::new(&mut self.col_initial).speed(1));
+                    ui.label(i18n::t("col.step"));
+                    ui.add(egui::DragValue::new(&mut self.col_step).speed(1));
+                    ui.label(i18n::t("col.digits"));
+                    ui.add(
+                        egui::DragValue::new(&mut self.col_digits)
+                            .speed(1)
+                            .range(0..=20),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.col_hex, true, i18n::t("col.hex"));
+                    ui.radio_value(&mut self.col_octal, true, i18n::t("col.octal"));
+                    ui.radio_value(&mut self.col_hex, false, i18n::t("col.dec"));
+                });
+                ui.label(RichText::new(i18n::t("col.hint")).weak());
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("col.ok")).clicked() {
+                        apply = true;
+                    }
+                    if ui.button(i18n::t("dlg.cancel")).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if cancel {
+            self.show_col_editor = false;
+            return;
+        }
+        if apply {
+            self.show_col_editor = false;
+            self.apply_column_editor();
+        }
+    }
+
+    fn apply_column_editor(&mut self) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        // The target is the block if there is one, else the selected lines,
+        // else the caret's line. The column is the block's left edge, else the
+        // caret's column.
+        let (line, count, col) = match doc.block {
+            Some(b) => (b.from_line, b.lines().count(), b.cols().0),
+            None => {
+                let lines = doc.selected_line_range();
+                let col = doc.caret_line_col().col;
+                (lines.start, lines.count(), col)
+            }
+        };
+        let base = if self.col_hex {
+            macpad_core::lineops::NumberBase::Hex
+        } else if self.col_octal {
+            macpad_core::lineops::NumberBase::Octal
+        } else {
+            macpad_core::lineops::NumberBase::Decimal
+        };
+        let pieces = if self.col_text.is_empty() {
+            macpad_core::lineops::number_series(
+                self.col_initial,
+                self.col_step,
+                count,
+                self.col_digits,
+                base,
+            )
+        } else {
+            macpad_core::lineops::repeat_text(&self.col_text, count)
+        };
+        let n = pieces.len();
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.insert_column(line, col, &pieces, Instant::now());
+        }
+        self.status = i18n::trf("col.inserted_n", &[("n", &n.to_string())]);
+        if let Some(view) = self.views.get_mut(i) {
+            view.wants_focus = true;
+        }
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -1293,6 +1422,10 @@ impl MacPadApp {
                     doc.toggle_bookmark();
                 }
             }
+            Command::ColumnEditor => {
+                self.show_col_editor = true;
+                ctx.request_repaint();
+            }
             Command::NextBookmark => self.goto_bookmark(1),
             Command::PrevBookmark => self.goto_bookmark(-1),
             Command::MarkDialog => {
@@ -1404,6 +1537,11 @@ impl MacPadApp {
 
     pub fn selected_text(&self) -> Option<String> {
         let doc = self.docs.get(self.active)?;
+        // A rectangular selection copies the column block, one line per
+        // document line, as Notepad++ does.
+        if doc.has_block() {
+            return Some(doc.block_text());
+        }
         let r = doc.selection()?;
         Some(doc.rope.slice(r))
     }
@@ -1617,6 +1755,13 @@ impl MacPadApp {
                         Command::PrevBookmark,
                     );
                     ui.separator();
+                    item(
+                        ui,
+                        i18n::t("edit.column_editor"),
+                        "Alt+C",
+                        cmds,
+                        Command::ColumnEditor,
+                    );
                     item(
                         ui,
                         i18n::t("search.mark"),
@@ -2065,6 +2210,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.column_editor_modal(ctx);
         if self.show_about {
             egui::Window::new(i18n::t("help.about"))
                 .collapsible(false)

@@ -48,6 +48,9 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    /// Notepad++'s column editor (Alt+C): insert text or a number series at a
+    /// fixed column on every line of the selection.
+    ColumnEditor,
     NextBookmark,
     PrevBookmark,
 
@@ -129,6 +132,7 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::ColumnEditor => "Column Editor...",
             Self::NextBookmark => "Next Bookmark",
             Self::PrevBookmark => "Previous Bookmark",
             Self::MarkDialog => "Mark",

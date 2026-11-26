@@ -60,6 +60,8 @@ pub struct EditorState {
     /// Consecutive clicks at the same offset, within the double-click window:
     /// 1 places the caret, 2 selects the word, 3 selects the line.
     pub click_count: usize,
+    /// The (line, column) where an Alt+drag started, while one is in progress.
+    pub block_anchor: Option<(usize, usize)>,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -90,6 +92,7 @@ impl Default for EditorState {
             dragging: false,
             last_click: None,
             click_count: 0,
+            block_anchor: None,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -226,6 +229,16 @@ pub fn show(
     // ---- mouse ----------------------------------------------------------
 
     for ev in &events {
+        // The widget reads raw pointer events to place the caret, which means
+        // it also sees clicks aimed at a dialog drawn on top of it. When
+        // another widget owns keyboard focus — a dialog's field — the pointer
+        // belongs to that dialog, so the caret must not move.
+        //
+        // `resp.has_focus()` takes the context's memory lock itself, so it must
+        // be read BEFORE the closure: calling it inside `ctx.memory` re-locks a
+        // non-reentrant mutex and deadlocks the UI thread on the first frame.
+        let i_have_focus = resp.has_focus();
+        let focus_elsewhere = ctx.memory(|m| m.focused().is_some()) && !i_have_focus;
         match ev {
             Event::PointerButton {
                 pos,
@@ -233,10 +246,24 @@ pub fn show(
                 pressed,
                 modifiers,
             } => {
-                if rect.contains(*pos) {
+                if rect.contains(*pos) && !focus_elsewhere {
                     resp.request_focus();
                     let off = pos_to_offset(doc, rect, state, &metrics, *pos);
                     if *pressed {
+                        // Alt+drag is column mode: a rectangular selection from
+                        // the anchor to the pointer, as in Notepad++ and
+                        // Scintilla. It takes precedence over the click
+                        // generations, so a double Alt+click does not select a
+                        // word.
+                        if modifiers.alt && !modifiers.command {
+                            let lc = doc.rope.offset_to_line_col(off);
+                            state.block_anchor = Some((lc.line, lc.col));
+                            doc.select_block(lc.line, lc.col, lc.line, lc.col);
+                            state.dragging = true;
+                            auto_scroll(doc, state, rect, &metrics);
+                            continue;
+                        }
+                        state.block_anchor = None;
                         let now = ctx.input(|i| i.time);
                         state.click_count =
                             click_generation(state.last_click, now, off, state.click_count);
@@ -269,8 +296,13 @@ pub fn show(
             Event::PointerMoved(pos) => {
                 if state.dragging && focused && rect.contains(*pos) {
                     let off = pos_to_offset(doc, rect, state, &metrics, *pos);
-                    doc.caret = off;
-                    state.target_col = doc.rope.offset_to_line_col(off).col;
+                    if let Some((line, col)) = state.block_anchor {
+                        let lc = doc.rope.offset_to_line_col(off);
+                        doc.select_block(line, col, lc.line, lc.col);
+                    } else {
+                        doc.caret = off;
+                        state.target_col = doc.rope.offset_to_line_col(off).col;
+                    }
                     auto_scroll(doc, state, rect, &metrics);
                 }
             }
@@ -442,6 +474,41 @@ pub fn show(
                 ),
                 0.0,
                 tint,
+            );
+        }
+    }
+
+    // The rectangular (column) selection, drawn over the text background and
+    // under the caret: one rectangle per visual row it touches, clipped to the
+    // text that exists on that row.
+    if let Some(b) = doc.block {
+        let (lo, hi) = b.cols();
+        let fill = Color32::from_rgba_unmultiplied(0x6f, 0x9f, 0xf6, 120);
+        for (i, vp) in rows.iter().enumerate() {
+            if !b.lines().contains(&vp.line) {
+                continue;
+            }
+            let len = doc.rope.line_len(vp.line);
+            let s = crate::wrap::row_start(vp.row, cols).min(len);
+            let e = crate::wrap::row_end(vp.row, cols, len).min(len);
+            let a = lo.max(s);
+            let c = hi.min(e);
+            if a >= c {
+                continue;
+            }
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(
+                        rect.left() + gutter_w + (a - s) as f32 * char_width,
+                        row_y(i),
+                    ),
+                    Pos2::new(
+                        rect.left() + gutter_w + (c - s) as f32 * char_width,
+                        row_y(i) + line_height,
+                    ),
+                ),
+                0.0,
+                fill,
             );
         }
     }

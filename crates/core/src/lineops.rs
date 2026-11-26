@@ -464,6 +464,45 @@ pub fn datetime(short: bool) -> String {
     }
 }
 
+/// Notepad++'s column-editor number series: `count` values starting at
+/// `initial`, increasing by `step`, written in `base` (10, 16, 8) and padded to
+/// `digits` with leading zeros.
+pub fn number_series(
+    initial: i64,
+    step: i64,
+    count: usize,
+    digits: usize,
+    base: NumberBase,
+) -> Vec<String> {
+    (0..count)
+        .map(|i| {
+            let v = initial + step * i as i64;
+            let s = match base {
+                NumberBase::Hex => format!("{v:x}"),
+                NumberBase::Octal => format!("{v:o}"),
+                NumberBase::Decimal => format!("{v}"),
+            };
+            if s.len() >= digits {
+                s
+            } else {
+                format!("{}{s}", "0".repeat(digits - s.len()))
+            }
+        })
+        .collect()
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum NumberBase {
+    Decimal,
+    Hex,
+    Octal,
+}
+
+/// The same text on every line of a column insert.
+pub fn repeat_text(text: &str, count: usize) -> Vec<String> {
+    vec![text.to_string(); count]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,6 +627,28 @@ mod tests {
         assert_eq!(toggle_block_comment("// a\nb\n", "// "), "// // a\n// b\n");
         assert_eq!(toggle_stream_comment("a", "/*", "*/"), "/*a*/");
         assert_eq!(toggle_stream_comment("/*a*/", "/*", "*/"), "a");
+    }
+
+    #[test]
+    fn the_column_editor_series_matches_notepad_s_shape() {
+        assert_eq!(
+            number_series(1, 1, 4, 2, NumberBase::Decimal),
+            vec!["01", "02", "03", "04"]
+        );
+        assert_eq!(
+            number_series(10, 5, 3, 0, NumberBase::Decimal),
+            vec!["10", "15", "20"]
+        );
+        assert_eq!(
+            number_series(255, -1, 3, 4, NumberBase::Hex),
+            vec!["00ff", "00fe", "00fd"]
+        );
+        assert_eq!(
+            number_series(8, 1, 2, 0, NumberBase::Octal),
+            vec!["10", "11"]
+        );
+        assert_eq!(repeat_text("ab", 3), vec!["ab", "ab", "ab"]);
+        assert!(number_series(0, 1, 0, 2, NumberBase::Decimal).is_empty());
     }
 
     #[test]

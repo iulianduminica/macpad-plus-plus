@@ -288,6 +288,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        ColumnEditor => "column_editor",
         MarkDialog => "mark_dialog",
         MarkAll => "mark_all",
         ClearMarks => "clear_marks",
@@ -357,6 +358,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        ColumnEditor,
         MarkDialog,
         MarkAll,
         ClearMarks,
@@ -473,6 +475,8 @@ impl Keymap {
         // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
         // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
         ins(true, false, false, F2, Command::ToggleBookmark);
+        // Notepad++'s column editor.
+        ins(false, true, false, C, Command::ColumnEditor);
         ins(false, false, false, F2, Command::NextBookmark);
         ins(false, false, true, F2, Command::PrevBookmark);
         ins(false, false, false, F1, Command::NextMark);
