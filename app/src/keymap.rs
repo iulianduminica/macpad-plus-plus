@@ -314,6 +314,10 @@ pub fn command_id(cmd: Command) -> &'static str {
         SetEol(_) => "set_eol",
         ShowSettings => "show_settings",
         About => "about",
+        LineOp(i) => crate::linecommands::COMMANDS
+            .get(i as usize)
+            .map(|c| c.id)
+            .unwrap_or("unknown"),
     }
 }
 
@@ -370,6 +374,12 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
     ]
     .into_iter()
     .map(|c| (command_id(c), c))
+    .chain(
+        crate::linecommands::COMMANDS
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.id, Command::LineOp(i as u16))),
+    )
     .collect()
 }
 
@@ -450,6 +460,17 @@ impl Keymap {
         ins(true, false, false, Equals, Command::IncreaseFontSize);
         ins(true, false, false, Minus, Command::DecreaseFontSize);
         ins(true, false, false, Num0, Command::ResetFontSize);
+        // The Edit-menu text operations are bound from their table, so a
+        // command with a default chord there is bound here and nowhere else.
+        for (i, c) in crate::linecommands::COMMANDS.iter().enumerate() {
+            let Some((ctrl, alt, shift, name)) = c.accel else {
+                continue;
+            };
+            let Some(key) = key_from_name(name) else {
+                continue;
+            };
+            ins(ctrl, alt, shift, key, Command::LineOp(i as u16));
+        }
         map
     }
 

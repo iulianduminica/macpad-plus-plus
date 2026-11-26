@@ -13,6 +13,7 @@
 pub mod document;
 pub mod edit;
 pub mod encoding;
+pub mod lineops;
 pub mod rope;
 
 pub use document::{DocError, Document, MoveDir};
@@ -21,6 +22,7 @@ pub use encoding::{
     DecodedText, Eol, TextEncoding, convert_eol, decode_text, detect_eol, encode_text,
     normalize_newlines,
 };
+pub use lineops::SortMode;
 pub use rope::{LineCol, LineIndex, Rope};
 
 /// Largest number of characters kept in a single rope chunk.

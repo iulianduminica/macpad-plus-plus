@@ -54,20 +54,45 @@ public static void Raise(IntPtr h) {
   BringWindowToTop(h);
 }
 [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+[DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
+public delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+
+/// The process's main editing window: the largest visible top-level window it
+/// owns. $proc.MainWindowHandle is a heuristic that picks a small helper window
+/// (a tooltip, a drag helper) as soon as the app has more than one, and then
+/// every click lands on a 16x16 rectangle.
+public static IntPtr LargestWindow(uint pid) {
+  IntPtr best = IntPtr.Zero; long bestArea = 0;
+  EnumWindows((h, l) => {
+    uint p; GetWindowThreadProcessId(h, out p);
+    if (p != pid || !IsWindowVisible(h)) return true;
+    RECT r; if (!GetWindowRect(h, out r)) return true;
+    long area = (long)(r.R - r.L) * (r.B - r.T);
+    if (area > bestArea) { bestArea = area; best = h; }
+    return true;
+  }, IntPtr.Zero);
+  return best;
+}
+[DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
 '@ | Out-Null
 
 $proc = Get-Process macpad -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $proc) { throw "no running macpad process; use shot.ps1 to launch one" }
 
 $rect = New-Object Win32.Drive+RECT
+$hwnd = [IntPtr]::Zero
 for ($i = 0; $i -lt 50; $i++) {
     $proc.Refresh()
-    if ($proc.MainWindowHandle -ne 0) {
-        [Win32.Drive]::GetWindowRect($proc.MainWindowHandle, [ref]$rect) | Out-Null
+    $hwnd = [Win32.Drive]::LargestWindow([uint32]$proc.Id)
+    if ($hwnd -ne [IntPtr]::Zero) {
+        [Win32.Drive]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
         if (($rect.R - $rect.L) -gt 200) { break }
     }
     Start-Sleep -Milliseconds 200
 }
+if ($hwnd -eq [IntPtr]::Zero) { throw "no visible window for pid $($proc.Id)" }
 $w = $rect.R - $rect.L
 $h = $rect.B - $rect.T
 
@@ -80,7 +105,7 @@ function Click-At([int]$x, [int]$y) {
     Start-Sleep -Milliseconds 250
 }
 
-[Win32.Drive]::Raise($proc.MainWindowHandle)
+[Win32.Drive]::Raise($hwnd)
 Start-Sleep -Milliseconds 400
 
 foreach ($pair in $ClickAt.Split("|")) {
@@ -157,6 +182,8 @@ $g.Dispose()
 $bmp.Dispose()
 
 $proc.Refresh()
-Write-Output "title:  $($proc.MainWindowTitle)"
+$sb = New-Object Text.StringBuilder 512
+[void][Win32.Drive]::GetWindowText($hwnd, $sb, 512)
+Write-Output "title:  $($sb.ToString())"
 Write-Output "window: ${w}x${h} at $($rect.L),$($rect.T)"
 Write-Output "shot:   $path"

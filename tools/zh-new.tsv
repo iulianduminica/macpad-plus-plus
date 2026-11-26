@@ -1,64 +1,49 @@
-file.reload	从磁盘重新加载
-dlg.disk_title	磁盘上的文件已更改
-dlg.reload	重新加载
-dlg.keep	保留我的修改
-msg.reloaded	已重新加载 {n} 个磁盘上已更改的文件
-msg.reload_failed	重新加载失败：{error}
-msg.reload_no_path	没有可重新加载的内容：尚无文件
-view.split_vertical	拆分为两个视图
-view.split_horizontal	堆叠拆分
-view.move_to_other	移动到另一个视图
-view.close_other	关闭另一个视图
-view.switch_pane	切换窗格
-fif.browse	…
-dlg.exit_title	未保存的更改
-dlg.save_all	全部保存
-status.no_highlight	不高亮：文件过大
-msg.not_a_directory	不是目录：{path}
-msg.scan_progress	{files} 个文件，{matches} 个匹配
-msg.already_open	已打开：{path}
-msg.cannot_open	无法打开 {path}：{error}
-msg.saved	已保存 {path}
-msg.save_failed	保存失败：{error}
-msg.opened	已打开 {path}（{lang}）
-msg.saved_n	已保存 {n} 个文档
-msg.saved_n_failed	已保存 {n} 个，失败：{errors}
-msg.encoding	编码：{name}
-msg.eol	行尾：{name}
-msg.language	语言：{name}
-msg.editable	可编辑
-msg.settings_path	设置：{path}
-msg.session_restored	已恢复 {n} 个文档
-msg.split_opened	拆分视图：两个窗格
-msg.split_closed	单一视图
-msg.moved_to_other_view	已移动到另一个窗格
-msg.udl_loaded	已加载 {n} 个自定义语言
-msg.udl_broken	userDefineLang.xml：{error}
-tray.show_hide	显示 / 隐藏 MacPad++
-tray.new	新建文件
-tray.open	打开…
-tray.quit	退出
-settings.tray_icon	显示托盘图标
-settings.close_to_tray	关闭按钮隐藏到托盘
-msg.tray_failed	托盘图标不可用：{error}
-msg.tray_ready	托盘图标就绪
-menu.plugins	插件
-msg.plugin_ran	插件命令已运行
-msg.plugin_failed	该插件命令无法在此运行
-tip.plugin_scintilla	需要 Scintilla
-menu.shortcut_mapper	快捷键设置…
-keymap.title	快捷键设置
-keymap.hint	点击“设置”，然后按下你想要的按键
-keymap.set	设置
-keymap.clear	清除
-keymap.none	无
-keymap.reset	全部恢复默认
-keymap.save	保存
-keymap.saved	快捷键已保存
-keymap.press_a_key	按下按键…（Esc 取消）
-keymap.cancelled	已取消捕获
-keymap.bound	{key} 现在是 {cmd}
-keymap.moved	{key} 现在是 {cmd}（原为 {old}）
-keymap.taken	{key} 原为 {cmd}；现已无快捷键
-keymap.cleared	已从 {cmd} 清除 {key}
-dlg.goto_hint	第 1–{n} 行
+edit.join_lines	合并行
+edit.split_lines	拆分行
+edit.transpose_lines	对调行
+edit.blank_above	在上方插入空行
+edit.blank_below	在下方插入空行
+edit.trim_trailing	删除行尾空格
+edit.trim_leading	删除行首空格
+edit.trim_both	删除行首和行尾空格
+edit.trim_all	删除所有空格
+edit.remove_empty	删除空行
+edit.remove_empty_blank	删除空行（含空白字符）
+edit.sort_lex_asc	按字典升序排序
+edit.sort_lex_desc	按字典降序排序
+edit.sort_caseless_asc	按字典升序排序（忽略大小写）
+edit.sort_locale_asc	按区域设置排序（自然顺序）
+edit.sort_int_asc	按整数升序排序
+edit.sort_int_desc	按整数降序排序
+edit.sort_dec_dot_asc	按小数（点）升序排序
+edit.sort_dec_comma_asc	按小数（逗号）升序排序
+edit.sort_length_asc	按长度升序排序
+edit.sort_length_desc	按长度降序排序
+edit.sort_reverse	反转行顺序
+edit.sort_random	随机排序
+edit.remove_consec_dupes	删除连续重复行
+edit.remove_any_dupes	删除重复行
+edit.uppercase	大写
+edit.lowercase	小写
+edit.invert_case	反转大小写
+edit.titlecase	单词首字母大写（强制）
+edit.titlecase_blend	单词首字母大写（混合）
+edit.sentencecase	句首大写（强制）
+edit.sentencecase_blend	句首大写（混合）
+edit.random_case	随机大小写
+edit.block_comment	添加/删除块注释
+edit.stream_comment	添加/删除流注释
+edit.insert_time	插入当前时间
+edit.insert_datetime	插入当前日期和时间
+edit.copy_full_path	复制完整路径
+edit.copy_file_name	复制文件名
+edit.copy_directory	复制目录
+edit.line_operations	行操作
+edit.blank_operations	空白操作
+edit.sort_lines	排序行
+edit.convert_case	转换大小写
+edit.comment	注释
+edit.insert	插入
+edit.copy_to_clipboard	复制到剪贴板
+msg.no_path_to_copy	没有可复制的内容：尚无文件
+msg.copied	已复制：{text}

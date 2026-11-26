@@ -1,64 +1,49 @@
-file.reload	Recharger depuis le disque
-dlg.disk_title	Fichier modifié sur le disque
-dlg.reload	Recharger
-dlg.keep	Garder mes modifications
-msg.reloaded	{n} fichier(s) rechargé(s) après modification sur le disque
-msg.reload_failed	Échec du rechargement : {error}
-msg.reload_no_path	Rien à recharger : aucun fichier
-view.split_vertical	Diviser en deux vues
-view.split_horizontal	Diviser en pile
-view.move_to_other	Déplacer vers l’autre vue
-view.close_other	Fermer l’autre vue
-view.switch_pane	Changer de volet
-fif.browse	…
-dlg.exit_title	Modifications non enregistrées
-dlg.save_all	Tout enregistrer
-status.no_highlight	pas de coloration : fichier trop volumineux
-msg.not_a_directory	N’est pas un dossier : {path}
-msg.scan_progress	{files} fichiers, {matches} correspondances
-msg.already_open	Déjà ouvert : {path}
-msg.cannot_open	Impossible d’ouvrir {path} : {error}
-msg.saved	{path} enregistré
-msg.save_failed	Échec de l’enregistrement : {error}
-msg.opened	{path} ouvert ({lang})
-msg.saved_n	{n} document(s) enregistré(s)
-msg.saved_n_failed	{n} enregistré(s), échec(s) : {errors}
-msg.encoding	Encodage : {name}
-msg.eol	Fins de ligne : {name}
-msg.language	Langage : {name}
-msg.editable	Modifiable
-msg.settings_path	Paramètres : {path}
-msg.session_restored	{n} document(s) restauré(s)
-msg.split_opened	Vue divisée : deux volets
-msg.split_closed	Vue unique
-msg.moved_to_other_view	Déplacé vers l’autre volet
-msg.udl_loaded	{n} langage(s) défini(s) par l’utilisateur chargé(s)
-msg.udl_broken	userDefineLang.xml : {error}
-tray.show_hide	Afficher / masquer MacPad++
-tray.new	Nouveau fichier
-tray.open	Ouvrir …
-tray.quit	Quitter
-settings.tray_icon	Afficher l’icône dans la barre
-settings.close_to_tray	Le bouton Fermer réduit dans la barre
-msg.tray_failed	Icône de barre indisponible : {error}
-msg.tray_ready	Icône de barre prête
-menu.plugins	Plugins
-msg.plugin_ran	Commande de plugin exécutée
-msg.plugin_failed	Cette commande de plugin ne peut pas s’exécuter ici
-tip.plugin_scintilla	nécessite Scintilla
-menu.shortcut_mapper	Raccourcis clavier …
-keymap.title	Raccourcis clavier
-keymap.hint	Cliquer sur Définir, puis presser les touches voulues
-keymap.set	Définir
-keymap.clear	Effacer
-keymap.none	aucun
-keymap.reset	Tout rétablir par défaut
-keymap.save	Enregistrer
-keymap.saved	Raccourcis enregistrés
-keymap.press_a_key	Presser une touche … (Échap annule)
-keymap.cancelled	Capture annulée
-keymap.bound	{key} est maintenant {cmd}
-keymap.moved	{key} est maintenant {cmd} (avant {old})
-keymap.taken	{key} était {cmd} ; sans raccourci désormais
-keymap.cleared	{key} retiré de {cmd}
-dlg.goto_hint	Ligne 1–{n}
+edit.join_lines	Joindre les lignes
+edit.split_lines	Diviser les lignes
+edit.transpose_lines	Transposer les lignes
+edit.blank_above	Insérer une ligne vide au-dessus
+edit.blank_below	Insérer une ligne vide en dessous
+edit.trim_trailing	Supprimer l’espace de fin
+edit.trim_leading	Supprimer l’espace de début
+edit.trim_both	Supprimer l’espace de début et de fin
+edit.trim_all	Supprimer tout l’espace
+edit.remove_empty	Supprimer les lignes vides
+edit.remove_empty_blank	Supprimer les lignes vides (espaces compris)
+edit.sort_lex_asc	Trier les lignes (lexicographique, croissant)
+edit.sort_lex_desc	Trier les lignes (lexicographique, décroissant)
+edit.sort_caseless_asc	Trier les lignes (sans distinction de casse)
+edit.sort_locale_asc	Trier les lignes (ordre naturel)
+edit.sort_int_asc	Trier les lignes (entier, croissant)
+edit.sort_int_desc	Trier les lignes (entier, décroissant)
+edit.sort_dec_dot_asc	Trier les lignes (décimale avec point, croissant)
+edit.sort_dec_comma_asc	Trier les lignes (décimale avec virgule, croissant)
+edit.sort_length_asc	Trier les lignes (longueur, croissant)
+edit.sort_length_desc	Trier les lignes (longueur, décroissant)
+edit.sort_reverse	Inverser l’ordre des lignes
+edit.sort_random	Trier les lignes aléatoirement
+edit.remove_consec_dupes	Supprimer les lignes consécutives en double
+edit.remove_any_dupes	Supprimer les lignes en double
+edit.uppercase	MAJUSCULES
+edit.lowercase	minuscules
+edit.invert_case	Inverser la casse
+edit.titlecase	Casse de titre (forcée)
+edit.titlecase_blend	Casse de titre (mixte)
+edit.sentencecase	Casse de phrase (forcée)
+edit.sentencecase_blend	Casse de phrase (mixte)
+edit.random_case	Casse aléatoire
+edit.block_comment	Ajouter/supprimer un commentaire de bloc
+edit.stream_comment	Ajouter/supprimer un commentaire de flux
+edit.insert_time	Insérer l’heure actuelle
+edit.insert_datetime	Insérer la date et l’heure actuelles
+edit.copy_full_path	Copier le chemin complet
+edit.copy_file_name	Copier le nom de fichier
+edit.copy_directory	Copier le dossier
+edit.line_operations	Opérations sur les lignes
+edit.blank_operations	Opérations sur les espaces
+edit.sort_lines	Trier les lignes
+edit.convert_case	Changer la casse
+edit.comment	Commentaire
+edit.insert	Insérer
+edit.copy_to_clipboard	Copier dans le presse-papiers
+msg.no_path_to_copy	Rien à copier : aucun fichier
+msg.copied	Copié : {text}

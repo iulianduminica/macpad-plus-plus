@@ -1,64 +1,49 @@
-file.reload	Von Disk neu laden
-dlg.disk_title	Datei auf der Disk geändert
-dlg.reload	Neu laden
-dlg.keep	Meine Änderungen behalten
-msg.reloaded	{n} Datei(en) wegen Änderungen auf der Disk neu geladen
-msg.reload_failed	Neu laden fehlgeschlagen: {error}
-msg.reload_no_path	Nichts neu zu laden: noch keine Datei
-view.split_vertical	In zwei Ansichten teilen
-view.split_horizontal	Gestapelt teilen
-view.move_to_other	In die andere Ansicht
-view.close_other	Andere Ansicht schließen
-view.switch_pane	Bereich wechseln
-fif.browse	…
-dlg.exit_title	Ungespeicherte Änderungen
-dlg.save_all	Alle speichern
-status.no_highlight	keine Hervorhebung: Datei zu groß
-msg.not_a_directory	Kein Ordner: {path}
-msg.scan_progress	{files} Dateien, {matches} Treffer
-msg.already_open	Bereits geöffnet: {path}
-msg.cannot_open	{path} kann nicht geöffnet werden: {error}
-msg.saved	{path} gespeichert
-msg.save_failed	Speichern fehlgeschlagen: {error}
-msg.opened	{path} geöffnet ({lang})
-msg.saved_n	{n} Dokument(e) gespeichert
-msg.saved_n_failed	{n} gespeichert, fehlgeschlagen: {errors}
-msg.encoding	Kodierung: {name}
-msg.eol	Zeilenumbrüche: {name}
-msg.language	Sprache: {name}
-msg.editable	Bearbeitbar
-msg.settings_path	Einstellungen: {path}
-msg.session_restored	{n} Dokument(e) wiederhergestellt
-msg.split_opened	Geteilte Ansicht: zwei Bereiche
-msg.split_closed	Einzelne Ansicht
-msg.moved_to_other_view	In den anderen Bereich verschoben
-msg.udl_loaded	{n} benutzerdefinierte Sprache(n) geladen
-msg.udl_broken	userDefineLang.xml: {error}
-tray.show_hide	MacPad++ anzeigen / ausblenden
-tray.new	Neue Datei
-tray.open	Öffnen …
-tray.quit	Beenden
-settings.tray_icon	Symbol im Infobereich anzeigen
-settings.close_to_tray	Schließen-Symbol minimiert in den Infobereich
-msg.tray_failed	Symbol im Infobereich nicht verfügbar: {error}
-msg.tray_ready	Symbol im Infobereich bereit
-menu.plugins	Plugins
-msg.plugin_ran	Plugin-Befehl ausgeführt
-msg.plugin_failed	Dieser Plugin-Befehl kann hier nicht ausgeführt werden
-tip.plugin_scintilla	braucht Scintilla
-menu.shortcut_mapper	Tastenkürzel …
-keymap.title	Tastenkürzel
-keymap.hint	Auf „Festlegen“ klicken, dann die gewünschten Tasten drücken
-keymap.set	Festlegen
-keymap.clear	Entfernen
-keymap.none	keine
-keymap.reset	Alle auf Standard zurücksetzen
-keymap.save	Speichern
-keymap.saved	Tastenkürzel gespeichert
-keymap.press_a_key	Taste drücken … (Escape bricht ab)
-keymap.cancelled	Eingabe abgebrochen
-keymap.bound	{key} ist jetzt {cmd}
-keymap.moved	{key} ist jetzt {cmd} (war {old})
-keymap.taken	{key} war {cmd}; hat jetzt kein Tastenkürzel
-keymap.cleared	{key} von {cmd} entfernt
-dlg.goto_hint	Zeile 1–{n}
+edit.join_lines	Zeilen verbinden
+edit.split_lines	Zeilen aufteilen
+edit.transpose_lines	Zeilen vertauschen
+edit.blank_above	Leere Zeile oberhalb einfügen
+edit.blank_below	Leere Zeile unterhalb einfügen
+edit.trim_trailing	Zeilende-Whitespace entfernen
+edit.trim_leading	Anfangs-Whitespace entfernen
+edit.trim_both	Whitespace am Zeilenanfang und -ende entfernen
+edit.trim_all	Gesamten Whitespace entfernen
+edit.remove_empty	Leere Zeilen entfernen
+edit.remove_empty_blank	Leere Zeilen entfernen (einschließlich Leerzeichen)
+edit.sort_lex_asc	Zeilen lexikografisch aufsteigend sortieren
+edit.sort_lex_desc	Zeilen lexikografisch absteigend sortieren
+edit.sort_caseless_asc	Zeilen sortieren (Groß-/Kleinschreibung ignorieren)
+edit.sort_locale_asc	Zeilen nach Gebietsschema sortieren (natürliche Reihenfolge)
+edit.sort_int_asc	Zeilen als Ganzzahl aufsteigend sortieren
+edit.sort_int_desc	Zeilen als Ganzzahl absteigend sortieren
+edit.sort_dec_dot_asc	Zeilen als Dezimalzahl (Punkt) aufsteigend sortieren
+edit.sort_dec_comma_asc	Zeilen als Dezimalzahl (Komma) aufsteigend sortieren
+edit.sort_length_asc	Zeilen nach Länge aufsteigend sortieren
+edit.sort_length_desc	Zeilen nach Länge absteigend sortieren
+edit.sort_reverse	Zeilenreihenfolge umkehren
+edit.sort_random	Zeilen zufällig sortieren
+edit.remove_consec_dupes	Aufeinanderfolgende doppelte Zeilen entfernen
+edit.remove_any_dupes	Doppelte Zeilen entfernen
+edit.uppercase	GROSSBUCHSTABEN
+edit.lowercase	kleinbuchstaben
+edit.invert_case	Groß-/Kleinschreibung umkehren
+edit.titlecase	Wortgroßschreibung (erzwungen)
+edit.titlecase_blend	Wortgroßschreibung (gemischt)
+edit.sentencecase	Satzgroßschreibung (erzwungen)
+edit.sentencecase_blend	Satzgroßschreibung (gemischt)
+edit.random_case	Zufällige Groß-/Kleinschreibung
+edit.block_comment	Blockkommentar hinzufügen/entfernen
+edit.stream_comment	Streamkommentar hinzufügen/entfernen
+edit.insert_time	Aktuelle Zeit einfügen
+edit.insert_datetime	Aktuelles Datum/Zeit einfügen
+edit.copy_full_path	Vollständigen Pfad in die Zwischenablage
+edit.copy_file_name	Dateinamen in die Zwischenablage
+edit.copy_directory	Ordner in die Zwischenablage
+edit.line_operations	Zeilenoperationen
+edit.blank_operations	Whitespace-Operationen
+edit.sort_lines	Zeilen sortieren
+edit.convert_case	Groß-/Kleinschreibung ändern
+edit.comment	Kommentar
+edit.insert	Einfügen
+edit.copy_to_clipboard	In die Zwischenablage
+msg.no_path_to_copy	Nichts zu kopieren: noch keine Datei
+msg.copied	Kopiert: {text}

@@ -1081,6 +1081,28 @@ impl MacPadApp {
 
     // ---- commands -------------------------------------------------------
 
+    /// The comment markers for the active document's language. Notepad++ takes
+    /// these from the lexer; we keep a table for the languages people actually
+    /// comment, and fall back to C-style.
+    fn comment_pair(&self) -> (&'static str, &'static str) {
+        let lang = self
+            .views
+            .get(self.active)
+            .map(|v| v.syntax_name.as_str())
+            .unwrap_or("");
+        match lang {
+            "Python" | "Ruby" | "Shell" | "Bash" | "Perl" | "R" | "YAML" | "TOML" | "Makefile"
+            | "CMake" | "Properties" => ("# ", "#-# #-#"),
+            "HTML" | "XML" | "PHP" | "ASP" => ("<!-- ", "<!-- -->"),
+            "SQL" | "Lua" | "Haskell" | "Ada" => ("-- ", "--[[ ]]"),
+            "C" | "C++" | "Java" | "JavaScript" | "TypeScript" | "Go" | "C#" | "Swift"
+            | "Kotlin" | "Scala" | "Rust" | "D" | "JSON" | "CSS" | "Less" | "SCSS" => {
+                ("// ", "/* */")
+            }
+            _ => ("// ", "/* */"),
+        }
+    }
+
     pub fn run(&mut self, ctx: &egui::Context, cmd: Command) {
         let now = Instant::now();
         let i = self.active;
@@ -1099,6 +1121,27 @@ impl MacPadApp {
             Command::Save => self.save_active(false),
             Command::SaveAs => self.save_active(true),
             Command::SaveAll => self.save_all(),
+            Command::LineOp(n) => {
+                let block = self.comment_pair();
+                let outcome = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| crate::linecommands::apply(d, n as usize, now, block));
+                match outcome {
+                    Some(crate::linecommands::Outcome::Copied(text)) => {
+                        ctx.copy_text(text.clone());
+                        if let Some(clip) = self.clipboard.as_mut() {
+                            let _ = clip.set_text(text.clone());
+                        }
+                        self.status = i18n::trf("msg.copied", &[("text", &text)]);
+                    }
+                    Some(crate::linecommands::Outcome::NoPath) => {
+                        self.status = i18n::t("msg.no_path_to_copy");
+                    }
+                    _ => {}
+                }
+                ctx.request_repaint();
+            }
             Command::Reload => self.reload_doc(i, ctx),
             Command::Close => {
                 self.request_close(i);
@@ -1345,6 +1388,23 @@ impl MacPadApp {
         let recent = self.settings.recent_files.clone();
         let langs = i18n::Translator::available(&i18n::locale_dirs());
         let ui_lang = self.settings.language.clone();
+        // The Edit submenus are built from the command table, so a command
+        // cannot have a menu entry without a shortcut id, or the reverse. The
+        // labels and chords are read out here, indexed by command, because the
+        // menu closure owns `cmds` mutably.
+        let line_cmds: Vec<(String, String)> = crate::linecommands::COMMANDS
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let accel = self
+                    .keymap
+                    .accels_for(Command::LineOp(i as u16))
+                    .first()
+                    .map(|a| a.format())
+                    .unwrap_or_default();
+                (i18n::t(c.label), accel)
+            })
+            .collect();
         egui::TopBottomPanel::top("menubar").show(ctx, |ui| {
             egui::containers::menu::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button(i18n::t("menu.file"), |ui| {
@@ -1428,6 +1488,28 @@ impl MacPadApp {
                         cmds,
                         Command::Outdent,
                     );
+                    for (group, key) in [
+                        (crate::linecommands::Group::LineOps, "edit.line_operations"),
+                        (
+                            crate::linecommands::Group::BlankOps,
+                            "edit.blank_operations",
+                        ),
+                        (crate::linecommands::Group::Sort, "edit.sort_lines"),
+                        (crate::linecommands::Group::Case, "edit.convert_case"),
+                        (crate::linecommands::Group::Comment, "edit.comment"),
+                        (crate::linecommands::Group::Insert, "edit.insert"),
+                        (
+                            crate::linecommands::Group::Clipboard,
+                            "edit.copy_to_clipboard",
+                        ),
+                    ] {
+                        ui.menu_button(i18n::t(key), |ui| {
+                            for (i, _) in crate::linecommands::in_group(group) {
+                                let (label, accel) = &line_cmds[i];
+                                item(ui, label.clone(), accel, cmds, Command::LineOp(i as u16));
+                            }
+                        });
+                    }
                     ui.separator();
                     item(ui, i18n::t("edit.find"), "Ctrl+F", cmds, Command::Find);
                     item(

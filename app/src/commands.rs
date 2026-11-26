@@ -24,6 +24,11 @@ pub enum Command {
     Close,
     Exit,
 
+    /// One of the Edit-menu text operations, indexed into the table in
+    /// `linecommands`. One variant for 35 commands, so the menu, the shortcut
+    /// mapper and the dispatcher all read the same table.
+    LineOp(u16),
+
     Undo,
     Redo,
     Cut,
@@ -83,6 +88,13 @@ impl fmt::Display for Command {
             Self::Save => "Save",
             Self::SaveAs => "Save As",
             Self::SaveAll => "Save All",
+            Self::LineOp(i) => {
+                let key = crate::linecommands::COMMANDS
+                    .get(*i as usize)
+                    .map(|c| c.label)
+                    .unwrap_or("unknown");
+                crate::i18n::english_text(key).unwrap_or(key)
+            }
             Self::Reload => "Reload",
             Self::Close => "Close",
             Self::Exit => "Exit",

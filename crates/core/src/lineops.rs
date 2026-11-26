@@ -1,0 +1,644 @@
+//! Whole-line text operations: Notepad++'s Edit ▸ Line Operations, Blank
+//! Operations, Sort Lines and Convert Case menus.
+//!
+//! Every function here is pure: it takes the text of the region the command
+//! applies to and returns the replacement. That keeps the undo story in one
+//! place — `Document::apply_line_op` wraps a swap in a single transaction, so
+//! "Sort Lines" is one undo step, as it is in Notepad++ — and makes each
+//! operation testable on a string, with no document, caret or widget involved.
+//!
+//! Offsets in this crate are character offsets, not bytes.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// How to order lines. Notepad++ offers all of these under Edit ▸ Sort Lines.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum SortMode {
+    LexicographicAsc,
+    LexicographicDesc,
+    CaselessAsc,
+    CaselessDesc,
+    /// Natural order: digit runs compare as numbers, so `item2` precedes
+    /// `item10`. This is what a "locale" sort means to users.
+    LocaleAsc,
+    LocaleDesc,
+    IntegerAsc,
+    IntegerDesc,
+    DecimalDotAsc,
+    DecimalDotDesc,
+    DecimalCommaAsc,
+    DecimalCommaDesc,
+    LengthAsc,
+    LengthDesc,
+    Reverse,
+    Random,
+}
+
+/// Split into lines, remembering whether the text ended with a terminator, so
+/// the result can keep the same shape.
+fn split_keep_tail(text: &str) -> (Vec<String>, bool) {
+    let tail = text.ends_with('\n');
+    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    if tail {
+        lines.pop(); // the split leaves an empty piece after the last \n
+    }
+    (lines, tail)
+}
+
+fn join(lines: &[String], tail: bool) -> String {
+    // Nothing left after the operation (every line removed) means an empty
+    // region, not a lone newline.
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut out = lines.join("\n");
+    if tail {
+        out.push('\n');
+    }
+    out
+}
+
+/// The leading integer of a line, ignoring leading whitespace. `None` when the
+/// line does not start with a number.
+fn leading_int(line: &str) -> Option<i64> {
+    let s = line.trim_start();
+    let end = s
+        .find(|c: char| !(c.is_ascii_digit() || (c == '-' || c == '+')))
+        .unwrap_or(s.len());
+    s[..end].parse::<i64>().ok()
+}
+
+/// The leading decimal, with the decimal separator given.
+fn leading_decimal(line: &str, comma: bool) -> Option<f64> {
+    let s = line.trim_start();
+    let sep = if comma { ',' } else { '.' };
+    let end = s
+        .find(|c: char| {
+            !(c.is_ascii_digit() || c == sep || c == '-' || c == '+' || c == 'e' || c == 'E')
+        })
+        .unwrap_or(s.len());
+    // Rust's parser wants a dot; a comma-separated number is rewritten first.
+    let raw = s[..end].replace(sep, ".");
+    raw.parse::<f64>().ok()
+}
+
+/// Compare digit runs as numbers: `item2` < `item10`.
+fn natural(a: &str, b: &str) -> std::cmp::Ordering {
+    let mut ai = a.chars().peekable();
+    let mut bi = b.chars().peekable();
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) => {
+                if x.is_ascii_digit() && y.is_ascii_digit() {
+                    let na: String =
+                        std::iter::from_fn(|| ai.next_if(char::is_ascii_digit)).collect();
+                    let nb: String =
+                        std::iter::from_fn(|| bi.next_if(char::is_ascii_digit)).collect();
+                    match na.parse::<u128>().ok().cmp(&nb.parse::<u128>().ok()) {
+                        std::cmp::Ordering::Equal => continue,
+                        o => return o,
+                    }
+                }
+                ai.next();
+                bi.next();
+                match x.cmp(&y) {
+                    std::cmp::Ordering::Equal => continue,
+                    o => return o,
+                }
+            }
+        }
+    }
+}
+
+/// Sort the lines of `text`. A stable sort keeps equal lines in their original
+/// order, which is what users expect from a sort.
+pub fn sort_lines(text: &str, mode: SortMode) -> String {
+    let (mut lines, tail) = split_keep_tail(text);
+    match mode {
+        SortMode::Reverse => lines.reverse(),
+        SortMode::Random => {
+            // No RNG dependency: seed a xorshift with the clock, which is all
+            // a "sort randomly" command needs.
+            let mut state = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0x2545_F491_4F6C_DD1D);
+            if state == 0 {
+                state = 0x9E37_79B9_7F4A_7C15;
+            }
+            for i in (1..lines.len()).rev() {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let j = (state % (i as u64 + 1)) as usize;
+                lines.swap(i, j);
+            }
+        }
+        _ => {
+            lines.sort_by(|a, b| match mode {
+                SortMode::LexicographicAsc | SortMode::LexicographicDesc => a.cmp(b),
+                SortMode::CaselessAsc | SortMode::CaselessDesc => {
+                    natural(&a.to_lowercase(), &b.to_lowercase()).then_with(|| a.cmp(b))
+                }
+                SortMode::LocaleAsc | SortMode::LocaleDesc => natural(a, b),
+                SortMode::IntegerAsc | SortMode::IntegerDesc => leading_int(a)
+                    .unwrap_or(0)
+                    .cmp(&leading_int(b).unwrap_or(0))
+                    .then_with(|| a.cmp(b)),
+                SortMode::DecimalDotAsc | SortMode::DecimalDotDesc => {
+                    decimal_cmp(leading_decimal(a, false), leading_decimal(b, false))
+                        .then_with(|| a.cmp(b))
+                }
+                SortMode::DecimalCommaAsc | SortMode::DecimalCommaDesc => {
+                    decimal_cmp(leading_decimal(a, true), leading_decimal(b, true))
+                        .then_with(|| a.cmp(b))
+                }
+                SortMode::LengthAsc | SortMode::LengthDesc => a
+                    .chars()
+                    .count()
+                    .cmp(&b.chars().count())
+                    .then_with(|| a.cmp(b)),
+                _ => std::cmp::Ordering::Equal,
+            });
+        }
+    }
+    if matches!(
+        mode,
+        SortMode::LexicographicDesc
+            | SortMode::CaselessDesc
+            | SortMode::LocaleDesc
+            | SortMode::IntegerDesc
+            | SortMode::DecimalDotDesc
+            | SortMode::DecimalCommaDesc
+            | SortMode::LengthDesc
+    ) {
+        lines.reverse();
+    }
+    join(&lines, tail)
+}
+
+fn decimal_cmp(a: Option<f64>, b: Option<f64>) -> std::cmp::Ordering {
+    let z = |v: Option<f64>| v.unwrap_or(0.0);
+    z(a).partial_cmp(&z(b)).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+/// Drop lines that repeat the line directly above them.
+pub fn remove_consecutive_duplicate_lines(text: &str) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    for line in lines {
+        if out.last().is_some_and(|last: &String| *last == line) {
+            continue;
+        }
+        out.push(line);
+    }
+    join(&out, tail)
+}
+
+/// Keep the first of each repeated line, wherever it appears.
+pub fn remove_any_duplicate_lines(text: &str) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let mut seen = std::collections::HashSet::with_capacity(lines.len());
+    let out: Vec<String> = lines
+        .into_iter()
+        .filter(|l| seen.insert(l.clone()))
+        .collect();
+    join(&out, tail)
+}
+
+/// Join the lines into one, removing the terminators between them. Notepad++
+/// joins without inserting anything; a caret in the middle keeps its position
+/// at the first join.
+pub fn join_lines(text: &str) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let mut out = lines.join("");
+    if tail {
+        out.push('\n');
+    }
+    out
+}
+
+/// Insert an empty line above the block.
+pub fn insert_blank_above(text: &str) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let mut out = String::from("\n");
+    out.push_str(&lines.join("\n"));
+    if tail {
+        out.push('\n');
+    }
+    out
+}
+
+/// Insert an empty line below the block.
+pub fn insert_blank_below(text: &str) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let mut out = lines.join("\n");
+    out.push('\n');
+    if tail {
+        // The block ended with a terminator, so the new blank line needs one
+        // of its own to stay a line.
+        out.push('\n');
+    }
+    out
+}
+
+/// Remove lines with nothing on them. `blank_too` also removes lines that hold
+/// only spaces and tabs.
+pub fn remove_empty_lines(text: &str, blank_too: bool) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let out: Vec<String> = lines
+        .into_iter()
+        .filter(|l| {
+            if blank_too {
+                !l.trim().is_empty()
+            } else {
+                !l.is_empty()
+            }
+        })
+        .collect();
+    join(&out, tail)
+}
+
+fn map_lines(text: &str, f: impl Fn(&str) -> String) -> String {
+    let (lines, tail) = split_keep_tail(text);
+    let out: Vec<String> = lines.iter().map(|l| f(l)).collect();
+    join(&out, tail)
+}
+
+pub fn trim_trailing(text: &str) -> String {
+    map_lines(text, |l| {
+        let end = l.trim_end().len();
+        l[..end].to_string()
+    })
+}
+
+pub fn trim_leading(text: &str) -> String {
+    map_lines(text, |l| {
+        let start = l.len() - l.trim_start().len();
+        l[start..].to_string()
+    })
+}
+
+/// Trim the leading and trailing whitespace of each line.
+pub fn trim_both(text: &str) -> String {
+    map_lines(text, |l| l.trim().to_string())
+}
+
+/// Remove every space and tab. Notepad++ calls this "Trim All Space".
+pub fn trim_all(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_ascii_whitespace() || *c == '\n')
+        .collect()
+}
+
+pub fn uppercase(text: &str) -> String {
+    text.chars().flat_map(char::to_uppercase).collect()
+}
+
+pub fn lowercase(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
+pub fn invert_case(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            let up: String = c.to_uppercase().collect();
+            let low: String = c.to_lowercase().collect();
+            // A char whose uppercase form is itself is already upper (or has no
+            // case at all), so in that case the lowercase form is the flip.
+            if up == c.to_string() && low != c.to_string() {
+                low
+            } else {
+                up
+            }
+        })
+        .collect()
+}
+
+fn is_word_start(text: &str, i: usize) -> bool {
+    !text[..i]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphabetic())
+}
+
+/// "Proper case": the first letter of every word upper, the rest lower.
+pub fn titlecase(text: &str, blend: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.char_indices() {
+        if c.is_alphabetic() && is_word_start(text, i) {
+            out.extend(c.to_uppercase());
+        } else if blend {
+            out.push(c);
+        } else {
+            out.extend(c.to_lowercase());
+        }
+    }
+    out
+}
+
+/// "Sentence case": the first letter of each sentence upper.
+pub fn sentencecase(text: &str, blend: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at_start = true;
+    for c in text.chars() {
+        if at_start && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+            at_start = false;
+        } else {
+            if blend {
+                out.push(c);
+            } else if c.is_alphabetic() {
+                out.extend(c.to_lowercase());
+            } else {
+                out.push(c);
+            }
+            if matches!(c, '.' | '!' | '?' | '\n') {
+                at_start = true;
+            }
+        }
+    }
+    out
+}
+
+pub fn random_case(text: &str) -> String {
+    let mut state = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1);
+    text.chars()
+        .map(|c| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            if state & 1 == 1 {
+                c.to_uppercase().collect::<String>()
+            } else {
+                c.to_lowercase().collect::<String>()
+            }
+        })
+        .collect()
+}
+
+/// Prefix every line with a comment marker, or remove it where every line has
+/// one. Notepad++ uses the language's own comment characters.
+pub fn toggle_block_comment(text: &str, prefix: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let non_empty: Vec<&&str> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
+    let all_commented = !non_empty.is_empty()
+        && non_empty
+            .iter()
+            .all(|l| l.trim_start().starts_with(prefix.trim_end()));
+    if all_commented {
+        map_lines(text, |l| {
+            let t = l.trim_start();
+            if t.starts_with(prefix.trim_end()) {
+                let pad = l.len() - t.len();
+                let rest = &t[prefix.trim_end().len()..];
+                let rest = rest.strip_prefix(' ').unwrap_or(rest);
+                format!("{}{}", &l[..pad], rest)
+            } else {
+                l.to_string()
+            }
+        })
+    } else {
+        map_lines(text, |l| {
+            if l.trim().is_empty() {
+                l.to_string()
+            } else {
+                format!("{prefix}{l}")
+            }
+        })
+    }
+}
+
+/// Wrap the block in a stream comment, or unwrap it if it already is one.
+pub fn toggle_stream_comment(text: &str, open: &str, close: &str) -> String {
+    let body = text.strip_suffix('\n');
+    let tail = if body.is_some() { "\n" } else { "" };
+    let core = body.unwrap_or(text);
+    let trimmed = core.trim();
+    if trimmed.starts_with(open) && trimmed.ends_with(close) {
+        let inner = &trimmed[open.len()..trimmed.len() - close.len()];
+        format!("{}{}", inner.trim(), tail)
+    } else {
+        format!("{open}{}{close}{}", core.trim(), tail)
+    }
+}
+
+/// Split every line at column `col`, as Notepad++'s Split Lines does at the
+/// caret. A line shorter than `col` is left alone.
+pub fn split_lines_at(text: &str, col: usize) -> String {
+    map_lines(text, |l| {
+        let chars: Vec<char> = l.chars().collect();
+        if col == 0 || col >= chars.len() {
+            return l.to_string();
+        }
+        let head: String = chars[..col].iter().collect();
+        let tail: String = chars[col..].iter().collect();
+        format!("{head}\n{tail}")
+    })
+}
+
+/// Swap the block's lines with the line below (Notepad++'s Transpose).
+pub fn transpose_lines(text: &str) -> String {
+    let (mut lines, tail) = split_keep_tail(text);
+    if lines.len() >= 2 {
+        lines.swap(0, 1);
+    }
+    join(&lines, tail)
+}
+
+/// Notepad++'s two date/time formats, in the user's local time. Building this
+/// from `SystemTime` by hand gives UTC, which is not what a user typing
+/// Ctrl+F5 expects, so the system's timezone comes from chrono's clock.
+pub fn datetime(short: bool) -> String {
+    let now = chrono::Local::now();
+    if short {
+        now.format("%Y-%m-%d %H:%M").to_string()
+    } else {
+        now.format("%a %b %d %H:%M:%S %Y").to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorts_lexicographically_and_keeps_the_trailing_newline() {
+        assert_eq!(
+            sort_lines("b\na\nc\n", SortMode::LexicographicAsc),
+            "a\nb\nc\n"
+        );
+        assert_eq!(sort_lines("b\na\nc", SortMode::LexicographicAsc), "a\nb\nc");
+        assert_eq!(sort_lines("b\na\n", SortMode::LexicographicDesc), "b\na\n");
+    }
+
+    #[test]
+    fn caseless_sort_ignores_case_and_is_stable_on_ties() {
+        assert_eq!(sort_lines("B\na\nA\n", SortMode::CaselessAsc), "A\na\nB\n");
+    }
+
+    #[test]
+    fn natural_sort_orders_digit_runs_as_numbers() {
+        assert_eq!(
+            sort_lines("item10\nitem2\nitem1\n", SortMode::LocaleAsc),
+            "item1\nitem2\nitem10\n"
+        );
+    }
+
+    #[test]
+    fn integer_sort_reads_the_leading_number() {
+        assert_eq!(
+            sort_lines("10 b\n9 a\n2 z\n", SortMode::IntegerAsc),
+            "2 z\n9 a\n10 b\n"
+        );
+        // A line with no number sorts as zero.
+        assert_eq!(sort_lines("5\nx\n", SortMode::IntegerAsc), "x\n5\n");
+    }
+
+    #[test]
+    fn decimal_sort_accepts_a_comma_separator() {
+        assert_eq!(
+            sort_lines("2,5\n1,25\n10,0\n", SortMode::DecimalCommaAsc),
+            "1,25\n2,5\n10,0\n"
+        );
+        assert_eq!(
+            sort_lines("2.5\n1.25\n", SortMode::DecimalDotAsc),
+            "1.25\n2.5\n"
+        );
+    }
+
+    #[test]
+    fn length_sort_is_by_character_count() {
+        assert_eq!(
+            sort_lines("three\na\nbb\n", SortMode::LengthAsc),
+            "a\nbb\nthree\n"
+        );
+    }
+
+    #[test]
+    fn reverse_reorders_and_random_is_a_permutation() {
+        assert_eq!(sort_lines("a\nb\nc\n", SortMode::Reverse), "c\nb\na\n");
+        let shuffled = sort_lines("a\nb\nc\nd\n", SortMode::Random);
+        let mut lines: Vec<&str> = shuffled.split('\n').filter(|l| !l.is_empty()).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, vec!["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn duplicate_removal_covers_both_kinds() {
+        assert_eq!(
+            remove_consecutive_duplicate_lines("a\na\nb\na\n"),
+            "a\nb\na\n"
+        );
+        assert_eq!(remove_any_duplicate_lines("a\nb\na\nb\n"), "a\nb\n");
+    }
+
+    #[test]
+    fn join_and_blank_line_insertion() {
+        assert_eq!(join_lines("ab\ncd\n"), "abcd\n");
+        assert_eq!(insert_blank_above("a\n"), "\na\n");
+        assert_eq!(insert_blank_below("a\n"), "a\n\n");
+        assert_eq!(insert_blank_below("a"), "a\n");
+    }
+
+    #[test]
+    fn empty_line_removal_respects_the_blank_option() {
+        assert_eq!(remove_empty_lines("a\n\nb\n", false), "a\nb\n");
+        assert_eq!(remove_empty_lines("a\n  \nb\n", false), "a\n  \nb\n");
+        assert_eq!(remove_empty_lines("a\n  \nb\n", true), "a\nb\n");
+    }
+
+    #[test]
+    fn trimming_covers_every_notepad_variant() {
+        assert_eq!(trim_trailing("a  \nb\t\n"), "a\nb\n");
+        assert_eq!(trim_leading("  a\n"), "a\n");
+        assert_eq!(trim_both("  a  \n"), "a\n");
+        assert_eq!(trim_all("a b\tc\n"), "abc\n");
+    }
+
+    #[test]
+    fn case_operations_follow_unicode_not_ascii() {
+        assert_eq!(uppercase("straße\n"), "STRASSE\n");
+        assert_eq!(lowercase("STRASSE\n"), "strasse\n");
+        assert_eq!(invert_case("aBc\n"), "AbC\n");
+        assert_eq!(titlecase("hello wide WORLD", false), "Hello Wide World");
+        // Blend leaves the rest of the word as it was.
+        assert_eq!(titlecase("hELLO wORLD", true), "HELLO WORLD");
+        assert_eq!(
+            sentencecase("hello. WORLD. how are YOU?", false),
+            "Hello. World. How are you?"
+        );
+        let mixed = random_case("abcdef");
+        assert!(mixed.chars().any(|c| c.is_uppercase()));
+        assert!(mixed.chars().any(|c| c.is_lowercase()));
+    }
+
+    #[test]
+    fn comments_toggle_both_ways_and_skip_blank_lines() {
+        assert_eq!(toggle_block_comment("a\nb\n", "// "), "// a\n// b\n");
+        assert_eq!(toggle_block_comment("// a\n// b\n", "// "), "a\nb\n");
+        assert_eq!(toggle_block_comment("a\n\nb\n", "// "), "// a\n\n// b\n");
+        // Mixed: not every line is commented, so the whole block gets the prefix.
+        assert_eq!(toggle_block_comment("// a\nb\n", "// "), "// // a\n// b\n");
+        assert_eq!(toggle_stream_comment("a", "/*", "*/"), "/*a*/");
+        assert_eq!(toggle_stream_comment("/*a*/", "/*", "*/"), "a");
+    }
+
+    #[test]
+    fn split_lines_inserts_a_break_at_the_given_column() {
+        assert_eq!(
+            split_lines_at("abcdef\nabcdefgh\n", 3),
+            "abc\ndef\nabc\ndefgh\n"
+        );
+        // Short lines are untouched, and column 0 splits nothing.
+        assert_eq!(split_lines_at("ab\n", 5), "ab\n");
+        assert_eq!(split_lines_at("ab\n", 0), "ab\n");
+        // Counts characters, not bytes.
+        assert_eq!(split_lines_at("aébc\n", 2), "aé\nbc\n");
+    }
+
+    #[test]
+    fn transpose_swaps_the_first_two_lines() {
+        assert_eq!(transpose_lines("a\nb\nc\n"), "b\na\nc\n");
+        assert_eq!(transpose_lines("only\n"), "only\n");
+    }
+
+    #[test]
+    fn date_time_formats_are_shaped_like_notepad_s() {
+        let short = datetime(true);
+        // 2026-11-26 11:17
+        assert_eq!(short.len(), 16, "short form: {short}");
+        assert_eq!(&short[4..5], "-");
+        assert_eq!(&short[10..11], " ");
+        let long = datetime(false);
+        // Thu Jan 01 00:00:00 1970 style: weekday, month, day, time, year.
+        assert!(long.contains(' '), "long form: {long}");
+        assert!(long.len() > 20);
+    }
+
+    #[test]
+    fn operations_are_idempotent_where_they_should_be() {
+        let once = trim_trailing("a  \nb  \n");
+        assert_eq!(trim_trailing(&once), once);
+        let sorted = sort_lines("c\na\nb\n", SortMode::LexicographicAsc);
+        assert_eq!(sort_lines(&sorted, SortMode::LexicographicAsc), sorted);
+        let deduped = remove_any_duplicate_lines("a\nb\na\n");
+        assert_eq!(remove_any_duplicate_lines(&deduped), deduped);
+    }
+
+    #[test]
+    fn operations_on_a_single_line_region_do_nothing_harmful() {
+        assert_eq!(
+            sort_lines("one line\n", SortMode::LexicographicAsc),
+            "one line\n"
+        );
+        assert_eq!(join_lines("one line\n"), "one line\n");
+        assert_eq!(remove_empty_lines("\n", false), "");
+    }
+}

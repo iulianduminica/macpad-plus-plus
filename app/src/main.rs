@@ -15,6 +15,7 @@ mod commands;
 mod find;
 mod i18n;
 mod keymap;
+mod linecommands;
 mod session;
 mod settings;
 mod split;

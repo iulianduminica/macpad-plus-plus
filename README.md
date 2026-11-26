@@ -106,21 +106,68 @@ checked without a runner.
 The tree is under git with a single initial commit; push it to GitHub (a fork of
 notepad-plus-plus) to run the workflow.
 
+## Edit-menu operations
+
+Notepad++'s Edit menu, in full: **Line Operations**, **Blank Operations**,
+**Sort Lines**, **Convert Case**, **Comment**, **Insert**, **Copy to Clipboard**
+— 35 commands. They live in one table (`app/src/linecommands.rs`), and the menu,
+the shortcut mapper and the dispatcher all read from it, so a command cannot
+have a menu entry without a shortcut id, or the reverse. The transforms are
+plain string functions in `macpad-core`'s `lineops`, which is where they are
+tested.
+
+The region a command applies to follows Notepad++:
+
+- **Sort and duplicate removal** take the **whole document** when nothing is
+  selected. Sorting the caret's single line is meaningless, and this is what
+  `Alt+Shift+K` on a file is for.
+- **Everything else** takes the **caret's line** with no selection, which is
+  what makes "Trim Trailing Space" useful with the caret sitting in a line, and
+  the **selected lines** with a selection.
+- **Split Lines** splits at the caret's column.
+
+Each command is **one undo step**: sorting 200k lines is undone by a single
+Ctrl+Z. A test asserts this for every command in the table, and another asserts
+that every command actually changes a buffer that gives it work to do — that
+test caught `split_lines` wired to the wrong function.
+
+Sort covers lexicographic, case-insensitive, **locale as natural order**
+(`item2` before `item10`), integer, decimal with dot or comma, length, reverse
+and random. Case covers upper, lower, invert, proper (force and blend),
+sentence (force and blend) and random, using Unicode mappings — `straße`
+uppercases to `STRASSE`, as it should. Comments use the language's own markers
+(`//`, `#`, `--`, `<!-- -->`) chosen from the detected language.
+
+**Insert Current Time** (`Ctrl+F5`) and **Insert Current Date/Time**
+(`Ctrl+Shift+F5`) insert **local** time. Building the format from
+`SystemTime` gives UTC, which is not what a user expects from that key, so the
+timezone comes from chrono's clock — the only thing that dependency is used
+for, with default features off.
+
+Accelerators follow Notepad++ where its defaults are well known (`Ctrl+D`
+duplicate, `Alt+Up/Down` move line, `Ctrl+J` join, `Alt+Shift+D` remove
+duplicates, `Alt+Shift+K/J` sort, `Ctrl+Shift+U/M` case). Where upstream's
+default is not settled, the table binds nothing and the Shortcut Mapper is
+there. The upstream checkout this project was built against has no accelerator
+table, so the bindings are ours, listed in the mapper — not guessed at.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
 
 | | before | after |
 |---|---|---|
-| `macpad.exe` | 8,193,024 | **7,680,512** |
-| installed footprint (exe + dictionaries + docs) | 8,281,046 | **7,768,550 (7.4 MB)** |
-| portable zip | 4,073,512 | **3,896,872** |
-| NSIS installer | 3,230,718 | **3,138,830 (3.0 MB)** |
+| `macpad.exe` | 8,193,024 | **7,828,480** |
+| installed footprint (exe + dictionaries + docs) | 8,281,046 | **7,926,407 (7.6 MB)** |
+| portable zip | 4,073,512 | **3,963,186** |
+| NSIS installer | 3,230,718 | **3,187,779 (3.0 MB)** |
 | keystroke on a 200k-line file | 0.236 ms | 0.247 ms |
 | Find Next | 0.026 ms | 0.028 ms |
 
 Notepad++ installs about 20 MB and ships a ~4.7 MB installer, so MacPad++ is
-**37% of the installed size and 67% of the installer**.
+**38% of the installed size and 68% of the installer**. The "after" column
+already includes the 35 Edit-menu operations and chrono (+148 KB), which came
+after the profile work.
 
 What got there: `lto = "fat"` (from `thin`) and `debug = 0` in the release
 profile, and listing eframe's features explicitly instead of taking its
@@ -560,6 +607,21 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
+- **Notepad++ features not implemented yet.** The Edit menu is now complete;
+  the rest of the app is not. Still missing, roughly in the order users miss
+  them: the **macro recorder** (Ctrl+M record/run/save/playback); **rectangular
+  selection, the column editor (Alt+C) and multi-caret editing**
+  (`Ctrl+drag`, Select All That Matches); **Search ▸ Mark** (highlight all
+  matches, and the marked-line operations built on it) and **incremental
+  search**; **Function List** and **Document Map**; **code folding**;
+  **Run (F5)**; the **Style Configurator**; **Print** and **export to
+  HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
+  Base64, binary and hex**; the **character panel** and **clipboard history**;
+  **auto-completion and call tips**; **bracket matching**, **indent guides**,
+  **current-line highlight**, **overwrite (OVR) mode**, **synchronised
+  scrolling**, **Ctrl+click to open a URL**; **portable (local-config) mode**;
+  and the **Speech** utility. The plugin ABI is a documented best-effort shim,
+  not full plugin support.
 - The tray's **restore** click has not been exercised by automation: a tray icon
   may sit in Explorer's overflow, so synthesising that click is unreliable. The
   icon is built, close-to-tray hides the window (verified with `IsWindowVisible`

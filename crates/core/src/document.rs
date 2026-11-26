@@ -251,6 +251,57 @@ impl Document {
         }
     }
 
+    /// The range a whole-line operation applies to: the lines the selection
+    /// covers, or the caret's line when there is no selection. That is
+    /// Notepad++'s rule, and it is why "Sort Lines" with the caret sitting in
+    /// one line sorts just that line.
+    pub fn line_op_region(&self) -> Range<usize> {
+        let lines = self.selected_line_range();
+        let ix = self.rope.line_index();
+        let start = ix.starts.get(lines.start).copied().unwrap_or(0);
+        let end = ix
+            .starts
+            .get(lines.end)
+            .copied()
+            .unwrap_or(self.rope.len())
+            .min(self.rope.len());
+        start..end
+    }
+
+    /// Replace the text in `range` with `op(text)` as one undo step.
+    pub fn apply_op_to_range(
+        &mut self,
+        range: Range<usize>,
+        op: impl Fn(&str) -> String,
+        now: Instant,
+    ) {
+        if range.is_empty() {
+            return;
+        }
+        let src = self.rope.slice(range.clone());
+        let out = op(&src);
+        if out == src {
+            return;
+        }
+        let mut txn = Transaction::new();
+        txn.push(Edit::deletion(range.start, src));
+        txn.push(Edit::insertion(range.start, out.clone()));
+        let caret = range.start + out.chars().count();
+        self.apply_transaction(txn, caret, now);
+    }
+
+    /// Run a whole-line operation over [`line_op_region`] as one undo step,
+    /// leaving the caret at the end of the result.
+    pub fn apply_line_op(&mut self, op: impl Fn(&str) -> String, now: Instant) {
+        let range = self.line_op_region();
+        self.apply_op_to_range(range, op, now);
+    }
+
+    /// Insert the current date or time at the caret, as Notepad++ does.
+    pub fn insert_datetime(&mut self, short: bool, now: Instant) {
+        self.insert_text(&crate::lineops::datetime(short), now);
+    }
+
     pub fn goto_line(&mut self, line: usize) {
         let line = line.min(self.line_count().saturating_sub(1));
         self.set_caret(self.rope.line_start(line).unwrap_or(0));

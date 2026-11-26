@@ -27,6 +27,13 @@ pub struct LocaleFile {
     pub strings: HashMap<String, String>,
 }
 
+/// The English text for a key, straight from the built-in table. `Display` for
+/// a command uses this so a command's name is stable in English no matter what
+/// language the UI is in — the shortcuts file and the mapper's `{cmd}` text.
+pub fn english_text(key: &str) -> Option<&'static str> {
+    ENGLISH.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
 /// One language's strings, with English underneath as a fallback.
 #[derive(Clone, Debug, Default)]
 pub struct Translator {
@@ -240,6 +247,79 @@ const ENGLISH: &[(&str, &str)] = &[
     ("file.close", "Close"),
     ("file.exit", "Exit"),
     ("edit.undo", "Undo"),
+    ("edit.join_lines", "Join Lines"),
+    ("edit.split_lines", "Split Lines"),
+    ("edit.transpose_lines", "Transpose Lines"),
+    ("edit.blank_above", "Insert Empty Line Above"),
+    ("edit.blank_below", "Insert Empty Line Below"),
+    ("edit.trim_trailing", "Trim Trailing Space"),
+    ("edit.trim_leading", "Trim Leading Space"),
+    ("edit.trim_both", "Trim Leading and Trailing Space"),
+    ("edit.trim_all", "Trim All Space"),
+    ("edit.remove_empty", "Remove Empty Lines"),
+    (
+        "edit.remove_empty_blank",
+        "Remove Empty Lines (Containing Blank Characters)",
+    ),
+    (
+        "edit.sort_lex_asc",
+        "Sort Lines Lexicographically Ascending",
+    ),
+    (
+        "edit.sort_lex_desc",
+        "Sort Lines Lexicographically Descending",
+    ),
+    (
+        "edit.sort_caseless_asc",
+        "Sort Lines Lexicographically Ascending (Case Insensitive)",
+    ),
+    (
+        "edit.sort_locale_asc",
+        "Sort Lines by Locale (Natural Order)",
+    ),
+    ("edit.sort_int_asc", "Sort Lines by Integer Ascending"),
+    ("edit.sort_int_desc", "Sort Lines by Integer Descending"),
+    (
+        "edit.sort_dec_dot_asc",
+        "Sort Lines by Decimal (Dot) Ascending",
+    ),
+    (
+        "edit.sort_dec_comma_asc",
+        "Sort Lines by Decimal (Comma) Ascending",
+    ),
+    ("edit.sort_length_asc", "Sort Lines by Length Ascending"),
+    ("edit.sort_length_desc", "Sort Lines by Length Descending"),
+    ("edit.sort_reverse", "Reverse the Order of Lines"),
+    ("edit.sort_random", "Sort Lines Randomly"),
+    (
+        "edit.remove_consec_dupes",
+        "Remove Consecutive Duplicate Lines",
+    ),
+    ("edit.remove_any_dupes", "Remove Duplicate Lines"),
+    ("edit.uppercase", "UPPERCASE"),
+    ("edit.lowercase", "lowercase"),
+    ("edit.invert_case", "Invert Case"),
+    ("edit.titlecase", "Proper Case (Force)"),
+    ("edit.titlecase_blend", "Proper Case (Blend)"),
+    ("edit.sentencecase", "Sentence Case (Force)"),
+    ("edit.sentencecase_blend", "Sentence Case (Blend)"),
+    ("edit.random_case", "Random Case"),
+    ("edit.block_comment", "Add/Remove Block Comment"),
+    ("edit.stream_comment", "Add/Remove Stream Comment"),
+    ("edit.insert_time", "Insert Current Time"),
+    ("edit.insert_datetime", "Insert Current Date/Time"),
+    ("edit.copy_full_path", "Full Path to Clipboard"),
+    ("edit.copy_file_name", "File Name to Clipboard"),
+    ("edit.copy_directory", "Directory to Clipboard"),
+    ("edit.line_operations", "Line Operations"),
+    ("edit.blank_operations", "Blank Operations"),
+    ("edit.sort_lines", "Sort Lines"),
+    ("edit.convert_case", "Convert Case"),
+    ("edit.insert", "Insert"),
+    ("edit.copy_to_clipboard", "Copy to Clipboard"),
+    ("edit.comment", "Comment"),
+    ("msg.copied", "Copied: {text}"),
+    ("msg.no_path_to_copy", "Nothing to copy: no file yet"),
     ("edit.redo", "Redo"),
     ("edit.cut", "Cut"),
     ("edit.copy", "Copy"),
