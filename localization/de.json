@@ -301,6 +301,14 @@
     "func.clear": "Leeren",
     "func.empty": "Keine Definitionen gefunden.",
     "func.count_n": "{n} Definition(en)",
-    "view.doc_map": "Dokumentenkarte"
+    "view.doc_map": "Dokumentenkarte",
+    "caret.below": "Caret darunter hinzufügen",
+    "caret.above": "Caret darüber hinzufügen",
+    "caret.select_all_matches": "Alle Übereinstimmungen auswählen",
+    "caret.added_n": "{n} Caret(s) hinzugefügt",
+    "caret.no_below": "Nichts unterhalb zum Hinzufügen.",
+    "caret.no_above": "Nichts oberhalb zum Hinzufügen.",
+    "caret.matches_n": "{n} Übereinstimmungen ausgewählt",
+    "caret.no_more_matches": "Keine weiteren Übereinstimmungen."
   }
 }

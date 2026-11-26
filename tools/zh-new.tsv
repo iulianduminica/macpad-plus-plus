@@ -1,1 +1,8 @@
-view.doc_map	文档地图
+caret.below	在下方添加光标
+caret.above	在上方添加光标
+caret.select_all_matches	选择所有匹配项
+caret.added_n	已添加 {n} 个光标
+caret.no_below	下方没有可添加光标的位置。
+caret.no_above	上方没有可添加光标的位置。
+caret.matches_n	已选择 {n} 个匹配项
+caret.no_more_matches	没有更多匹配项。

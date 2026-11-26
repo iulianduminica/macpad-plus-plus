@@ -288,6 +288,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        AddCaretBelow => "add_caret_below",
+        AddCaretAbove => "add_caret_above",
+        SelectAllThatMatches => "select_all_that_matches",
         ToggleFunctionList => "function_list",
         ToggleDocMap => "doc_map",
         ToggleFold => "toggle_fold",
@@ -371,6 +374,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        AddCaretBelow,
+        AddCaretAbove,
+        SelectAllThatMatches,
         ToggleFunctionList,
         ToggleDocMap,
         ToggleFold,
@@ -501,6 +507,12 @@ impl Keymap {
         // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
         // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
         ins(true, false, false, F2, Command::ToggleBookmark);
+        // Multi-caret editing. Not Ctrl+Alt+Arrow: that is the display-rotation
+        // hotkey on many machines, and the shell swallows it before the app
+        // sees a key.
+        ins(false, true, true, ArrowDown, Command::AddCaretBelow);
+        ins(false, true, true, ArrowUp, Command::AddCaretAbove);
+        ins(true, false, true, D, Command::SelectAllThatMatches);
         // Code folding. Notepad++ folds by level on Ctrl+Alt+1..8; the block at
         // the caret is the one people reach for, so that is what is bound.
         ins(true, true, false, L, Command::ToggleFold);

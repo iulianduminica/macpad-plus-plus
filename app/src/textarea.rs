@@ -382,6 +382,14 @@ pub fn show(
                             auto_scroll(doc, state, rect, &metrics);
                             continue;
                         }
+                        // Ctrl+click adds a caret at the point, keeping the
+                        // ones already there: multi-caret editing.
+                        if modifiers.command && !modifiers.alt {
+                            doc.add_caret(off, off);
+                            state.dragging = false;
+                            ctx.request_repaint();
+                            continue;
+                        }
                         state.block_anchor = None;
                         let now = ctx.input(|i| i.time);
                         state.click_count =
@@ -641,9 +649,12 @@ pub fn show(
         }
     }
 
-    // Selection, one rectangle per visual row it touches.
-    let sel = doc.selection();
-    if let Some(sel) = sel.as_ref() {
+    // Selections: the primary and every extra caret, one rectangle per visual
+    // row each of them touches.
+    for sel in doc.all_ranges() {
+        if sel.is_empty() {
+            continue;
+        }
         for (i, vp) in rows.iter().enumerate() {
             let ls = doc.rope.line_start(vp.line).unwrap_or(0);
             let le = doc.rope.line_end(vp.line).unwrap_or(ls);
@@ -676,6 +687,9 @@ pub fn show(
     }
 
     // Text: one style run at a time, over the visual rows the window shows.
+    // The ranges are recomputed here so selected text can take the selection
+    // colour at the primary caret and at every extra one.
+    let sels = doc.all_ranges();
     let view_cols = ((rect.width() - gutter_w) / char_width).ceil() as usize + 2;
     for (i, vp) in rows.iter().enumerate() {
         let Some(raw) = doc.rope.line_str(vp.line) else {
@@ -697,10 +711,8 @@ pub fn show(
         }
         let line_start = doc.rope.line_start(vp.line).unwrap_or(0);
         let in_selection = |a: usize, b: usize| -> bool {
-            match sel.as_ref() {
-                Some(sel) => (line_start + a) < sel.end && (line_start + b) > sel.start,
-                None => false,
-            }
+            sels.iter()
+                .any(|r| !r.is_empty() && (line_start + a) < r.end && (line_start + b) > r.start)
         };
         let mut job = LayoutJob::default();
         let runs = state.syntax.get(vp.line).filter(|r| !r.is_empty());
@@ -826,6 +838,33 @@ pub fn show(
             let y = row_y(i);
             painter.rect_filled(
                 Rect::from_min_max(Pos2::new(x, y), Pos2::new(x + 2.0, y + line_height)),
+                0.0,
+                text_color,
+            );
+        }
+        // The extra carets, drawn exactly like the primary one. Their
+        // selections, if any, were painted by the selection loop above.
+        for &(a, _b) in &doc.extra {
+            let lc = doc.rope.offset_to_line_col(a);
+            let vrow = if cols == usize::MAX {
+                0
+            } else {
+                crate::wrap::row_of_col(lc.col, cols)
+            };
+            let Some(i) = rows.iter().position(|p| p.line == lc.line && p.row == vrow) else {
+                continue;
+            };
+            let col_in_row = if cols == usize::MAX {
+                lc.col
+            } else {
+                lc.col - crate::wrap::row_start(vrow, cols)
+            };
+            let x = text_x(col_in_row).clamp(rect.left() + gutter_w, rect.right());
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(x, row_y(i)),
+                    Pos2::new(x + 2.0, row_y(i) + line_height),
+                ),
                 0.0,
                 text_color,
             );

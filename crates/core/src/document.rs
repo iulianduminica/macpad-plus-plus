@@ -72,6 +72,17 @@ pub enum MoveDir {
     Down,
 }
 
+/// What a delete does where a caret is bare (a selection is always removed).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum DeleteMode {
+    /// Remove selections only.
+    Selection,
+    /// Backspace: the character before the caret.
+    Back,
+    /// Delete: the character after the caret.
+    Forward,
+}
+
 /// A rectangular (column) selection, in line and character-**caret**-position
 /// coordinates, as Scintilla's column mode and Notepad++'s Alt+drag define it:
 /// a block from column 1 to column 5 covers the four characters between those
@@ -140,6 +151,10 @@ pub struct Document {
     /// takes precedence over the linear selection for copy, cut, paste and
     /// delete, as in Scintilla's column mode.
     pub block: Option<BlockSel>,
+    /// Additional carets, as `(start, end)` char offsets: multi-caret editing.
+    /// The primary caret is `caret`/`anchor`; every edit — typing, paste,
+    /// backspace, delete — applies to all of them as one undo step.
+    pub extra: Vec<(usize, usize)>,
     pub wrap: bool,
     pub read_only: bool,
     pub size_limit: u64,
@@ -174,6 +189,7 @@ impl Document {
             bookmarks: BTreeSet::new(),
             marks: BTreeSet::new(),
             block: None,
+            extra: Vec::new(),
             wrap: false,
             read_only: false,
             size_limit: DEFAULT_SIZE_LIMIT,
@@ -226,13 +242,14 @@ impl Document {
         self.block.is_some() || self.selection().is_some()
     }
 
-    /// Move the caret and drop the selection. A rectangular selection ends
-    /// too: clicking somewhere is leaving column mode.
+    /// Move the caret and drop the selection. A rectangular selection ends too,
+    /// and so do the extra carets: moving the caret is leaving both modes.
     pub fn set_caret(&mut self, off: usize) {
         let off = off.min(self.rope.len());
         self.caret = off;
         self.anchor = off;
         self.block = None;
+        self.extra.clear();
     }
 
     /// Set a selection; `end` becomes the caret.
@@ -240,12 +257,14 @@ impl Document {
         self.anchor = start.min(self.rope.len());
         self.caret = end.min(self.rope.len());
         self.block = None;
+        self.extra.clear();
     }
 
     pub fn select_all(&mut self) {
         self.anchor = 0;
         self.caret = self.rope.len();
         self.block = None;
+        self.extra.clear();
     }
 
     /// Char range of the word containing (or nearest to) `off`.
@@ -522,6 +541,202 @@ impl Document {
         self.anchor = self.caret;
     }
 
+    // ---- multiple carets --------------------------------------------------
+
+    /// Every selection: the primary plus the extra carets, sorted top to bottom
+    /// and de-duplicated. An empty range is a bare caret.
+    pub fn all_ranges(&self) -> Vec<Range<usize>> {
+        let mut v: Vec<Range<usize>> = self
+            .extra
+            .iter()
+            .map(|&(a, b)| (a.min(b))..(a.max(b)))
+            .collect();
+        match self.selection() {
+            Some(p) => v.push(p),
+            None => v.push(self.caret..self.caret),
+        }
+        v.sort_by_key(|r| (r.start, r.end));
+        v.dedup();
+        v
+    }
+
+    pub fn has_extra(&self) -> bool {
+        !self.extra.is_empty()
+    }
+
+    /// Add a caret, or a selection, at `start..end`. Adding the same one twice
+    /// is a no-op, so Ctrl+clicking the same spot does not stack carets.
+    pub fn add_caret(&mut self, start: usize, end: usize) {
+        let len = self.rope.len();
+        let a = start.min(end).min(len);
+        let b = start.max(end).min(len);
+        if self.extra.iter().any(|&(x, y)| x == a && y == b) {
+            return;
+        }
+        self.extra.push((a, b));
+        self.extra.sort_by_key(|&(x, _)| x);
+    }
+
+    pub fn clear_extra(&mut self) {
+        self.extra.clear();
+    }
+
+    /// Insert `text` at every caret, replacing every selection, as one undo
+    /// step. The primary caret ends up at the topmost insertion.
+    pub fn insert_multi(&mut self, text: &str, now: Instant) {
+        let n = text.chars().count();
+        let ranges = self.all_ranges();
+        let mut txn = Transaction::new();
+        let mut after: Vec<usize> = Vec::new();
+        // Right to left, so the offsets computed for the earlier carets stay
+        // valid as the text changes.
+        for r in ranges.iter().rev() {
+            if !r.is_empty() {
+                let removed = self.rope.slice(r.clone());
+                self.rope.remove(r.clone());
+                txn.push(Edit::deletion(r.start, removed));
+            }
+            if n > 0 {
+                self.rope.insert(r.start, text);
+                txn.push(Edit::insertion(r.start, text.to_string()));
+            }
+            after.push(r.start + n);
+        }
+        after.reverse();
+        if !txn.is_empty() {
+            self.undo.record(txn, now);
+        }
+        self.extra = after.iter().skip(1).map(|&p| (p, p)).collect();
+        let top = after.first().copied().unwrap_or(self.caret);
+        self.caret = top.min(self.rope.len());
+        self.anchor = self.caret;
+        self.block = None;
+    }
+
+    /// Apply a delete to every caret as one undo step: each selection is
+    /// removed, and where a caret is bare the mode decides what goes.
+    pub fn delete_multi(&mut self, mode: DeleteMode, now: Instant) {
+        let ranges = self.all_ranges();
+        let len = self.rope.len();
+        let mut txn = Transaction::new();
+        let mut after: Vec<usize> = Vec::new();
+        for r in ranges.iter().rev() {
+            let target = if !r.is_empty() {
+                Some(r.clone())
+            } else {
+                match mode {
+                    DeleteMode::Selection => None,
+                    DeleteMode::Back => {
+                        if r.start > 0 {
+                            Some(r.start - 1..r.start)
+                        } else {
+                            None
+                        }
+                    }
+                    DeleteMode::Forward => {
+                        if r.start < len {
+                            Some(r.start..r.start + 1)
+                        } else {
+                            None
+                        }
+                    }
+                }
+            };
+            let Some(t) = target else {
+                after.push(r.start);
+                continue;
+            };
+            let removed = self.rope.slice(t.clone());
+            self.rope.remove(t.clone());
+            txn.push(Edit::deletion(t.start, removed));
+            after.push(t.start);
+        }
+        if txn.is_empty() {
+            return;
+        }
+        after.reverse();
+        self.undo.record(txn, now);
+        self.extra = after.iter().skip(1).map(|&p| (p, p)).collect();
+        let top = after.first().copied().unwrap_or(self.caret);
+        self.caret = top.min(self.rope.len());
+        self.anchor = self.caret;
+        self.block = None;
+    }
+
+    /// Add a caret above (`down` false) or below every caret there is, at the
+    /// same column, as Notepad++'s and VSCode's "add caret" keys do. Returns how
+    /// many were added, so the caller can report a no-op at the edge of the file.
+    pub fn add_caret_vertical(&mut self, down: bool) -> usize {
+        let ranges = self.all_ranges();
+        let lines = self.line_count();
+        let mut added = 0;
+        for r in &ranges {
+            let lc = self.rope.offset_to_line_col(r.end);
+            let line = if down {
+                match lc.line.checked_add(1) {
+                    Some(l) if l < lines => l,
+                    _ => continue,
+                }
+            } else {
+                if lc.line == 0 {
+                    continue;
+                }
+                lc.line - 1
+            };
+            let Some(start) = self.rope.line_start(line) else {
+                continue;
+            };
+            let len = self.rope.line_len(line);
+            let off = start + lc.col.min(len);
+            if self.extra.iter().any(|&(a, b)| a == off && b == off) {
+                continue;
+            }
+            self.add_caret(off, off);
+            added += 1;
+        }
+        added
+    }
+
+    /// Put a caret on every occurrence of the current selection — or of the word
+    /// under the caret when nothing is selected — and return how many. This is
+    /// Notepad++'s "Select All That Matches": the edit that follows lands on
+    /// every one of them.
+    pub fn select_all_that_matches(&mut self) -> usize {
+        let needle = match self.selection() {
+            Some(r) => self.rope.slice(r.clone()),
+            None => {
+                self.select_word_at(self.caret);
+                match self.selection() {
+                    Some(r) => self.rope.slice(r.clone()),
+                    None => return 0,
+                }
+            }
+        };
+        let ne: Vec<char> = needle.chars().collect();
+        if ne.is_empty() {
+            return 0;
+        }
+        let hay: Vec<char> = self.text().chars().collect();
+        // A cap keeps a one-character needle in a big file from building a
+        // million carets.
+        const CAP: usize = 5_000;
+        let mut i = 0;
+        let mut found = 0;
+        while i + ne.len() <= hay.len() {
+            if hay[i..i + ne.len()] == ne[..] {
+                self.add_caret(i, i + ne.len());
+                found += 1;
+                i += ne.len();
+                if found >= CAP {
+                    break;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        found
+    }
+
     pub fn goto_line(&mut self, line: usize) {
         let line = line.min(self.line_count().saturating_sub(1));
         self.set_caret(self.rope.line_start(line).unwrap_or(0));
@@ -671,6 +886,11 @@ impl Document {
             self.insert_in_block(&text, now);
             return;
         }
+        // With extra carets, the text goes in at every one of them.
+        if self.has_extra() {
+            self.insert_multi(&text, now);
+            return;
+        }
         let text = text.as_ref();
         let mut txn = Transaction::new();
         let mut caret = self.caret;
@@ -703,6 +923,10 @@ impl Document {
             self.delete_block(now);
             return;
         }
+        if self.has_extra() {
+            self.delete_multi(DeleteMode::Selection, now);
+            return;
+        }
         let Some(sel) = self.selection() else { return };
         self.apply_edit(
             Edit::deletion(sel.start, self.rope.slice(sel.clone())),
@@ -713,6 +937,10 @@ impl Document {
 
     /// Backspace: delete the selection, else the character before the caret.
     pub fn backspace(&mut self, now: Instant) {
+        if self.has_extra() {
+            self.delete_multi(DeleteMode::Back, now);
+            return;
+        }
         if self.has_selection() {
             self.delete_selection(now);
             return;
@@ -727,6 +955,10 @@ impl Document {
 
     /// Delete key: delete the selection, else the character after the caret.
     pub fn delete_forward(&mut self, now: Instant) {
+        if self.has_extra() {
+            self.delete_multi(DeleteMode::Forward, now);
+            return;
+        }
         if self.has_selection() {
             self.delete_selection(now);
             return;
@@ -1401,6 +1633,198 @@ mod tests {
             "the two cannot disagree about what is selected"
         );
         assert!(d.has_selection(), "a block is a selection");
+    }
+
+    #[test]
+    fn extra_carets_are_reported_sorted_and_deduplicated() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\nthree\n", Instant::now());
+        d.set_caret(0);
+        d.add_caret(8, 8);
+        d.add_caret(4, 4);
+        d.add_caret(4, 4);
+        let r = d.all_ranges();
+        assert_eq!(r.len(), 3, "the same caret twice is one caret");
+        assert_eq!(r[0].start, 0);
+        assert_eq!(r[1].start, 4);
+        assert_eq!(r[2].start, 8);
+        assert!(d.has_extra());
+    }
+
+    #[test]
+    fn typing_inserts_at_every_caret() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\nthree\n", Instant::now());
+        d.set_caret(0);
+        d.add_caret(4, 4);
+        d.add_caret(8, 8);
+        d.insert_text("X", Instant::now());
+        assert_eq!(d.text(), "Xone\nXtwo\nXthree\n");
+        // The primary caret is the topmost insertion, the others stay as carets.
+        assert_eq!(d.caret, 1);
+        assert_eq!(d.extra.len(), 2);
+    }
+
+    #[test]
+    fn a_selection_at_each_caret_is_replaced_by_the_text() {
+        let mut d = Document::new();
+        d.set_text("alpha\nbeta\ngamma\n", Instant::now());
+        // 0..5 is "alpha", 6..10 "beta", 11..16 "gamma".
+        d.set_selection(0, 5);
+        d.add_caret(6, 10);
+        d.add_caret(11, 16);
+        d.insert_text("-", Instant::now());
+        assert_eq!(d.text(), "-\n-\n-\n");
+    }
+
+    #[test]
+    fn backspace_deletes_before_every_caret_in_one_undo() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\nthree\n", Instant::now());
+        // One caret after the last letter of each word.
+        d.set_caret(3);
+        d.add_caret(7, 7);
+        d.add_caret(13, 13);
+        d.backspace(Instant::now());
+        assert_eq!(d.text(), "on\ntw\nthre\n");
+        assert!(d.undo(Instant::now()), "one undo step for all three carets");
+        assert_eq!(d.text(), "one\ntwo\nthree\n");
+    }
+
+    #[test]
+    fn delete_removes_after_every_caret() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\nthree\n", Instant::now());
+        // The start of line 1 and the start of line 2.
+        d.set_caret(0);
+        d.add_caret(4, 4);
+        d.delete_forward(Instant::now());
+        assert_eq!(
+            d.text(),
+            "ne\nwo\nthree\n",
+            "the character after each caret goes"
+        );
+    }
+
+    #[test]
+    fn a_caret_at_the_start_ignores_backspace_and_the_others_still_work() {
+        let mut d = Document::new();
+        d.set_text("ab\ncd\n", Instant::now());
+        d.set_caret(0);
+        d.add_caret(4, 4);
+        d.backspace(Instant::now());
+        assert_eq!(
+            d.text(),
+            "ab\nd\n",
+            "nothing before the first caret, the other deletes the c"
+        );
+    }
+
+    #[test]
+    fn moving_the_caret_ends_multi_caret_mode() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\n", Instant::now());
+        d.set_caret(0);
+        d.add_caret(4, 4);
+        assert!(d.has_extra());
+        d.set_caret(2);
+        assert!(!d.has_extra(), "clicking somewhere is leaving multi-caret");
+        d.add_caret(4, 4);
+        d.select_all();
+        assert!(!d.has_extra());
+    }
+
+    #[test]
+    fn a_pasted_multiline_text_lands_at_every_caret() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\n", Instant::now());
+        d.set_caret(0);
+        d.add_caret(4, 4);
+        d.insert_text("A\nB\n", Instant::now());
+        assert_eq!(d.text(), "A\nB\none\nA\nB\ntwo\n");
+    }
+
+    #[test]
+    fn add_caret_below_lands_on_the_same_column_of_the_next_line() {
+        let mut d = Document::new();
+        d.set_text("one\nfour\nseventeen\n", Instant::now());
+        d.set_caret(2); // column 2 of line 1
+        let added = d.add_caret_vertical(true);
+        assert_eq!(added, 1);
+        // Line 2 starts at 4, so column 2 of `four` is offset 6.
+        assert_eq!(d.extra, vec![(6, 6)]);
+        // Adding below again: the caret on line 1 lands on the one that is
+        // already there, and the caret on line 2 opens a new one.
+        assert_eq!(d.add_caret_vertical(true), 1);
+        assert!(d.extra.contains(&(11, 11)), "column 2 of `seventeen`");
+    }
+
+    #[test]
+    fn adding_a_caret_past_the_end_of_the_file_adds_none() {
+        let mut d = Document::new();
+        d.set_text("one\n", Instant::now());
+        d.set_caret(0);
+        assert_eq!(
+            d.add_caret_vertical(true),
+            1,
+            "the phantom last line is a line"
+        );
+        assert_eq!(
+            d.add_caret_vertical(true),
+            0,
+            "and there is nothing below it"
+        );
+        d.set_caret(0);
+        assert_eq!(
+            d.add_caret_vertical(false),
+            0,
+            "nothing above the first line"
+        );
+    }
+
+    #[test]
+    fn a_shorter_line_clamps_the_new_caret_to_its_end() {
+        let mut d = Document::new();
+        d.set_text("seventeen\nab\n", Instant::now());
+        d.set_caret(7); // column 7 of the first line
+        d.add_caret_vertical(true);
+        assert_eq!(
+            d.extra,
+            vec![(12, 12)],
+            "column 7 clamps to the end of `ab`, which starts at 10"
+        );
+    }
+
+    #[test]
+    fn select_all_that_matches_puts_a_caret_on_every_occurrence() {
+        let mut d = Document::new();
+        d.set_text("cat dog cat bird cat\n", Instant::now());
+        d.set_selection(0, 3);
+        let n = d.select_all_that_matches();
+        assert_eq!(n, 3);
+        assert_eq!(d.extra.len(), 3, "the primary is one of them");
+        // Editing now changes every occurrence at once.
+        d.insert_text("CAT", Instant::now());
+        assert_eq!(d.text(), "CAT dog CAT bird CAT\n");
+    }
+
+    #[test]
+    fn select_all_that_matches_falls_back_to_the_word_under_the_caret() {
+        let mut d = Document::new();
+        d.set_text("alpha beta alpha\n", Instant::now());
+        d.set_caret(1); // inside the first `alpha`
+        assert_eq!(d.select_all_that_matches(), 2);
+        d.insert_text("A", Instant::now());
+        assert_eq!(d.text(), "A beta A\n");
+    }
+
+    #[test]
+    fn select_all_that_matches_with_nothing_to_match_does_nothing() {
+        let mut d = Document::new();
+        d.set_text("", Instant::now());
+        d.set_caret(0);
+        assert_eq!(d.select_all_that_matches(), 0);
+        assert!(!d.has_extra());
     }
 
     #[test]

@@ -48,6 +48,13 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- multiple carets ----
+    /// Add a caret below every caret, at the same column.
+    AddCaretBelow,
+    /// Add a caret above every caret, at the same column.
+    AddCaretAbove,
+    /// Notepad++'s "Select All That Matches": a caret on every occurrence.
+    SelectAllThatMatches,
     /// Notepad++'s Function List panel.
     ToggleFunctionList,
     /// Notepad++'s Document Map panel.
@@ -160,6 +167,9 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::AddCaretBelow => "Add Caret Below",
+            Self::AddCaretAbove => "Add Caret Above",
+            Self::SelectAllThatMatches => "Select All That Matches",
             Self::ToggleFunctionList => "Function List",
             Self::ToggleDocMap => "Document Map",
             Self::ToggleFold => "Toggle Current Fold",

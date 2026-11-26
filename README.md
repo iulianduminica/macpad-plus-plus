@@ -394,6 +394,44 @@ lines clearly wider; the window rectangle sat at the top; clicking the bottom of
 the map scrolled the editor to lines 117–121, put the caret at `Ln 117, Col 1`,
 and moved the rectangle to the bottom of the map.
 
+## Multiple carets
+
+Notepad++'s multi-edit. Every edit — typing, paste, backspace, delete — applies
+to **all** the carets at once, as **one undo step**.
+
+- **Ctrl+click** adds a caret at the point. Clicking the same spot twice does not
+  stack carets.
+- **Alt+Shift+Down / Up** adds a caret below / above every caret there is, at the
+  same column, clamped to the end of a shorter line.
+- **Ctrl+Shift+D** is Notepad++'s **Select All That Matches**: with a selection it
+  puts a caret on every occurrence of it; with a bare caret, on every occurrence
+  of the word under it. The edit that follows lands on all of them.
+- Moving the caret, `set_selection` and Select All **end** multi-caret mode, as
+  they end column mode: the primary, the block and the extra carets can never
+  disagree about what is selected.
+
+The model is in the core, not the widget: `Document::extra` is a list of
+`(start, end)` ranges alongside the primary `caret`/`anchor`, and
+`all_ranges()` returns the primary and the extras sorted and de-duplicated.
+Edits apply **right to left** so the offsets computed for the earlier carets stay
+valid as the text changes, and after the edit the primary caret is the topmost
+insertion with the rest kept as carets. A one-character needle in a big file is
+capped at 5,000 carets, so Select All That Matches cannot build a million.
+
+The widget draws every caret like the primary one, paints a selection rectangle
+for each range, and gives selected text the selection colour at every caret.
+
+Verified live: Alt+Shift+Down reported `Added 1 caret(s)` and typing `Q` produced
+`Qone` / `Qtwo` with the third line untouched; double-clicking `alpha`, pressing
+`Ctrl+Shift+D` reported `3 matches selected`, and typing `X` turned all three
+`alpha` lines into `X` in one step.
+
+**One chord is not what you would expect.** Notepad++ and VSCode use
+`Ctrl+Alt+Down/Up` for this. That is the **display-rotation hotkey** on many
+machines, and the shell swallows it before the app sees a key — the first live
+test moved the caret to the end of the file and typed there. The binding is
+`Alt+Shift+Down/Up` instead, and it is mappable.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -855,9 +893,9 @@ Packaging, as far as it has been proven:
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
-  recorder, code folding, the Function List and the Document Map are done; the
-  rest of the app is not. Still missing, roughly in the order users miss them:
-  **multi-caret editing** (`Ctrl+drag`, Select All That Matches);
+  recorder, code folding, the Function List, the Document Map and multi-caret
+  editing are done; the rest of the app is not. Still missing, roughly in the
+  order users miss them:
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;

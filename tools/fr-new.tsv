@@ -1,1 +1,8 @@
-view.doc_map	Carte du document
+caret.below	Ajouter un curseur en dessous
+caret.above	Ajouter un curseur au-dessus
+caret.select_all_matches	Sélectionner toutes les occurrences
+caret.added_n	{n} curseur(s) ajouté(s)
+caret.no_below	Rien en dessous pour ajouter un curseur.
+caret.no_above	Rien au-dessus pour ajouter un curseur.
+caret.matches_n	{n} occurrence(s) sélectionnée(s)
+caret.no_more_matches	Pas d'autre occurrence.

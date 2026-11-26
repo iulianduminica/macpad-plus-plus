@@ -1898,6 +1898,45 @@ impl MacPadApp {
                 }
                 ctx.request_repaint();
             }
+            Command::AddCaretBelow => {
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.add_caret_vertical(true))
+                    .unwrap_or(0);
+                self.status = if n == 0 {
+                    i18n::t("caret.no_below")
+                } else {
+                    i18n::trf("caret.added_n", &[("n", &n.to_string())])
+                };
+                ctx.request_repaint();
+            }
+            Command::AddCaretAbove => {
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.add_caret_vertical(false))
+                    .unwrap_or(0);
+                self.status = if n == 0 {
+                    i18n::t("caret.no_above")
+                } else {
+                    i18n::trf("caret.added_n", &[("n", &n.to_string())])
+                };
+                ctx.request_repaint();
+            }
+            Command::SelectAllThatMatches => {
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.select_all_that_matches())
+                    .unwrap_or(0);
+                self.status = if n <= 1 {
+                    i18n::t("caret.no_more_matches")
+                } else {
+                    i18n::trf("caret.matches_n", &[("n", &n.to_string())])
+                };
+                ctx.request_repaint();
+            }
             Command::ToggleFold => {
                 if let Some(view) = self.views.get_mut(i) {
                     let line = self
@@ -2285,6 +2324,27 @@ impl MacPadApp {
                         Command::PrevBookmark,
                     );
                     ui.separator();
+                    item(
+                        ui,
+                        i18n::t("caret.below"),
+                        "Alt+Shift+Down",
+                        cmds,
+                        Command::AddCaretBelow,
+                    );
+                    item(
+                        ui,
+                        i18n::t("caret.above"),
+                        "Alt+Shift+Up",
+                        cmds,
+                        Command::AddCaretAbove,
+                    );
+                    item(
+                        ui,
+                        i18n::t("caret.select_all_matches"),
+                        "Ctrl+Shift+D",
+                        cmds,
+                        Command::SelectAllThatMatches,
+                    );
                     item(
                         ui,
                         i18n::t("edit.column_editor"),

@@ -18,7 +18,7 @@ pub mod lineops;
 pub mod rope;
 pub mod symbols;
 
-pub use document::{BlockSel, DocError, Document, MoveDir};
+pub use document::{BlockSel, DeleteMode, DocError, Document, MoveDir};
 pub use edit::{Edit, EditKind, Transaction, UndoStack};
 pub use encoding::{
     DecodedText, Eol, TextEncoding, convert_eol, decode_text, detect_eol, encode_text,
