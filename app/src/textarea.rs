@@ -1035,6 +1035,31 @@ pub fn show(
                     sel_fill,
                 );
             }
+            // Change history: a bar down the far edge of the margin, green for
+            // a line added, yellow for a line modified, red at a deletion. It
+            // sits at the very edge so it never collides with the bookmark dot,
+            // the mark square or the fold triangle.
+            if let Some(kind) = doc.change_history.kind_at(vp.line) {
+                let col = match kind {
+                    macpad_core::change_history::ChangeKind::Added => {
+                        Color32::from_rgb(0x4e, 0xc9, 0x7a)
+                    }
+                    macpad_core::change_history::ChangeKind::Modified => {
+                        Color32::from_rgb(0xe5, 0xc0, 0x5a)
+                    }
+                    macpad_core::change_history::ChangeKind::Deleted => {
+                        Color32::from_rgb(0xe0, 0x6a, 0x60)
+                    }
+                };
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(rect.left() + 1.0, row_y(i)),
+                        egui::vec2(3.0, line_height),
+                    ),
+                    0.0,
+                    col,
+                );
+            }
             // A fold marker: a triangle pointing down when the block is open,
             // right when it is closed. Clicking it folds and unfolds.
             if state.fold.foldable_at(vp.line) {

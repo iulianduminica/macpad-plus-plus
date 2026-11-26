@@ -137,6 +137,10 @@ pub enum Command {
     RemoveBookmarkedLines,
     RemoveUnbookmarkedLines,
     InverseBookmarks,
+    /// Notepad++'s Search > Change History.
+    GotoNextChange,
+    GotoPrevChange,
+    ClearChangeHistory,
 
     /// Search > Mark: mark every line with a match, and the operations over
     /// the marked lines.
@@ -266,6 +270,9 @@ impl fmt::Display for Command {
             Self::RemoveBookmarkedLines => "Remove Bookmarked Lines",
             Self::RemoveUnbookmarkedLines => "Remove Non-Bookmarked Lines",
             Self::InverseBookmarks => "Inverse Bookmarks",
+            Self::GotoNextChange => "Go to Next Change",
+            Self::GotoPrevChange => "Go to Previous Change",
+            Self::ClearChangeHistory => "Clear Change History",
             Self::MarkDialog => "Mark",
             Self::MarkAll => "Mark All",
             Self::ClearMarks => "Clear All Marks",

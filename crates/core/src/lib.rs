@@ -12,6 +12,7 @@
 
 pub mod bookmarks;
 pub mod brackets;
+pub mod change_history;
 pub mod chars;
 pub mod complete;
 pub mod convert;

@@ -16,7 +16,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::edit::{Edit, Transaction, UndoStack};
+use crate::edit::{Edit, EditKind, Transaction, UndoStack};
 use crate::encoding::{Eol, TextEncoding, decode_text, encode_text};
 use crate::rope::{LineCol, Rope};
 
@@ -144,6 +144,8 @@ pub struct Document {
     /// `max(anchor, caret)`; an empty selection means the caret is alone.
     pub anchor: usize,
     pub bookmarks: BTreeSet<usize>,
+    /// Lines the user has edited, for the margin marks and Go to Next Change.
+    pub change_history: crate::change_history::ChangeHistory,
     /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
     /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
     pub marks: BTreeSet<usize>,
@@ -187,6 +189,7 @@ impl Document {
             caret: 0,
             anchor: 0,
             bookmarks: BTreeSet::new(),
+            change_history: crate::change_history::ChangeHistory::new(),
             marks: BTreeSet::new(),
             block: None,
             extra: Vec::new(),
@@ -467,7 +470,7 @@ impl Document {
             return;
         }
         let caret = self.block_end_offset();
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         self.caret = caret.min(self.rope.len());
         self.anchor = self.caret;
         self.block = None;
@@ -505,7 +508,7 @@ impl Document {
         if txn.is_empty() {
             return;
         }
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         self.block = None;
         self.caret = self.caret.min(self.rope.len());
         self.anchor = self.caret;
@@ -535,7 +538,7 @@ impl Document {
         if txn.is_empty() {
             return;
         }
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         self.block = None;
         self.caret = self.caret.min(self.rope.len());
         self.anchor = self.caret;
@@ -604,7 +607,7 @@ impl Document {
         }
         after.reverse();
         if !txn.is_empty() {
-            self.undo.record(txn, now);
+            self.commit(txn, now);
         }
         self.extra = after.iter().skip(1).map(|&p| (p, p)).collect();
         let top = after.first().copied().unwrap_or(self.caret);
@@ -655,7 +658,7 @@ impl Document {
             return;
         }
         after.reverse();
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         self.extra = after.iter().skip(1).map(|&p| (p, p)).collect();
         let top = after.first().copied().unwrap_or(self.caret);
         self.caret = top.min(self.rope.len());
@@ -813,6 +816,19 @@ impl Document {
         self.bookmarks.clear();
     }
 
+    // ---- change history (Search > Change History) -------------------------
+
+    /// The next changed line after (or before) the caret's line, wrapping.
+    pub fn next_change(&self, dir: i64) -> Option<usize> {
+        let from = self.caret_line_col().line;
+        self.change_history.next(from, dir)
+    }
+
+    /// "Clear Change History".
+    pub fn clear_change_history(&mut self) {
+        self.change_history.clear();
+    }
+
     // ---- marks (Search > Mark) -------------------------------------------
 
     /// Replace the mark set.
@@ -928,13 +944,49 @@ impl Document {
         self.apply_transaction(Transaction::from_edits([edit]), caret, now);
     }
 
+    /// Record an applied transaction: the change-history mark, then the undo
+    /// step. Every edit path in this file ends here, which is the point — the
+    /// history has to see every change, and eight call sites that each remember
+    /// to do two things is eight places to forget one.
+    ///
+    /// The line numbers are read from the rope **after** the edit, deliberately:
+    /// for an insertion the offset is where the new text now starts, and for a
+    /// deletion it is the line that moved into the gap. Both are the position
+    /// the margin wants. The line counts come from the newlines in the
+    /// transaction's own text, so no pre-edit state is needed.
+    fn commit(&mut self, txn: Transaction, now: Instant) {
+        if !txn.is_empty() {
+            let first_line = txn
+                .edits
+                .iter()
+                .map(|e| self.rope.offset_to_line_col(e.at).line)
+                .min()
+                .unwrap_or(0);
+            let mut inserted_text = String::new();
+            let mut removed_text = String::new();
+            for e in &txn.edits {
+                match e.kind {
+                    EditKind::Insert => inserted_text.push_str(&e.text),
+                    EditKind::Delete => removed_text.push_str(&e.text),
+                }
+            }
+            self.change_history.record_edit(
+                first_line,
+                removed_text.matches('\n').count(),
+                inserted_text.matches('\n').count(),
+                &inserted_text,
+            );
+        }
+        self.undo.record(txn, now);
+    }
+
     /// Apply several edits as one undo step.
     pub fn apply_transaction(&mut self, txn: Transaction, caret: usize, now: Instant) {
         if txn.is_empty() {
             return;
         }
         txn.apply(&mut self.rope);
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         let caret = caret.min(self.rope.len());
         self.caret = caret;
         self.anchor = caret;
@@ -968,7 +1020,7 @@ impl Document {
             txn.push(Edit::insertion(caret, text));
             caret += text.chars().count();
         }
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         let caret = caret.min(self.rope.len());
         self.caret = caret;
         self.anchor = caret;
@@ -1004,7 +1056,7 @@ impl Document {
         }
         self.rope.insert(self.caret, &text);
         txn.push(Edit::insertion(self.caret, text));
-        self.undo.record(txn, now);
+        self.commit(txn, now);
         let caret = (self.caret + n).min(self.rope.len());
         self.caret = caret;
         self.anchor = caret;
@@ -1386,6 +1438,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::change_history::ChangeKind;
 
     fn doc(s: &str) -> Document {
         let mut d = Document::new();
@@ -1684,6 +1737,107 @@ mod tests {
     fn gathering_bookmarks_on_an_empty_set_is_empty() {
         let d = doc("a\nb");
         assert_eq!(d.gather_bookmarks(), "");
+    }
+
+    #[test]
+    fn typing_marks_the_line_you_typed_on() {
+        let mut d = doc("one\ntwo\nthree");
+        d.goto_line(1);
+        d.insert_text("X", Instant::now());
+        assert_eq!(
+            d.change_history.kind_at(1),
+            Some(ChangeKind::Modified),
+            "an in-line edit is a modification, not an added line"
+        );
+        assert_eq!(
+            d.change_history.kind_at(0),
+            None,
+            "the lines around it are clean"
+        );
+        assert_eq!(d.change_history.kind_at(2), None);
+    }
+
+    #[test]
+    fn pressing_enter_adds_a_line_and_marks_it_added() {
+        let mut d = doc("one\ntwo\nthree");
+        d.goto_line(1);
+        d.insert_text("\n", Instant::now());
+        assert_eq!(d.line_count(), 4, "the document grew a line");
+        assert_eq!(d.change_history.kind_at(1), Some(ChangeKind::Added));
+    }
+
+    #[test]
+    fn deleting_a_line_marks_the_position_it_happened_at() {
+        let mut d = doc("one\ntwo\nthree");
+        let range = d.line_range_including_eol(4);
+        d.set_selection(range.start, range.end);
+        d.delete_selection(Instant::now());
+        assert_eq!(d.text(), "one\nthree");
+        assert_eq!(d.change_history.kind_at(1), Some(ChangeKind::Deleted));
+    }
+
+    #[test]
+    fn change_marks_move_when_lines_are_inserted_above_them() {
+        let mut d = doc("one\ntwo\nthree");
+        d.goto_line(2);
+        d.insert_text("X", Instant::now());
+        assert_eq!(d.change_history.kind_at(2), Some(ChangeKind::Modified));
+        d.goto_line(0);
+        d.insert_text("zero\n", Instant::now());
+        assert_eq!(
+            d.change_history.kind_at(3),
+            Some(ChangeKind::Modified),
+            "the mark walked down with its line"
+        );
+        assert_eq!(
+            d.change_history.kind_at(2),
+            None,
+            "and not at the old position"
+        );
+    }
+
+    #[test]
+    fn next_change_walks_the_marks_from_the_caret() {
+        let mut d = doc("a\nb\nc\nd\ne");
+        d.goto_line(1);
+        d.insert_text("X", Instant::now());
+        d.goto_line(3);
+        d.insert_text("Y", Instant::now());
+        d.goto_line(0);
+        assert_eq!(d.next_change(1), Some(1));
+        d.goto_line(2);
+        assert_eq!(d.next_change(1), Some(3));
+        d.goto_line(4);
+        assert_eq!(d.next_change(1), Some(1), "wraps");
+        assert_eq!(d.next_change(-1), Some(3), "and wraps backwards");
+    }
+
+    #[test]
+    fn clearing_change_history_empties_the_marks() {
+        let mut d = doc("a\nb");
+        d.goto_line(0);
+        d.insert_text("X", Instant::now());
+        assert!(!d.change_history.is_empty());
+        d.clear_change_history();
+        assert!(d.change_history.is_empty());
+        assert_eq!(d.next_change(1), None);
+    }
+
+    #[test]
+    fn undo_restores_the_text_and_leaves_the_marks() {
+        // The honest gap: Scintilla keeps markers in its undo buffer, ours live
+        // beside the document. Stated as a test so it is a known limit, not a
+        // surprise.
+        let mut d = doc("a\nb\nc");
+        d.goto_line(1);
+        d.insert_text("X", Instant::now());
+        d.undo(Instant::now());
+        assert_eq!(d.text(), "a\nb\nc", "the text came back");
+        assert_eq!(
+            d.change_history.kind_at(1),
+            Some(ChangeKind::Modified),
+            "the mark did not"
+        );
     }
 
     #[test]

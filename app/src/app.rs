@@ -3137,6 +3137,14 @@ impl MacPadApp {
                 }
                 self.status = i18n::t("bookmark.inverted");
             }
+            Command::GotoNextChange => self.goto_change(1),
+            Command::GotoPrevChange => self.goto_change(-1),
+            Command::ClearChangeHistory => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.clear_change_history();
+                }
+                self.status = i18n::t("change.cleared");
+            }
             Command::CopyBookmarkedLines => {
                 let text = self
                     .docs
@@ -3322,6 +3330,24 @@ impl MacPadApp {
         }
         let r = doc.selection()?;
         Some(doc.rope.slice(r))
+    }
+
+    fn goto_change(&mut self, dir: i64) {
+        let i = self.active;
+        let Some(doc) = self.docs.get_mut(i) else {
+            return;
+        };
+        let Some(line) = doc.next_change(dir) else {
+            self.status = i18n::t("change.none");
+            return;
+        };
+        doc.goto_line(line);
+        if let Some(view) = self.views.get_mut(i) {
+            view.top_line = line.saturating_sub(4);
+            view.top_row = 0;
+            view.wants_focus = true;
+        }
+        self.status = i18n::t("change.goto");
     }
 
     fn active_lines(&self) -> usize {
@@ -3729,6 +3755,29 @@ impl MacPadApp {
                             "",
                             cmds,
                             Command::InverseBookmarks,
+                        );
+                    });
+                    ui.menu_button(i18n::t("change.menu"), |ui| {
+                        item(
+                            ui,
+                            i18n::t("change.next"),
+                            "F6",
+                            cmds,
+                            Command::GotoNextChange,
+                        );
+                        item(
+                            ui,
+                            i18n::t("change.prev"),
+                            "Shift+F6",
+                            cmds,
+                            Command::GotoPrevChange,
+                        );
+                        item(
+                            ui,
+                            i18n::t("change.clear"),
+                            "",
+                            cmds,
+                            Command::ClearChangeHistory,
                         );
                     });
                 });

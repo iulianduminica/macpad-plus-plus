@@ -870,6 +870,46 @@ Two lessons worth keeping:
   applies to one character. Function keys need a group: `^({F2})`. Every
   bookmark test before that was opening the Find dialog and typing "2" into it.
 
+## Change history
+
+**Search ▸ Change History**: Go to Next Change (`F6`), Go to Previous Change
+(`Shift+F6`), Clear Change History. The margin carries a bar down its far edge —
+**green** for a line you added, **yellow** for a line you modified, **red** at a
+position where a line was deleted.
+
+The model is a map from line number to what happened there
+(`macpad_core::change_history`), kept beside the document. It is deliberately
+coarse: added, modified, deleted at. That is what the margin shows and what
+Go to Next Change walks. Anything finer needs a diff on every keystroke, and the
+feature's job is a cheap answer to "where was I?".
+
+Two decisions are worth writing down:
+
+- **The kind is not derived from line counts.** Typing inside one line removes 0
+  lines and adds 1, which by counts is indistinguishable from adding a line — so
+  a plain insert would have painted every typed line green. `record_edit`
+  classifies from the **text**: a newline in it means a line was added, none
+  means the line was edited where it stood.
+- **Every edit path goes through one function.** The document has eight places
+  that record an undo step, and the first version of this hooked only
+  `apply_transaction` — which is why the tests came up empty: `insert_text`
+  mutates the rope and records undo itself. All eight now end at `commit`, which
+  records the mark and the undo step together. Eight call sites that each
+  remember to do two things is eight places to forget one.
+
+**The honest gap, stated as a test**: undo restores the text and leaves the
+marks where they are. Scintilla keeps markers in its undo buffer; ours live
+beside the document. Cut forty lines, press Ctrl+Z, and the lines come back
+without their marks. Same limit as bookmarks, same reason.
+
+Verified live: added a line, typed in another, pressed `F6` — the caret jumped to
+the added line, the status bar read `Jumped to the next change.`, and the yellow
+bar was visible in the margin at that line.
+
+**A label that lies**: the Edit menu shows "Delete Line  Ctrl+L", and `Ctrl+L` is
+bound to Save All. The label and the binding disagree. That is a menu-audit item,
+not a change-history one, and it is on the list.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

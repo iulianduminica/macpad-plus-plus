@@ -349,6 +349,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         RemoveBookmarkedLines => "remove_bookmarked_lines",
         RemoveUnbookmarkedLines => "remove_unbookmarked_lines",
         InverseBookmarks => "inverse_bookmarks",
+        GotoNextChange => "goto_next_change",
+        GotoPrevChange => "goto_prev_change",
+        ClearChangeHistory => "clear_change_history",
         MoveLineUp => "move_line_up",
         MoveLineDown => "move_line_down",
         DuplicateLine => "duplicate_line",
@@ -465,6 +468,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         RemoveBookmarkedLines,
         RemoveUnbookmarkedLines,
         InverseBookmarks,
+        GotoNextChange,
+        GotoPrevChange,
+        ClearChangeHistory,
         MoveLineUp,
         MoveLineDown,
         DuplicateLine,
@@ -579,6 +585,10 @@ impl Keymap {
         // reaches the editor.
         ins(true, false, false, Enter, Command::WordComplete);
         ins(false, false, false, F4, Command::CallTip);
+        // Change history walks the margin marks. F6 sits with F1 (marks) and
+        // F2 (bookmarks), so the three navigation chords are neighbours.
+        ins(false, false, false, F6, Command::GotoNextChange);
+        ins(false, false, true, F6, Command::GotoPrevChange);
         // Notepad++'s clipboard history plugin uses Ctrl+Alt+V.
         ins(true, true, false, V, Command::ShowClipboardHistory);
         // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which
