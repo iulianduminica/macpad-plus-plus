@@ -48,6 +48,8 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    /// Notepad++'s Function List panel.
+    ToggleFunctionList,
     // ---- code folding ----
     /// Fold or unfold the block that starts at the caret's line.
     ToggleFold,
@@ -156,6 +158,7 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::ToggleFunctionList => "Function List",
             Self::ToggleFold => "Toggle Current Fold",
             Self::FoldAll => "Fold All",
             Self::UnfoldAll => "Unfold All",

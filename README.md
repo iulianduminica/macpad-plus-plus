@@ -326,6 +326,47 @@ Alt+Shift+letter into a character, so the harness cannot type them (it typed a
 literal `K` into the file the first time). The bindings are real and shown in
 the menu — they are just not reachable from the keystroke injector.
 
+## Function List
+
+**View ▸ Function List** (`Ctrl+Alt+F`) opens Notepad++'s symbol panel on the
+left: the named definitions in the active document, with a **filter** field and a
+**Clear** button. Clicking an entry puts the caret on its line and scrolls the
+view so the definition sits with context above it.
+
+Notepad++ shells out to Exuberant Ctags for this. Here the list is computed from
+the text by `macpad_core::symbols`, using the same rule folding uses — a line is
+a definition when it introduces a name at a nesting level, and the level comes
+from braces, indentation or tags. No parser, no dependency, no external process,
+the same on every platform. It is a **navigation list**, and it does not pretend
+to be an index.
+
+What it knows:
+
+- **brace languages**: `fn`/`function`/`func`/`def`/`procedure`, the type
+  keywords (`class`, `struct`, `enum`, `union`, `interface`, `trait`, `namespace`,
+  `impl`, `mod`, `record`, `typedef`), and C-style `type name(args) {`. A
+  function keyword nested inside a class, impl or trait is listed as a **method**
+  and indented under its parent. `impl Iterator for Foo` names `Foo`.
+- **a call is not a definition**: `printf("hi");` inside a function is not
+  listed, a forward declaration ending in `;` is not listed, and `if`, `for`,
+  `while`, `switch`, `return`, `catch`, `sizeof` never are.
+- **Python**: `def`, `class` and `async def`, nested by indentation.
+- **JavaScript/TypeScript**: `function`, `class`, `const name = (…) => …`, and
+  method shorthand inside a class.
+- **HTML/XML**: `<h1>`–`<h6>` by their text, and any element with an `id`.
+- **INI/properties**: `[sections]` and top-level `key = value`.
+- **Makefile**: targets, not recipes, not `.PHONY`, not `CC:=gcc`.
+- **Shell**: `name() {` and `function name`.
+
+The list is recomputed **only while the panel is open, and at most every
+250 ms**, because building it needs the whole text — copying a 1 MB document on
+every keystroke to fill a panel nobody is watching is not a price worth paying.
+Above 100,000 lines it is skipped.
+
+Verified live on a C file: the panel listed `add fn` and `main fn`; clicking
+`main` moved the caret to `Ln 7, Col 1` and scrolled the definition into view
+with context; typing `add` in the filter narrowed the list to `add fn` alone.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -787,11 +828,10 @@ Packaging, as far as it has been proven:
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
-  recorder and code folding are done; the rest of the app is not. Still missing,
-  roughly in the order users miss them:
-  **Function List** and **Document Map**;
-  **multi-caret editing** (`Ctrl+drag`, Select All That Matches);
-  **Run (F5)**; the **Style Configurator**; **Print** and **export to
+  recorder, code folding and the Function List are done; the rest of the app is
+  not. Still missing, roughly in the order users miss them:
+  **Document Map**; **multi-caret editing** (`Ctrl+drag`, Select All That
+  Matches); **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,

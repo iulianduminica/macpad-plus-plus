@@ -1,3 +1,5 @@
-view.toggle_fold	Aktuelle Klappstelle umschalten
-view.fold_all	Alle einklappen
-view.unfold_all	Alle ausklappen
+view.function_list	Funktionsliste
+func.filter	Filter…
+func.clear	Leeren
+func.empty	Keine Definitionen gefunden.
+func.count_n	{n} Definition(en)

@@ -288,6 +288,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         IncrementalSearch => "incremental_search",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        ToggleFunctionList => "function_list",
         ToggleFold => "toggle_fold",
         FoldAll => "fold_all",
         UnfoldAll => "unfold_all",
@@ -369,6 +370,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         IncrementalSearch,
         GotoLine,
         ToggleBookmark,
+        ToggleFunctionList,
         ToggleFold,
         FoldAll,
         UnfoldAll,
@@ -500,6 +502,8 @@ impl Keymap {
         // Code folding. Notepad++ folds by level on Ctrl+Alt+1..8; the block at
         // the caret is the one people reach for, so that is what is bound.
         ins(true, true, false, L, Command::ToggleFold);
+        // Notepad++'s Function List panel.
+        ins(true, true, false, F, Command::ToggleFunctionList);
         ins(true, true, true, K, Command::FoldAll);
         ins(true, true, true, J, Command::UnfoldAll);
         // Notepad++'s column editor.

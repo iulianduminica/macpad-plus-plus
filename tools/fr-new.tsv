@@ -1,3 +1,5 @@
-view.toggle_fold	Basculer le pli courant
-view.fold_all	Tout replier
-view.unfold_all	Tout déplier
+view.function_list	Liste des fonctions
+func.filter	Filtre…
+func.clear	Effacer
+func.empty	Aucune définition trouvée.
+func.count_n	{n} définition(s)

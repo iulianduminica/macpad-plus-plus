@@ -295,6 +295,11 @@
     "macro.loaded": "已载入宏“{n}”",
     "view.toggle_fold": "切换当前折叠",
     "view.fold_all": "全部折叠",
-    "view.unfold_all": "全部展开"
+    "view.unfold_all": "全部展开",
+    "view.function_list": "函数列表",
+    "func.filter": "筛选…",
+    "func.clear": "清除",
+    "func.empty": "未找到定义。",
+    "func.count_n": "{n} 个定义"
   }
 }

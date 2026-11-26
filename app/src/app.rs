@@ -43,6 +43,18 @@ pub struct MacPadApp {
     pub engine: macpad_syntax::SyntaxEngine,
     /// The fold style for each syntax index, resolved at startup.
     pub fold_styles: Vec<macpad_core::folding::FoldStyle>,
+    /// The language name for each syntax index, resolved at startup.
+    pub lang_names: Vec<String>,
+    /// The Function List panel: its filter, its symbols, and the document
+    /// revision and language they were computed from.
+    pub show_func_list: bool,
+    pub func_filter: String,
+    pub func_list: Vec<macpad_core::symbols::Symbol>,
+    pub func_rev: u64,
+    pub func_lang: String,
+    pub func_focus: bool,
+    /// When the Function List last re-scanned the document.
+    pub func_at: Option<Instant>,
     /// System clipboard, used for the Edit > Paste menu item. Keyboard Ctrl+V
     /// is delivered by the windowing system as a text event and needs none.
     pub clipboard: Option<arboard::Clipboard>,
@@ -133,6 +145,7 @@ impl MacPadApp {
             .iter()
             .map(|l| macpad_core::folding::style_for(&l.name))
             .collect();
+        let lang_names: Vec<String> = engine.languages().iter().map(|l| l.name.clone()).collect();
         // `settings` moves into the struct below, so read what is still needed
         // after that first.
         let theme = settings.theme;
@@ -165,6 +178,14 @@ impl MacPadApp {
             find: FindState::default(),
             engine,
             fold_styles,
+            lang_names,
+            show_func_list: false,
+            func_filter: String::new(),
+            func_list: Vec::new(),
+            func_rev: u64::MAX,
+            func_lang: String::new(),
+            func_focus: false,
+            func_at: None,
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
             split: Split::default(),
@@ -1463,6 +1484,128 @@ impl MacPadApp {
         crate::r#macro::save(&Self::macro_path(), &self.macros)
     }
 
+    /// Put the caret on `line` and bring it into view. Used by the Function
+    /// List and the Document Map.
+    fn jump_to_line(&mut self, line: usize) {
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.goto_line(line);
+        }
+        if let Some(view) = self.views.get_mut(i) {
+            view.top_line = line.saturating_sub(4);
+            view.top_row = 0;
+            view.wants_focus = true;
+        }
+    }
+
+    /// Notepad++'s Function List: the named definitions in the active document,
+    /// with a filter. Clicking one jumps to it.
+    fn function_list_panel(&mut self, ctx: &egui::Context) {
+        if !self.show_func_list {
+            return;
+        }
+        egui::SidePanel::left("function_list")
+            .resizable(true)
+            .default_width(230.0)
+            .min_width(150.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong(i18n::t("view.function_list"));
+                    if ui.small_button(i18n::t("func.clear")).clicked() {
+                        self.func_filter.clear();
+                    }
+                });
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.func_filter)
+                        .hint_text(i18n::t("func.filter"))
+                        .desired_width(ui.available_width()),
+                );
+                if self.func_focus {
+                    field.request_focus();
+                    self.func_focus = false;
+                }
+                let filter = self.func_filter.to_lowercase();
+                let list = self.func_list.clone();
+                let shown: Vec<&macpad_core::symbols::Symbol> = list
+                    .iter()
+                    .filter(|s| filter.is_empty() || s.name.to_lowercase().contains(&filter))
+                    .collect();
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for s in &shown {
+                            let label = format!(
+                                "{}{}  {}",
+                                "    ".repeat(s.level as usize),
+                                s.name,
+                                s.kind.label()
+                            );
+                            if ui
+                                .selectable_label(false, RichText::new(label).monospace())
+                                .on_hover_text(format!("{} · line {}", s.kind.label(), s.line + 1))
+                                .clicked()
+                            {
+                                self.jump_to_line(s.line);
+                            }
+                        }
+                        if shown.is_empty() {
+                            ui.label(RichText::new(i18n::t("func.empty")).weak());
+                        }
+                    });
+                ui.separator();
+                ui.label(
+                    RichText::new(i18n::trf(
+                        "func.count_n",
+                        &[("n", &shown.len().to_string())],
+                    ))
+                    .weak(),
+                );
+            });
+    }
+
+    /// Recompute the Function List when the document or its language changed.
+    fn sync_function_list(&mut self) {
+        // Only while the panel is open, and at most every 250 ms: the list needs
+        // the whole text, and copying a 1 MB document on every keystroke to fill
+        // a panel nobody is watching is not a fair price.
+        if !self.show_func_list {
+            return;
+        }
+        let now = Instant::now();
+        if self
+            .func_at
+            .map(|t| now.duration_since(t).as_millis() < 250)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        self.func_at = Some(now);
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            self.func_list.clear();
+            self.func_rev = u64::MAX;
+            return;
+        };
+        let rev = doc.rope.revision();
+        let lang = self
+            .views
+            .get(i)
+            .and_then(|v| self.lang_names.get(v.syntax_idx))
+            .cloned()
+            .unwrap_or_default();
+        if rev == self.func_rev && lang == self.func_lang {
+            return;
+        }
+        self.func_rev = rev;
+        self.func_lang = lang.clone();
+        self.func_list = if doc.line_count() > 100_000 {
+            Vec::new()
+        } else {
+            macpad_core::symbols::symbols(&doc.text(), &lang)
+        };
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -1647,6 +1790,13 @@ impl MacPadApp {
                 if let Some(doc) = self.docs.get_mut(i) {
                     doc.toggle_bookmark();
                 }
+            }
+            Command::ToggleFunctionList => {
+                self.show_func_list = !self.show_func_list;
+                if self.show_func_list {
+                    self.func_focus = true;
+                }
+                ctx.request_repaint();
             }
             Command::ToggleFold => {
                 if let Some(view) = self.views.get_mut(i) {
@@ -2166,6 +2316,14 @@ impl MacPadApp {
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("view.function_list"),
+                        "Ctrl+Alt+F",
+                        cmds,
+                        Command::ToggleFunctionList,
+                    );
+                    ui.separator();
                     item(
                         ui,
                         i18n::t("view.toggle_fold"),
@@ -2898,6 +3056,10 @@ impl eframe::App for MacPadApp {
         // Declared after the status bar so it stacks above it, as Notepad++'s
         // incremental search box sits above its status bar.
         self.incremental_bar(ctx);
+        // The Function List follows the active document, and is declared before
+        // the panes so it sits at the far left.
+        self.sync_function_list();
+        self.function_list_panel(ctx);
         self.editor_panes(ctx, &mut cmds);
         let global = self.global_accelerators(ctx, &mut cmds);
 
