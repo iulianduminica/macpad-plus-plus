@@ -596,6 +596,170 @@ impl MacPadApp {
         self.status = i18n::trf("style.reverted", &[("n", &scope)]);
     }
 
+    /// Flatten a document into styled segments, using the highlight cache the
+    /// editor already has. Gaps in a run list — a pass still in flight — fall
+    /// back to the base colour, so an export is never missing text.
+    fn styled_segments(&self, i: usize) -> Vec<macpad_core::export::Seg> {
+        let base = self.engine.plain_color();
+        let doc = match self.docs.get(i) {
+            Some(d) => d,
+            None => return Vec::new(),
+        };
+        let view = match self.views.get(i) {
+            Some(v) => v,
+            None => return Vec::new(),
+        };
+        let mut out: Vec<macpad_core::export::Seg> = Vec::new();
+        for line in 0..doc.line_count() {
+            let Some(raw) = doc.rope.line_str(line) else {
+                continue;
+            };
+            let chars: Vec<char> = raw.chars().collect();
+            let len = chars.len();
+            let push = |out: &mut Vec<macpad_core::export::Seg>, a: usize, b: usize| {
+                if a < b {
+                    out.push(macpad_core::export::Seg::plain(
+                        chars[a..b].iter().collect::<String>(),
+                        base,
+                    ));
+                }
+            };
+            match view.syntax.get(line).filter(|r| !r.is_empty()) {
+                Some(runs) => {
+                    let mut cur = 0usize;
+                    for r in runs {
+                        let a = r.start.min(len);
+                        let b = r.end.min(len).max(a);
+                        if a > cur {
+                            push(&mut out, cur, a);
+                        }
+                        if a < b {
+                            out.push(macpad_core::export::Seg {
+                                text: chars[a..b].iter().collect(),
+                                fg: r.fg,
+                                bold: r.bold,
+                                italic: r.italic,
+                                underline: r.underline,
+                            });
+                        }
+                        cur = b.max(cur);
+                    }
+                    push(&mut out, cur, len);
+                }
+                None => push(&mut out, 0, len),
+            }
+            out.push(macpad_core::export::Seg::plain("\n", base));
+        }
+        out
+    }
+
+    /// Notepad++'s File ▸ Export to HTML… / Export to RTF…: the file keeps the
+    /// colours the editor shows.
+    fn export_doc(&mut self, as_html: bool) {
+        let i = self.active;
+        let title = self
+            .docs
+            .get(i)
+            .and_then(|d| {
+                d.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| i18n::t("file.untitled"));
+        let segs = self.styled_segments(i);
+        if segs.is_empty() {
+            self.status = i18n::t("export.empty");
+            return;
+        }
+        let text = if as_html {
+            let bg = self.engine.plain_bg();
+            let fg = self.engine.plain_color();
+            macpad_core::export::html(&title, &segs, bg, fg)
+        } else {
+            let size = (self.opts.font_size * 2.0).round().clamp(8.0, 240.0) as u8;
+            macpad_core::export::rtf(&segs, "Consolas", size)
+        };
+        let stem = title.rsplit_once('.').map(|(s, _)| s).unwrap_or(&title);
+        let ext = if as_html { "html" } else { "rtf" };
+        let dlg = rfd::FileDialog::new()
+            .set_file_name(format!("{stem}.{ext}"))
+            .add_filter(if as_html { "HTML" } else { "RTF" }, &[ext]);
+        let Some(path) = dlg.save_file() else {
+            return;
+        };
+        self.status = match std::fs::write(&path, &text) {
+            Ok(()) => i18n::trf(
+                "export.done",
+                &[
+                    (
+                        "n",
+                        &path
+                            .file_name()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    ),
+                    ("c", &text.len().to_string()),
+                ],
+            ),
+            Err(e) => i18n::trf("export.failed", &[("e", &e.to_string())]),
+        };
+    }
+
+    /// Notepad++'s File ▸ Print. There is no print dialog in the toolkit, so
+    /// this renders the document to HTML with its colours and hands the file to
+    /// the operating system's print verb — the same path `lpr` and the shell
+    /// "Print" command take. It prints through the default printer of whatever
+    /// owns that file type.
+    fn print_doc(&mut self) {
+        let i = self.active;
+        let title = self
+            .docs
+            .get(i)
+            .and_then(|d| {
+                d.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| i18n::t("file.untitled"));
+        let segs = self.styled_segments(i);
+        if segs.is_empty() {
+            self.status = i18n::t("export.empty");
+            return;
+        }
+        let bg = self.engine.plain_bg();
+        let fg = self.engine.plain_color();
+        let text = macpad_core::export::html(&title, &segs, bg, fg);
+        let path = std::env::temp_dir().join("macpad-print.html");
+        if let Err(e) = std::fs::write(&path, &text) {
+            self.status = i18n::trf("export.failed", &[("e", &e.to_string())]);
+            return;
+        }
+        let printed = {
+            #[cfg(windows)]
+            {
+                // The shell's Print verb: the registered handler for .html
+                // prints it, usually straight to the default printer.
+                let ps = format!(
+                    "Start-Process -FilePath '{}' -Verb Print",
+                    path.display().to_string().replace('\'', "''")
+                );
+                std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+                    .spawn()
+            }
+            #[cfg(not(windows))]
+            {
+                std::process::Command::new("lpr").arg(&path).spawn()
+            }
+        };
+        self.status = match printed {
+            Ok(_) => i18n::trf("print.sent", &[("n", &path.display().to_string())]),
+            Err(e) => i18n::trf("export.failed", &[("e", &e.to_string())]),
+        };
+    }
+
     fn load_udls(&mut self) {
         let mut loaded = 0usize;
         let mut broken = None;
@@ -2511,6 +2675,9 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::ExportHtml => self.export_doc(true),
+            Command::ExportRtf => self.export_doc(false),
+            Command::Print => self.print_doc(),
             Command::StyleConfigurator => {
                 self.style_list = self.engine.styles();
                 if self.style_sel.is_none_or(|i| i >= self.style_list.len()) {
@@ -2856,6 +3023,10 @@ impl MacPadApp {
                             }
                         });
                     }
+                    ui.separator();
+                    item(ui, i18n::t("export.print"), "Ctrl+P", cmds, Command::Print);
+                    item(ui, i18n::t("export.html"), "", cmds, Command::ExportHtml);
+                    item(ui, i18n::t("export.rtf"), "", cmds, Command::ExportRtf);
                     ui.separator();
                     item(ui, i18n::t("file.save"), "Ctrl+S", cmds, Command::Save);
                     item(

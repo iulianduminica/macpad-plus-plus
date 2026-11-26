@@ -1,17 +1,8 @@
-style.title	样式配置器
-style.theme	主题：
-style.theme_reset	跟随界面主题
-style.filter	过滤列表…
-style.apply	应用
-style.revert	恢复此规则
-style.save	保存并关闭
-style.use_fg	为此规则指定单独的颜色
-style.fg	颜色：
-style.palette	选取：
-style.bold	粗体
-style.italic	斜体
-style.underline	下划线
-style.pick	请在左侧选择一条规则。
-style.applied	已应用到 {n}
-style.reverted	已将 {n} 恢复为主题默认
-style.saved	样式设置已保存
+file.untitled	未命名
+export.html	导出为 HTML…
+export.rtf	导出为 RTF…
+export.print	打印…
+export.empty	没有可导出的内容。
+export.done	已写入 {n}（{c} 字节）
+export.failed	无法写入文件：{e}
+print.sent	已交给系统打印程序：{n}

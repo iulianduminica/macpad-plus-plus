@@ -272,6 +272,14 @@ impl SyntaxEngine {
         [c.r, c.g, c.b]
     }
 
+    /// The theme's background, for an export that matches the editor.
+    pub fn plain_bg(&self) -> [u8; 3] {
+        match self.theme.settings.background {
+            Some(c) => [c.r, c.g, c.b],
+            None => [0, 0, 0],
+        }
+    }
+
     pub fn syntax_count(&self) -> usize {
         self.ss.syntaxes().len()
     }

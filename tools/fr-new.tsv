@@ -1,17 +1,8 @@
-style.title	Configurateur de styles
-style.theme	Thème :
-style.theme_reset	Suivre le thème de l'interface
-style.filter	Filtrer la liste…
-style.apply	Appliquer
-style.revert	Restaurer la règle
-style.save	Enregistrer et fermer
-style.use_fg	Donner sa propre couleur à cette règle
-style.fg	Couleur :
-style.palette	Choisir :
-style.bold	Gras
-style.italic	Italique
-style.underline	Souligné
-style.pick	Choisissez une règle à gauche.
-style.applied	Appliqué à {n}
-style.reverted	{n} restauré dans le thème
-style.saved	Styles enregistrés
+file.untitled	Sans titre
+export.html	Exporter en HTML…
+export.rtf	Exporter en RTF…
+export.print	Imprimer…
+export.empty	Rien à exporter.
+export.done	{n} écrit ({c} octets)
+export.failed	Impossible d'écrire le fichier : {e}
+print.sent	Envoyé au système d'impression : {n}

@@ -48,6 +48,10 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- Notepad++'s File > Export / Print ----
+    ExportHtml,
+    ExportRtf,
+    Print,
     /// Notepad++'s Style Configurator.
     StyleConfigurator,
     // ---- bracket matching and indent guides ----
@@ -191,6 +195,9 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::ExportHtml => "Export to HTML...",
+            Self::ExportRtf => "Export to RTF...",
+            Self::Print => "Print...",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",

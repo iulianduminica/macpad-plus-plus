@@ -1,17 +1,8 @@
-style.title	Stil-Configurator
-style.theme	Theme:
-style.theme_reset	Dem UI-Theme folgen
-style.filter	Liste filtern…
-style.apply	Anwenden
-style.revert	Regel wiederherstellen
-style.save	Speichern und schließen
-style.use_fg	Dieser Regel eine eigene Farbe geben
-style.fg	Farbe:
-style.palette	Waehle:
-style.bold	Fett
-style.italic	Kursiv
-style.underline	Unterstrichen
-style.pick	Wählen Sie links eine Regel aus.
-style.applied	Auf {n} angewendet
-style.reverted	{n} auf das Theme zurückgesetzt
-style.saved	Stileinstellungen gespeichert
+file.untitled	Unbenannt
+export.html	Export als HTML…
+export.rtf	Export als RTF…
+export.print	Drucken…
+export.empty	Es gibt nichts zu exportieren.
+export.done	{n} geschrieben ({c} Bytes)
+export.failed	Konnte die Datei nicht schreiben: {e}
+print.sent	An das Drucksystem übergeben: {n}

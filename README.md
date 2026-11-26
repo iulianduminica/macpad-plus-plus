@@ -596,6 +596,44 @@ colour, and the status bar reported `Applied to comment | punctuation.definition
 **Save & Close** wrote the override to `settings.toml`, and after a **full
 restart the comment was still red**.
 
+## Export to HTML and RTF, and Print
+
+**File ▸ Export to HTML…** and **File ▸ Export to RTF…** write the file with the
+colours the editor shows, as Notepad++ does. Both open a native save dialog.
+
+The markup is built in `macpad_core::export` from a flat list of styled
+segments, which the app assembles from the **highlight cache the editor already
+has** — so the export is the same colouring, not a second pass over the text.
+Gaps in a run list (a syntax pass still in flight) fall back to the base colour,
+so an export is never missing text.
+
+- **HTML** is a standalone document: `<pre>` so the line breaks and indentation
+  survive, inline `style` attributes so it renders anywhere, the theme's
+  background and base colour in a small `<style>` block. A run in the base
+  colour with no font style gets **no markup at all**, which keeps a mostly
+  plain file small.
+- **RTF** is a standalone document with a colour table, so the unique colours
+  are collected first and each run refers to its index. Index 0 is left
+  automatic, as RTF requires, and a numeric control word is always terminated
+  with a space — `\cf1fn` parses, `\cf1 fn` is what every generator writes.
+
+**File ▸ Print (Ctrl+P)** renders the document to HTML with its colours and hands
+the file to the **operating system's print verb** (`Start-Process -Verb Print` on
+Windows, `lpr` elsewhere). There is no print dialog in the toolkit, and writing
+one is a project of its own; this is the same path the shell's Print command
+takes, and it prints through the default printer of whatever owns `.html`. It is
+honest about being a hand-off, not a paginated print preview.
+
+Verified live on a Rust file: the HTML export carried the theme's real colours —
+`fn` at `#B48EAD`, the comment at `#65737E`, `42` at `#D08770` — with the base
+text unspanned, the theme background `#2B303B`, and the indentation intact; the
+RTF export opened as `{\rtf1\ansi\deff0{\fonttbl…}{\colortbl;…}` with 5 unique
+colours, 23 `\cfN` references and `\par` line breaks.
+
+**Print is not exercised live.** Running it sends a real job to this machine's
+printer, so it is deliberately left untested here; the HTML it hands over is
+produced by the same export code that is verified above.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1059,9 +1097,11 @@ Packaging, as far as it has been proven:
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
-  matching, indent guides and the Style Configurator are done; the rest of the
-  app is not. Still missing, roughly in the order users miss them:
-  **Print** and **export to HTML/RTF/PDF**;
+  matching, indent guides, the Style Configurator and Export to HTML/RTF are
+  done; the rest of the app is not. Still missing, roughly in the order users
+  miss them:
+  a **paginated print preview** (Print is a hand-off to the OS, see **Export to
+  HTML and RTF, and Print**); **export to PDF**;
   the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **indent guides that follow a block**
   (the current ones are per line), **overwrite (OVR) mode**,

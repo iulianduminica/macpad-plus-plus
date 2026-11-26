@@ -394,6 +394,14 @@
     "style.pick": "Choisissez une règle à gauche.",
     "style.applied": "Appliqué à {n}",
     "style.reverted": "{n} restauré dans le thème",
-    "style.saved": "Styles enregistrés"
+    "style.saved": "Styles enregistrés",
+    "file.untitled": "Sans titre",
+    "export.html": "Exporter en HTML…",
+    "export.rtf": "Exporter en RTF…",
+    "export.print": "Imprimer…",
+    "export.empty": "Rien à exporter.",
+    "export.done": "{n} écrit ({c} octets)",
+    "export.failed": "Impossible d'écrire le fichier : {e}",
+    "print.sent": "Envoyé au système d'impression : {n}"
   }
 }
