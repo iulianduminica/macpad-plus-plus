@@ -14,7 +14,18 @@ path = "src/main.rs"
 [dependencies]
 arboard = "3.7.0"
 dirs = "7.0.0"
-eframe = "0.32.3"
+# eframe's default set pulls in web_screen_reader (wasm-only) and the wgpu
+# plumbing; everything the app uses is listed explicitly: the glow renderer and
+# the Linux backends, which cost nothing on our two targets. `accesskit` is the
+# screen-reader bridge - measured at 132 KB of binary, which is worth paying,
+# so it stays.
+eframe = { version = "0.32.3", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
 egui = "0.32.3"
 macpad-core = { version = "0.1.0", path = "../crates/core" }
 macpad-plugins = { version = "0.1.0", path = "../crates/plugins" }

@@ -106,6 +106,44 @@ checked without a runner.
 The tree is under git with a single initial commit; push it to GitHub (a fork of
 notepad-plus-plus) to run the workflow.
 
+## Size
+
+Space was one reason for the rewrite, so the numbers are measured, not estimated.
+
+| | before | after |
+|---|---|---|
+| `macpad.exe` | 8,193,024 | **7,680,512** |
+| installed footprint (exe + dictionaries + docs) | 8,281,046 | **7,768,550 (7.4 MB)** |
+| portable zip | 4,073,512 | **3,896,872** |
+| NSIS installer | 3,230,718 | **3,138,830 (3.0 MB)** |
+| keystroke on a 200k-line file | 0.236 ms | 0.247 ms |
+| Find Next | 0.026 ms | 0.028 ms |
+
+Notepad++ installs about 20 MB and ships a ~4.7 MB installer, so MacPad++ is
+**37% of the installed size and 67% of the installer**.
+
+What got there: `lto = "fat"` (from `thin`) and `debug = 0` in the release
+profile, and listing eframe's features explicitly instead of taking its
+defaults. `debug = 0` also stops cargo emitting a 3.5 MB `.pdb` on every
+release build.
+
+What was measured and **rejected**, because a smaller binary that types slower
+is not the trade an editor should make:
+
+- `opt-level = "s"`: 1,345,024 bytes smaller, but 0.377 ms per keystroke
+  against 0.247 ms — 53% slower typing.
+- dropping `accesskit`: 132,096 bytes, and that is the screen-reader bridge.
+  Kept.
+- The `image`/`png`/`zune-jpeg` crates in `Cargo.lock` are **not** in the
+  binary: they are a dev-dependency of `tray-icon`. Checking that is worth
+  recording, because "trim the image decoders" looks like an obvious win and is
+  not one.
+
+`target/` is build scratch, not a deliverable, and is gitignored: after 30
+rounds of rebuilds it had reached 6,678 MB (4,947 MB debug, 1,495 MB release,
+236 MB for the Apple target check), largely `.pdb` files. `cargo clean`
+reclaims all of it.
+
 ## macOS: what is proven where
 
 The `.dmg` is the one artifact this machine cannot produce, so it is worth being
