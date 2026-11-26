@@ -162,6 +162,34 @@ fn probe_backward(doc: &Document, m: &Matcher, from: usize, budget: usize) -> Pr
 }
 
 /// Number of matches in the document.
+/// The lines holding at least one match, for Search ▸ Mark.
+///
+/// A line-safe pattern is tested line by line, which is cheap and needs no
+/// copy of the text. Anything that can cross a line end (`\s`, `(?s)`, a
+/// bracket class) is scanned over the whole text and the match offsets are
+/// mapped back to lines — scanning per line would silently miss those.
+pub fn lines_matching(doc: &Document, m: &Matcher) -> Vec<usize> {
+    if m.line_safe() {
+        (0..doc.line_count())
+            .filter(|l| {
+                doc.rope
+                    .line_str(*l)
+                    .is_some_and(|s| m.find_from(&s, 0).is_some())
+            })
+            .collect()
+    } else {
+        let text = doc.text();
+        let ix = doc.rope.line_index();
+        let mut lines: Vec<usize> = m
+            .find_all(&text)
+            .iter()
+            .map(|mt| ix.line_of(mt.start))
+            .collect();
+        lines.dedup();
+        lines
+    }
+}
+
 pub fn count(doc: &Document, m: &Matcher) -> usize {
     m.find_all(&doc.text()).len()
 }

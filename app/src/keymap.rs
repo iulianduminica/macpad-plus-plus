@@ -287,6 +287,16 @@ pub fn command_id(cmd: Command) -> &'static str {
         FindInFiles => "find_in_files",
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
+        MarkDialog => "mark_dialog",
+        MarkAll => "mark_all",
+        ClearMarks => "clear_marks",
+        InverseMarks => "inverse_marks",
+        CopyMarkedLines => "copy_marked_lines",
+        CutMarkedLines => "cut_marked_lines",
+        DeleteMarkedLines => "delete_marked_lines",
+        DeleteUnmarkedLines => "delete_unmarked_lines",
+        NextMark => "next_mark",
+        PrevMark => "prev_mark",
         NextBookmark => "next_bookmark",
         PrevBookmark => "prev_bookmark",
         MoveLineUp => "move_line_up",
@@ -345,6 +355,16 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         FindInFiles,
         GotoLine,
         ToggleBookmark,
+        MarkDialog,
+        MarkAll,
+        ClearMarks,
+        InverseMarks,
+        CopyMarkedLines,
+        CutMarkedLines,
+        DeleteMarkedLines,
+        DeleteUnmarkedLines,
+        NextMark,
+        PrevMark,
         NextBookmark,
         PrevBookmark,
         MoveLineUp,
@@ -446,11 +466,19 @@ impl Keymap {
         ins(true, false, false, G, Command::GotoLine);
         ins(true, false, false, D, Command::DuplicateLine);
         ins(true, false, false, L, Command::DeleteLine);
-        ins(true, false, false, M, Command::ToggleBookmark);
+        // Notepad++'s chord for toggling a bookmark is Ctrl+F2; F2 and Shift+F2
+        // walk them, and F1 / Shift+F1 walk the Search > Mark markers.
+        ins(true, false, false, F2, Command::ToggleBookmark);
+        ins(false, false, false, F2, Command::NextBookmark);
+        ins(false, false, true, F2, Command::PrevBookmark);
+        ins(false, false, false, F1, Command::NextMark);
+        ins(false, false, true, F1, Command::PrevMark);
+        ins(true, false, false, M, Command::MarkDialog);
+        ins(true, false, true, K, Command::ClearMarks);
+        ins(false, true, true, R, Command::DeleteMarkedLines);
+        ins(false, true, true, L, Command::DeleteUnmarkedLines);
         ins(false, false, false, F3, Command::FindNext);
         ins(false, true, false, F3, Command::FindPrev);
-        ins(false, false, false, F2, Command::NextBookmark);
-        ins(false, true, false, F2, Command::PrevBookmark);
         ins(false, true, false, ArrowUp, Command::MoveLineUp);
         ins(false, true, false, ArrowDown, Command::MoveLineDown);
         ins(true, false, true, ArrowRight, Command::SplitVertical);

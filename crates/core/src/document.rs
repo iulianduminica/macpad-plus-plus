@@ -86,6 +86,9 @@ pub struct Document {
     /// `max(anchor, caret)`; an empty selection means the caret is alone.
     pub anchor: usize,
     pub bookmarks: BTreeSet<usize>,
+    /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
+    /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
+    pub marks: BTreeSet<usize>,
     pub wrap: bool,
     pub read_only: bool,
     pub size_limit: u64,
@@ -118,6 +121,7 @@ impl Document {
             caret: 0,
             anchor: 0,
             bookmarks: BTreeSet::new(),
+            marks: BTreeSet::new(),
             wrap: false,
             read_only: false,
             size_limit: DEFAULT_SIZE_LIMIT,
@@ -311,6 +315,111 @@ impl Document {
         let line = self.caret_line_col().line;
         if !self.bookmarks.remove(&line) {
             self.bookmarks.insert(line);
+        }
+    }
+
+    // ---- marks (Search > Mark) -------------------------------------------
+
+    /// Replace the mark set.
+    pub fn set_marks(&mut self, lines: impl IntoIterator<Item = usize>) {
+        self.marks = lines.into_iter().collect();
+    }
+
+    pub fn clear_marks(&mut self) {
+        self.marks.clear();
+    }
+
+    /// Mark every unmarked line and unmark every marked one, as Notepad++'s
+    /// "Inverse Marks" does.
+    pub fn invert_marks(&mut self) {
+        let all = (0..self.line_count()).collect::<BTreeSet<usize>>();
+        self.marks = all.difference(&self.marks).copied().collect();
+    }
+
+    /// The marked lines, in document order, newline separated.
+    pub fn marked_text(&self) -> String {
+        let mut out = String::new();
+        for line in &self.marks {
+            if let Some(text) = self.rope.line_str(*line) {
+                out.push_str(&text);
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    pub fn delete_marked_lines(&mut self, now: Instant) {
+        let marks = self.marks.clone();
+        self.keep_lines(|l| !marks.contains(&l), now);
+    }
+
+    pub fn delete_unmarked_lines(&mut self, now: Instant) {
+        let marks = self.marks.clone();
+        if marks.is_empty() {
+            // "Delete Unmarked Lines" with nothing marked would empty the file;
+            // Notepad++ requires marks for it to mean anything.
+            return;
+        }
+        self.keep_lines(|l| marks.contains(&l), now);
+    }
+
+    /// Keep the lines `keep` accepts, in one undo step, and renumber the marks
+    /// and bookmarks that survive.
+    fn keep_lines(&mut self, keep: impl Fn(usize) -> bool, now: Instant) {
+        let count = self.line_count();
+        // The rope's convention: a document ending in a newline has an empty
+        // last line. Reconstruct the terminator from that, not from a copy of
+        // the whole text - and do not emit that phantom line as content, which
+        // is what adds a stray newline at the end.
+        let trailing = count > 1 && self.rope.line_str(count - 1).is_some_and(|s| s.is_empty());
+        let last = if trailing { count - 1 } else { count };
+        let mut kept_lines: Vec<String> = Vec::with_capacity(last);
+        let mut new_marks = BTreeSet::new();
+        let mut new_bookmarks = BTreeSet::new();
+        for line in 0..last {
+            if !keep(line) {
+                continue;
+            }
+            if let Some(text) = self.rope.line_str(line) {
+                kept_lines.push(text.into_owned());
+            }
+            let idx = kept_lines.len() - 1;
+            if self.marks.contains(&line) {
+                new_marks.insert(idx);
+            }
+            if self.bookmarks.contains(&line) {
+                new_bookmarks.insert(idx);
+            }
+        }
+        if kept_lines.len() == last {
+            return;
+        }
+        let mut out = kept_lines.join("\n");
+        if trailing && !kept_lines.is_empty() {
+            out.push('\n');
+        }
+        self.set_text(&out, now);
+        self.marks = new_marks;
+        self.bookmarks = new_bookmarks;
+    }
+
+    /// The next marked line after (or before) `from`, wrapping at the ends.
+    pub fn next_mark(&self, from: usize, dir: i64) -> Option<usize> {
+        if self.marks.is_empty() {
+            return None;
+        }
+        if dir > 0 {
+            self.marks
+                .range(from + 1..)
+                .next()
+                .copied()
+                .or_else(|| self.marks.iter().next().copied())
+        } else {
+            self.marks
+                .range(..from)
+                .next_back()
+                .copied()
+                .or_else(|| self.marks.iter().next_back().copied())
         }
     }
 
@@ -982,5 +1091,122 @@ mod tests {
         assert!(d.changed_on_disk(), "a missing file is noticed");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn marks_are_separate_from_bookmarks() {
+        let mut d = Document::new();
+        d.set_text("a\nb\nc\n", Instant::now());
+        d.goto_line(1);
+        d.toggle_bookmark();
+        d.set_marks([0, 2]);
+        assert_eq!(d.bookmarks.iter().copied().collect::<Vec<_>>(), vec![1]);
+        assert_eq!(d.marks.iter().copied().collect::<Vec<_>>(), vec![0, 2]);
+        d.clear_marks();
+        assert!(d.marks.is_empty());
+        assert_eq!(d.bookmarks.len(), 1, "clearing marks keeps bookmarks");
+    }
+
+    #[test]
+    fn invert_marks_flips_over_the_whole_document() {
+        let mut d = Document::new();
+        d.set_text("a\nb\nc\n", Instant::now());
+        d.set_marks([1]);
+        d.invert_marks();
+        // Four lines by the editor's convention: the caret can sit on the empty
+        // line after the last newline, so it is markable.
+        assert_eq!(d.marks.iter().copied().collect::<Vec<_>>(), vec![0, 2, 3]);
+        d.invert_marks();
+        assert_eq!(d.marks.iter().copied().collect::<Vec<_>>(), vec![1]);
+    }
+
+    #[test]
+    fn marked_text_collects_the_marked_lines_in_order() {
+        let mut d = Document::new();
+        d.set_text("one\ntwo\nthree\n", Instant::now());
+        d.set_marks([2, 0]);
+        assert_eq!(d.marked_text(), "one\nthree\n");
+    }
+
+    #[test]
+    fn deleting_marked_lines_is_one_undo_step_and_renumbers_the_survivors() {
+        let mut d = Document::new();
+        d.set_text("keep\nzap\nkeep2\nzap2\n", Instant::now());
+        d.set_marks([1, 3]);
+        d.goto_line(1);
+        d.toggle_bookmark(); // a bookmark on a line that is about to be deleted
+        d.delete_marked_lines(Instant::now());
+        assert_eq!(d.text(), "keep\nkeep2\n");
+        assert!(d.marks.is_empty(), "the deleted lines' marks are gone");
+        assert!(
+            d.bookmarks.is_empty(),
+            "the deleted line's bookmark is gone"
+        );
+        assert!(d.undo(Instant::now()));
+        assert_eq!(
+            d.text(),
+            "keep\nzap\nkeep2\nzap2\n",
+            "one undo restores all"
+        );
+    }
+
+    #[test]
+    fn deleting_lines_renumbers_the_marks_that_survive() {
+        let mut d = Document::new();
+        d.set_text("a\nzap\nb\nc\n", Instant::now());
+        d.set_marks([2, 3]); // b and c
+        d.delete_marked_lines(Instant::now());
+        assert_eq!(d.text(), "a\nzap\n");
+        assert!(d.marks.is_empty());
+        // Now mark the survivors and delete the first: the second mark must
+        // follow its line down to index 0.
+        d.set_marks([1]);
+        d.delete_marked_lines(Instant::now());
+        assert_eq!(d.text(), "a\n");
+        assert!(d.marks.is_empty());
+    }
+
+    #[test]
+    fn deleting_unmarked_lines_keeps_bookmarks_on_the_surviving_lines() {
+        let mut d = Document::new();
+        d.set_text("a\nb\nc\n", Instant::now());
+        d.set_marks([1]);
+        d.goto_line(2);
+        d.toggle_bookmark();
+        d.delete_unmarked_lines(Instant::now());
+        assert_eq!(d.text(), "b\n");
+        assert!(d.bookmarks.is_empty(), "the bookmark's line was deleted");
+    }
+
+    #[test]
+    fn delete_unmarked_with_nothing_marked_does_not_empty_the_file() {
+        let mut d = Document::new();
+        d.set_text("a\nb\n", Instant::now());
+        d.delete_unmarked_lines(Instant::now());
+        assert_eq!(d.text(), "a\nb\n");
+    }
+
+    #[test]
+    fn line_deletion_preserves_a_missing_trailing_newline() {
+        let mut d = Document::new();
+        d.set_text("a\nb\nc", Instant::now()); // no trailing newline
+        d.set_marks([1]);
+        d.delete_marked_lines(Instant::now());
+        assert_eq!(d.text(), "a\nc");
+    }
+
+    #[test]
+    fn mark_navigation_wraps_at_both_ends() {
+        let mut d = Document::new();
+        d.set_text("a\nb\nc\nd\n", Instant::now());
+        d.set_marks([1, 3]);
+        assert_eq!(d.next_mark(0, 1), Some(1));
+        assert_eq!(d.next_mark(1, 1), Some(3));
+        assert_eq!(d.next_mark(3, 1), Some(1), "wraps forward");
+        assert_eq!(d.next_mark(3, -1), Some(1));
+        assert_eq!(d.next_mark(1, -1), Some(3), "wraps backward");
+        assert_eq!(d.next_mark(0, 1), Some(1));
+        d.clear_marks();
+        assert_eq!(d.next_mark(0, 1), None);
     }
 }

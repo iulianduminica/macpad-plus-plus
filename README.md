@@ -151,6 +151,35 @@ default is not settled, the table binds nothing and the Shortcut Mapper is
 there. The upstream checkout this project was built against has no accelerator
 table, so the bindings are ours, listed in the mapper — not guessed at.
 
+## Search ▸ Mark
+
+`Ctrl+M` opens Notepad++'s Mark panel: the pattern row with the same mode,
+case, whole-word and wrap options as Find, a **Bookmark line** option, **Mark
+All**, **Inverse Marks**, **Clear All Marks**, and the operations over the
+marked lines — **Copy**, **Cut**, **Delete Marked**, **Delete Unmarked**.
+
+Notepad++ marks **lines**, not ranges, so the mark set is a set of line numbers
+on the document, kept **separate from bookmarks**: "Mark All" does not destroy
+the bookmarks you set by hand, and with "Bookmark line" on (the default, as in
+Notepad++) the matches land in the bookmark margin too, so F2 walks them.
+`F1` / `Shift+F1` walk the markers, wrapping at both ends.
+
+A marked line gets a tint across its full width, painted **under** the
+selection so it stays visible while text on it is selected, and a small square
+in the gutter — a square for a mark, a circle for a bookmark, because a line
+can carry both.
+
+Marking uses the search engine's line scan: a line-safe pattern is tested line
+by line with no copy of the text; a pattern that can cross a line end (`\s`,
+`(?s)`, a bracket class) is scanned over the whole text and the match offsets
+are mapped back to lines, because scanning it per line would silently miss
+those. Deleting marked lines is **one undo step**, and the marks and bookmarks
+on the surviving lines are renumbered — both asserted by tests.
+
+Verified live: `ERROR` over a 7-line file marked 4 lines (tinted, gutter
+squares, `4 line(s) marked`), and Delete Marked Lines left the 3 unmarked lines
+with `4 line(s) deleted`.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -239,8 +268,11 @@ installer and the macOS bundle all ship one; on macOS that is
 development. Pick the language under **Settings ▸ Language**; it is stored in
 `settings.toml` as `language = "de"`.
 
-`localization/` ships German, French and Simplified Chinese, each covering all
-183 keys, so no part of the UI falls back to English mid-sentence.
+`localization/` ships German, French and Simplified Chinese, each covering every
+key in the table (255 today), so no part of the UI falls back to English
+mid-sentence. A test scans the sources for every key the UI asks for and fails
+if the English table lacks it, which is what keeps the three dictionaries and
+the app from drifting apart.
 
 **CJK needs a font.** egui's bundled face covers Latin only, so the language
 menu's own entry for Simplified Chinese rendered as `□□□□`, and choosing it
@@ -607,21 +639,19 @@ Packaging, as far as it has been proven:
   and the status bar says so: `Rust · no highlighting: file too large`.
 - `Tab` is captured from egui's focus ring with a focus-lock filter; a custom
   widget has to do that explicitly in egui 0.32.
-- **Notepad++ features not implemented yet.** The Edit menu is now complete;
-  the rest of the app is not. Still missing, roughly in the order users miss
-  them: the **macro recorder** (Ctrl+M record/run/save/playback); **rectangular
-  selection, the column editor (Alt+C) and multi-caret editing**
-  (`Ctrl+drag`, Select All That Matches); **Search ▸ Mark** (highlight all
-  matches, and the marked-line operations built on it) and **incremental
-  search**; **Function List** and **Document Map**; **code folding**;
+- **Notepad++ features not implemented yet.** The Edit menu and Search ▸ Mark
+  are done; the rest of the app is not. Still missing, roughly in the order
+  users miss them: the **macro recorder** (Ctrl+M record/run/save/playback);
+  **rectangular selection, the column editor (Alt+C) and multi-caret editing**
+  (`Ctrl+drag`, Select All That Matches); **incremental search**;
+  **Function List** and **Document Map**; **code folding**;
   **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,
-  **current-line highlight**, **overwrite (OVR) mode**, **synchronised
-  scrolling**, **Ctrl+click to open a URL**; **portable (local-config) mode**;
-  and the **Speech** utility. The plugin ABI is a documented best-effort shim,
-  not full plugin support.
+  **overwrite (OVR) mode**, **synchronised scrolling**, **Ctrl+click to open a
+  URL**; **portable (local-config) mode**; and the **Speech** utility. The
+  plugin ABI is a documented best-effort shim, not full plugin support.
 - The tray's **restore** click has not been exercised by automation: a tray icon
   may sit in Explorer's overflow, so synthesising that click is unreliable. The
   icon is built, close-to-tray hides the window (verified with `IsWindowVisible`

@@ -14,6 +14,6 @@ pub mod doc;
 pub mod files;
 pub mod pattern;
 
-pub use doc::{count, find_next, find_prev, replace_all, replace_one};
+pub use doc::{count, find_next, find_prev, lines_matching, replace_all, replace_one};
 pub use files::{Excludes, FileMatch, ScanEvent, ScanOptions, scan_files};
 pub use pattern::{Match, MatchMode, Matcher, ReplaceOptions, SearchError, SearchOptions};

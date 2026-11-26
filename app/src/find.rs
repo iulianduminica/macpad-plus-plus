@@ -1,4 +1,4 @@
-// MacPad++ — a modern text editor, rewritten in Rust.
+// MacPad++ â€” a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -26,6 +26,7 @@ pub enum FindPanel {
     Find,
     Replace,
     FindInFiles,
+    Mark,
 }
 
 /// Everything the find dialogs remember between openings, like Notepad++ does.
@@ -40,6 +41,9 @@ pub struct FindState {
     pub mode: MatchMode,
     pub wrap: bool,
     pub dot_all: bool,
+    /// Search > Mark's "Bookmark line": mark the matches in the bookmark margin
+    /// as well, so F2 walks them.
+    pub bookmark_line: bool,
     pub status: String,
     pub history: Vec<String>,
     pub max_history: usize,
@@ -68,6 +72,7 @@ impl Default for FindState {
             mode: MatchMode::Normal,
             wrap: true,
             dot_all: false,
+            bookmark_line: true,
             status: String::new(),
             history: Vec::new(),
             max_history: 20,
@@ -422,7 +427,174 @@ impl MacPadApp {
             FindPanel::Find => self.find_dialog(ctx, false),
             FindPanel::Replace => self.find_dialog(ctx, true),
             FindPanel::FindInFiles => self.find_in_files_dialog(ctx),
+            FindPanel::Mark => self.mark_dialog(ctx),
         }
+    }
+
+    /// Search > Mark. Notepad++ marks whole lines, and the operations over them
+    /// (copy, cut, delete, delete unmarked) work on those lines, so the mark
+    /// set is a set of line numbers, kept apart from bookmarks.
+    fn mark_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut esc = false;
+        egui::Window::new(i18n::t("mark.title"))
+            .id(egui::Id::new("mark_panel"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::RIGHT_TOP, [-24.0, 64.0])
+            .show(ctx, |ui| {
+                ui.set_width(430.0);
+                let mut enter = false;
+                self.pattern_row(ui, &mut enter);
+                self.mode_selector(ui);
+                self.option_row(ui);
+                ui.checkbox(&mut self.find.bookmark_line, i18n::t("mark.bookmark"));
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("mark.all")).clicked() || enter {
+                        self.do_mark_all();
+                    }
+                    if ui.button(i18n::t("mark.inverse")).clicked() {
+                        self.do_inverse_marks();
+                    }
+                    if ui.button(i18n::t("mark.clear")).clicked() {
+                        self.do_clear_marks();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("mark.copy")).clicked() {
+                        self.mark_clipboard(false);
+                    }
+                    if ui.button(i18n::t("mark.cut")).clicked() {
+                        self.mark_clipboard(true);
+                    }
+                    if ui.button(i18n::t("mark.delete")).clicked() {
+                        self.do_delete_marked();
+                    }
+                    if ui.button(i18n::t("mark.delete_unmarked")).clicked() {
+                        self.do_delete_unmarked();
+                    }
+                });
+                if !self.find.status.is_empty() {
+                    ui.label(RichText::new(&self.find.status).strong());
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    esc = true;
+                }
+            });
+        if !open || esc {
+            self.find.panel = FindPanel::None;
+        }
+    }
+
+    // ---- mark -----------------------------------------------------------
+
+    pub fn do_mark_all(&mut self) {
+        let m = match self.find.build_matcher() {
+            Ok(m) => m,
+            Err(e) => {
+                self.find.status = e;
+                return;
+            }
+        };
+        self.find.remember();
+        let i = self.active;
+        let lines = self
+            .docs
+            .get(i)
+            .map(|d| macpad_search::lines_matching(d, &m))
+            .unwrap_or_default();
+        let n = lines.len();
+        if let Some(doc) = self.docs.get_mut(i) {
+            if self.find.bookmark_line {
+                let mut set = doc.bookmarks.clone();
+                set.extend(lines.iter().copied());
+                doc.bookmarks = set;
+            }
+            doc.set_marks(lines);
+        }
+        self.find.status = i18n::trf("mark.marked_n", &[("n", &n.to_string())]);
+        self.status = self.find.status.clone();
+    }
+
+    pub fn do_inverse_marks(&mut self) {
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.invert_marks();
+            let n = doc.marks.len();
+            self.find.status = i18n::trf("mark.marked_n", &[("n", &n.to_string())]);
+            self.status = self.find.status.clone();
+        }
+    }
+
+    pub fn do_clear_marks(&mut self) {
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.clear_marks();
+            self.find.status = i18n::t("mark.cleared");
+            self.status = self.find.status.clone();
+        }
+    }
+
+    pub fn do_delete_marked(&mut self) {
+        let i = self.active;
+        let now = Instant::now();
+        if let Some(doc) = self.docs.get_mut(i) {
+            let n = doc.marks.len();
+            if n == 0 {
+                self.find.status = i18n::t("mark.none");
+                return;
+            }
+            doc.delete_marked_lines(now);
+            self.find.status = i18n::trf("mark.deleted_n", &[("n", &n.to_string())]);
+            self.status = self.find.status.clone();
+        }
+    }
+
+    pub fn do_delete_unmarked(&mut self) {
+        let i = self.active;
+        let now = Instant::now();
+        if let Some(doc) = self.docs.get_mut(i) {
+            let kept = doc.marks.len();
+            if kept == 0 {
+                self.find.status = i18n::t("mark.none");
+                return;
+            }
+            doc.delete_unmarked_lines(now);
+            self.find.status = i18n::trf(
+                "mark.deleted_n",
+                &[("n", &doc.line_count().saturating_sub(kept).to_string())],
+            );
+            self.status = self.find.status.clone();
+        }
+    }
+
+    /// Copy (and optionally cut) the marked lines to the system clipboard.
+    pub fn mark_clipboard(&mut self, cut: bool) {
+        let i = self.active;
+        let text = match self.docs.get(i) {
+            Some(d) => d.marked_text(),
+            None => return,
+        };
+        if text.is_empty() {
+            self.find.status = i18n::t("mark.none");
+            self.status = self.find.status.clone();
+            return;
+        }
+        let n = text.lines().count();
+        if let Some(clip) = self.clipboard.as_mut() {
+            let _ = clip.set_text(text.clone());
+        }
+        if cut {
+            self.docs[i].delete_marked_lines(Instant::now());
+        }
+        self.find.status = if cut {
+            i18n::trf("mark.cut_n", &[("n", &n.to_string())])
+        } else {
+            i18n::trf("mark.copied_n", &[("n", &n.to_string())])
+        };
+        self.status = self.find.status.clone();
     }
 
     fn mode_selector(&mut self, ui: &mut Ui) {

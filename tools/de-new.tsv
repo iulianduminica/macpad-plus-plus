@@ -1,49 +1,25 @@
-edit.join_lines	Zeilen verbinden
-edit.split_lines	Zeilen aufteilen
-edit.transpose_lines	Zeilen vertauschen
-edit.blank_above	Leere Zeile oberhalb einfügen
-edit.blank_below	Leere Zeile unterhalb einfügen
-edit.trim_trailing	Zeilende-Whitespace entfernen
-edit.trim_leading	Anfangs-Whitespace entfernen
-edit.trim_both	Whitespace am Zeilenanfang und -ende entfernen
-edit.trim_all	Gesamten Whitespace entfernen
-edit.remove_empty	Leere Zeilen entfernen
-edit.remove_empty_blank	Leere Zeilen entfernen (einschließlich Leerzeichen)
-edit.sort_lex_asc	Zeilen lexikografisch aufsteigend sortieren
-edit.sort_lex_desc	Zeilen lexikografisch absteigend sortieren
-edit.sort_caseless_asc	Zeilen sortieren (Groß-/Kleinschreibung ignorieren)
-edit.sort_locale_asc	Zeilen nach Gebietsschema sortieren (natürliche Reihenfolge)
-edit.sort_int_asc	Zeilen als Ganzzahl aufsteigend sortieren
-edit.sort_int_desc	Zeilen als Ganzzahl absteigend sortieren
-edit.sort_dec_dot_asc	Zeilen als Dezimalzahl (Punkt) aufsteigend sortieren
-edit.sort_dec_comma_asc	Zeilen als Dezimalzahl (Komma) aufsteigend sortieren
-edit.sort_length_asc	Zeilen nach Länge aufsteigend sortieren
-edit.sort_length_desc	Zeilen nach Länge absteigend sortieren
-edit.sort_reverse	Zeilenreihenfolge umkehren
-edit.sort_random	Zeilen zufällig sortieren
-edit.remove_consec_dupes	Aufeinanderfolgende doppelte Zeilen entfernen
-edit.remove_any_dupes	Doppelte Zeilen entfernen
-edit.uppercase	GROSSBUCHSTABEN
-edit.lowercase	kleinbuchstaben
-edit.invert_case	Groß-/Kleinschreibung umkehren
-edit.titlecase	Wortgroßschreibung (erzwungen)
-edit.titlecase_blend	Wortgroßschreibung (gemischt)
-edit.sentencecase	Satzgroßschreibung (erzwungen)
-edit.sentencecase_blend	Satzgroßschreibung (gemischt)
-edit.random_case	Zufällige Groß-/Kleinschreibung
-edit.block_comment	Blockkommentar hinzufügen/entfernen
-edit.stream_comment	Streamkommentar hinzufügen/entfernen
-edit.insert_time	Aktuelle Zeit einfügen
-edit.insert_datetime	Aktuelles Datum/Zeit einfügen
-edit.copy_full_path	Vollständigen Pfad in die Zwischenablage
-edit.copy_file_name	Dateinamen in die Zwischenablage
-edit.copy_directory	Ordner in die Zwischenablage
-edit.line_operations	Zeilenoperationen
-edit.blank_operations	Whitespace-Operationen
-edit.sort_lines	Zeilen sortieren
-edit.convert_case	Groß-/Kleinschreibung ändern
-edit.comment	Kommentar
-edit.insert	Einfügen
-edit.copy_to_clipboard	In die Zwischenablage
-msg.no_path_to_copy	Nichts zu kopieren: noch keine Datei
-msg.copied	Kopiert: {text}
+menu.search	Suche
+mark.title	Markieren
+mark.bookmark	Zeile als Lesezeichen
+mark.all	Alle markieren
+mark.inverse	Markierung umkehren
+mark.clear	Alle Markierungen entfernen
+mark.copy	Markierte Zeilen kopieren
+mark.cut	Markierte Zeilen ausschneiden
+mark.delete	Markierte Zeilen löschen
+mark.delete_unmarked	Nicht markierte Zeilen löschen
+mark.marked_n	{n} Zeile(n) markiert
+mark.cleared	Markierungen entfernt
+mark.deleted_n	{n} Zeile(n) gelöscht
+mark.copied_n	{n} Zeile(n) in die Zwischenablage kopiert
+mark.cut_n	{n} Zeile(n) in die Zwischenablage verschoben
+mark.none	Nichts ist markiert
+search.mark	Markieren…
+search.next_mark	Zum nächsten Marker
+search.prev_mark	Zum vorherigen Marker
+search.clear_marks	Alle Markierungen entfernen
+search.copy_marked	Markierte Zeilen kopieren
+search.cut_marked	Markierte Zeilen ausschneiden
+search.delete_marked	Markierte Zeilen löschen
+search.delete_unmarked	Nicht markierte Zeilen löschen
+search.inverse_marks	Markierung umkehren

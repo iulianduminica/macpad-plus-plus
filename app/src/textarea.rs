@@ -427,6 +427,25 @@ pub fn show(
         }
     }
 
+    // Search > Mark: a tint across the whole marked line, painted under the
+    // selection so a marked line stays visible while text on it is selected.
+    if !doc.marks.is_empty() {
+        let tint = Color32::from_rgba_unmultiplied(0x2f, 0x7d, 0xf6, 46);
+        for (i, vp) in rows.iter().enumerate() {
+            if !doc.marks.contains(&vp.line) {
+                continue;
+            }
+            painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(rect.left(), row_y(i)),
+                    Pos2::new(rect.right(), row_y(i) + line_height),
+                ),
+                0.0,
+                tint,
+            );
+        }
+    }
+
     // Selection, one rectangle per visual row it touches.
     let sel = doc.selection();
     if let Some(sel) = sel.as_ref() {
@@ -550,6 +569,19 @@ pub fn show(
                     Pos2::new(rect.left() + char_width * 0.6, row_y(i) + line_height * 0.5),
                     char_width * 0.28,
                     sel_fill,
+                );
+            }
+            // A mark is a square, a bookmark a circle: the two sets are
+            // independent, and a line can carry both.
+            if doc.marks.contains(&vp.line) {
+                let side = char_width * 0.34;
+                painter.rect_filled(
+                    Rect::from_center_size(
+                        Pos2::new(rect.left() + char_width * 1.6, row_y(i) + line_height * 0.5),
+                        egui::Vec2::new(side, side),
+                    ),
+                    1.0,
+                    Color32::from_rgb(0x2f, 0x7d, 0xf6),
                 );
             }
         }
@@ -790,7 +822,9 @@ fn handle_key(
             Key::G => return cmds.push(Command::GotoLine),
             Key::D => return cmds.push(Command::DuplicateLine),
             Key::L => return cmds.push(Command::DeleteLine),
-            Key::M => return cmds.push(Command::ToggleBookmark),
+            // Notepad++: Ctrl+M opens Mark, Ctrl+F2 toggles a bookmark.
+            Key::M => return cmds.push(Command::MarkDialog),
+            Key::F2 => return cmds.push(Command::ToggleBookmark),
             _ => {}
         }
     }
@@ -809,6 +843,13 @@ fn handle_key(
                 Command::FindPrev
             } else {
                 Command::FindNext
+            });
+        }
+        Key::F1 => {
+            return cmds.push(if shift {
+                Command::PrevMark
+            } else {
+                Command::NextMark
             });
         }
         Key::F2 => {

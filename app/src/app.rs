@@ -1084,6 +1084,27 @@ impl MacPadApp {
     /// The comment markers for the active document's language. Notepad++ takes
     /// these from the lexer; we keep a table for the languages people actually
     /// comment, and fall back to C-style.
+    /// Walk the Search > Mark markers, wrapping at the ends like Notepad++'s
+    /// F1 / Shift+F1.
+    fn goto_mark(&mut self, dir: i64) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        let from = doc.caret_line_col().line;
+        match doc.next_mark(from, dir) {
+            Some(line) => {
+                self.docs[i].goto_line(line);
+                if let Some(view) = self.views.get_mut(i) {
+                    view.wants_focus = true;
+                }
+            }
+            None => {
+                self.status = i18n::t("mark.none");
+            }
+        }
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -1264,6 +1285,19 @@ impl MacPadApp {
             }
             Command::NextBookmark => self.goto_bookmark(1),
             Command::PrevBookmark => self.goto_bookmark(-1),
+            Command::MarkDialog => {
+                self.find.panel = crate::find::FindPanel::Mark;
+                self.find.focus_pattern = true;
+            }
+            Command::MarkAll => self.do_mark_all(),
+            Command::ClearMarks => self.do_clear_marks(),
+            Command::InverseMarks => self.do_inverse_marks(),
+            Command::CopyMarkedLines => self.mark_clipboard(false),
+            Command::CutMarkedLines => self.mark_clipboard(true),
+            Command::DeleteMarkedLines => self.do_delete_marked(),
+            Command::DeleteUnmarkedLines => self.do_delete_unmarked(),
+            Command::NextMark => self.goto_mark(1),
+            Command::PrevMark => self.goto_mark(-1),
             Command::GotoLine => {
                 // Empty, not the current line: egui 0.32 has no select-on-focus, so a
                 // pre-filled field would have the typed digits land inside it.
@@ -1545,7 +1579,7 @@ impl MacPadApp {
                     item(
                         ui,
                         i18n::t("edit.toggle_bookmark"),
-                        "Ctrl+M",
+                        "Ctrl+F2",
                         cmds,
                         Command::ToggleBookmark,
                     );
@@ -1563,6 +1597,69 @@ impl MacPadApp {
                         cmds,
                         Command::PrevBookmark,
                     );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("search.mark"),
+                        "Ctrl+M",
+                        cmds,
+                        Command::MarkDialog,
+                    );
+                    ui.menu_button(i18n::t("menu.search"), |ui| {
+                        item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
+                        item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
+                        item(
+                            ui,
+                            i18n::t("mark.clear"),
+                            "Ctrl+Shift+K",
+                            cmds,
+                            Command::ClearMarks,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("search.next_mark"),
+                            "F1",
+                            cmds,
+                            Command::NextMark,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.prev_mark"),
+                            "Shift+F1",
+                            cmds,
+                            Command::PrevMark,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("search.copy_marked"),
+                            "",
+                            cmds,
+                            Command::CopyMarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.cut_marked"),
+                            "",
+                            cmds,
+                            Command::CutMarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.delete_marked"),
+                            "Alt+Shift+R",
+                            cmds,
+                            Command::DeleteMarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.delete_unmarked"),
+                            "Alt+Shift+L",
+                            cmds,
+                            Command::DeleteUnmarkedLines,
+                        );
+                    });
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {
