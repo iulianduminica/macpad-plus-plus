@@ -680,6 +680,39 @@ delete button each, plus an entry from the **previous session**, proving the fil
 round trip; clicking `abcd` inserted it at the caret, moved the caret to **Ln 3,
 Col 5**, and reported `Pasted from the history`.
 
+## Insert Character, and portable mode
+
+**Tools ▸ Insert Character** is Notepad++'s bundled Insert Character plugin: pick
+a Unicode block from the dropdown, and click a character to put it at the caret.
+Hovering shows the character, its **code point** (`U+2014`), its **UTF-8 bytes**
+(`E2 80 94`) and its **name** (`em dash`) — the three things that make a
+mystery glyph usable.
+
+The blocks are the ones people reach for: ASCII, Latin-1 and Latin Extended-A,
+Greek, Cyrillic, General and Supplemental Punctuation, Box Drawing, Block
+Elements, Geometric Shapes, Arrows, Mathematical Operators, Miscellaneous
+Symbols, Enclosed Alphanumerics, CJK Symbols and Punctuation, Hiragana,
+Katakana, Hangul Compatibility Jamo. A code point that is **not a character** —
+the surrogates, the non-characters, an unassigned hole — is skipped, so the panel
+never shows a box nobody can type. The names are a deliberate short list of the
+characters people paste without knowing what they are called; a full Unicode name
+database is 2 MB of data for a tooltip.
+
+**Portable mode is Notepad++'s own**: put a file named **`doLocalConf.xml`**
+beside `macpad.exe`, or pass **`--portable`**, and every setting, the session,
+the macros, the runs, the keymap and the paste history live in a `config` folder
+next to the program instead of in the user profile — so the whole editor fits on
+a stick and leaves nothing behind. **Settings ▸ Settings file location** reports
+which one is in use, and says `(portable)` when it is.
+
+Verified live: the panel showed the printable ASCII grid, and clicking `@` put it
+on the empty second line, moved the caret to **Ln 2, Col 2** and reported
+`Inserted @`. For portable mode, `macpad.exe` was copied to a fresh folder with
+`doLocalConf.xml` beside it and launched: it created `config\session.toml`
+**next to itself** at 17:18:49, while the copy in `%APPDATA%\MacPad++` kept the
+17:18:27 timestamp from the previous run — the portable instance never touched
+the user profile.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1144,15 +1177,14 @@ Packaging, as far as it has been proven:
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
   matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
-  mode and the paste history are done; the rest of the app is not. Still
-  missing, roughly in the order users miss them:
+  mode, the paste history, the character panel and portable mode are done; the
+  rest of the app is not. Still missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to
   HTML and RTF, and Print**); **export to PDF**;
-  the **character panel**;
   **auto-completion and call tips**; **indent guides that follow a block**
   (the current ones are per line),
   **synchronised scrolling**, **Ctrl+click to open a
-  URL**; **portable (local-config) mode**; and the **Speech** utility. Macros do
+  URL**, and the **Speech** utility. Macros do
   not record caret movement (see **Macros**), and the paste history does not
   record copies from other applications (see **Overwrite mode, and the paste
   history**). The plugin ABI is a documented best-effort shim, not full plugin

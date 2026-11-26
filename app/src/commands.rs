@@ -54,6 +54,8 @@ pub enum Command {
     Print,
     /// Notepad++'s clipboard history.
     ShowClipboardHistory,
+    /// Notepad++'s Insert Character panel.
+    InsertCharacter,
     /// Notepad++'s Style Configurator.
     StyleConfigurator,
     // ---- bracket matching and indent guides ----
@@ -201,6 +203,7 @@ impl fmt::Display for Command {
             Self::ExportRtf => "Export to RTF...",
             Self::Print => "Print...",
             Self::ShowClipboardHistory => "Paste from History...",
+            Self::InsertCharacter => "Insert Character...",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",

@@ -1,9 +1,5 @@
-status.ins	INS
-status.ovr	OVR
-status.mode_hint	Mode de saisie. Cliquez ou appuyez sur Insertion pour changer.
-clip.title	Coller depuis l'historique
-clip.empty	L'historique est vide.
-clip.pasted	Collé depuis l'historique
-clip.nothing	Rien à coller.
-clip.clear	Vider l'historique
-clip.menu	Coller depuis l'historique…
+charmap.title	Insérer un caractère
+charmap.block	Plage :
+charmap.hint	Passez le curseur sur un caractère pour voir son point de code, ses octets UTF-8 et son nom. Cliquez pour l'insérer au curseur.
+charmap.inserted	{c} inséré
+msg.settings_path_portable	Paramètres (portable) : {path}

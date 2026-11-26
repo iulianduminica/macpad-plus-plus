@@ -1,9 +1,5 @@
-status.ins	INS
-status.ovr	OVR
-status.mode_hint	输入模式。点击或按 Insert 键切换。
-clip.title	从历史粘贴
-clip.empty	历史记录为空。
-clip.pasted	已从历史粘贴
-clip.nothing	没有可粘贴的内容。
-clip.clear	清空历史记录
-clip.menu	从历史粘贴…
+charmap.title	插入字符
+charmap.block	区段：
+charmap.hint	将鼠标悬停在字符上可查看其码位、UTF-8 字节和名称。单击即可在光标处插入。
+charmap.inserted	已插入 {c}
+msg.settings_path_portable	设置（便携版）：{path}

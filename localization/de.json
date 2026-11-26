@@ -411,6 +411,11 @@
     "clip.pasted": "Aus dem Verlauf eingefügt",
     "clip.nothing": "Nichts einzufügen.",
     "clip.clear": "Verlauf löschen",
-    "clip.menu": "Aus dem Verlauf einfügen…"
+    "clip.menu": "Aus dem Verlauf einfügen…",
+    "charmap.title": "Zeichen einfügen",
+    "charmap.block": "Bereich:",
+    "charmap.hint": "Bewegen Sie den Zeiger über ein Zeichen, um Codepunkt, UTF-8-Bytes und Namen zu sehen. Klicken fügt es an der Cursorposition ein.",
+    "charmap.inserted": "{c} eingefügt",
+    "msg.settings_path_portable": "Einstellungen (portable): {path}"
   }
 }

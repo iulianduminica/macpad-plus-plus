@@ -62,6 +62,9 @@ pub struct MacPadApp {
     /// Notepad++'s Style Configurator.
     pub show_style_config: bool,
     /// Notepad++'s clipboard history: what was copied, newest first.
+    /// Notepad++'s Insert Character panel.
+    pub show_char_map: bool,
+    pub char_block: usize,
     pub clip_history: crate::cliphist::History,
     pub show_clip_history: bool,
     pub style_list: Vec<macpad_syntax::StyleInfo>,
@@ -241,6 +244,8 @@ impl MacPadApp {
             show_doc_map: false,
             show_run: false,
             show_style_config: false,
+            show_char_map: false,
+            char_block: 0,
             clip_history: crate::cliphist::load(&Self::clip_path()).unwrap_or_default(),
             show_clip_history: false,
             style_list: Vec::new(),
@@ -763,6 +768,91 @@ impl MacPadApp {
             Ok(_) => i18n::trf("print.sent", &[("n", &path.display().to_string())]),
             Err(e) => i18n::trf("export.failed", &[("e", &e.to_string())]),
         };
+    }
+
+    /// Notepad++'s Insert Character panel: a grid by Unicode block, clicked into
+    /// the document at the caret.
+    fn char_map_window(&mut self, ctx: &egui::Context) {
+        if !self.show_char_map {
+            return;
+        }
+        let blocks = macpad_core::chars::BLOCKS;
+        let b = blocks[self.char_block.min(blocks.len() - 1)];
+        let list = macpad_core::chars::chars(&b);
+        egui::Window::new(i18n::t("charmap.title"))
+            .collapsible(false)
+            .resizable(true)
+            .default_width(560.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.show_char_map = false;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("charmap.block"));
+                    egui::ComboBox::from_id_salt("charmap_block")
+                        .selected_text(b.name)
+                        .show_ui(ui, |ui| {
+                            for (n, blk) in blocks.iter().enumerate() {
+                                if ui
+                                    .selectable_label(n == self.char_block, blk.name)
+                                    .clicked()
+                                {
+                                    self.char_block = n;
+                                }
+                            }
+                        });
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(340.0)
+                    .show(ui, |ui| {
+                        egui::Grid::new("charmap_grid")
+                            .num_columns(b.cols)
+                            .spacing([4.0, 4.0])
+                            .striped(true)
+                            .show(ui, |ui| {
+                                for (n, c) in list.iter().enumerate() {
+                                    let label = format!("{c}");
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new(label)
+                                                    .size(self.opts.font_size + 3.0),
+                                            )
+                                            .min_size(egui::vec2(28.0, 26.0)),
+                                        )
+                                        .on_hover_text(macpad_core::chars::describe(*c))
+                                        .clicked()
+                                    {
+                                        self.insert_char(*c);
+                                    }
+                                    if n % b.cols == b.cols - 1 {
+                                        ui.end_row();
+                                    }
+                                }
+                            });
+                    });
+                ui.separator();
+                ui.label(RichText::new(i18n::t("charmap.hint")).small().weak());
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(i18n::t("dlg.close")).clicked() {
+                            self.show_char_map = false;
+                        }
+                    });
+                });
+            });
+    }
+
+    /// Put one character from the panel at the caret, replacing a selection.
+    fn insert_char(&mut self, c: char) {
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.insert_text(&c.to_string(), Instant::now());
+        }
+        self.status = i18n::trf("charmap.inserted", &[("c", &c.to_string())]);
     }
 
     /// Notepad++'s Paste History: the list of what was copied, newest first.
@@ -2769,6 +2859,10 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::InsertCharacter => {
+                self.show_char_map = true;
+                ctx.request_repaint();
+            }
             Command::ShowClipboardHistory => {
                 self.show_clip_history = true;
                 ctx.request_repaint();
@@ -3008,8 +3102,13 @@ impl MacPadApp {
             }
             Command::About => self.show_about = true,
             Command::ShowSettings => {
+                let key = if Settings::config_is_portable() {
+                    "msg.settings_path_portable"
+                } else {
+                    "msg.settings_path"
+                };
                 self.status = i18n::trf(
-                    "msg.settings_path",
+                    key,
                     &[("path", &Settings::file_path().display().to_string())],
                 );
             }
@@ -3463,6 +3562,13 @@ impl MacPadApp {
                         Command::BinaryDecode,
                     );
                     ui.separator();
+                    item(
+                        ui,
+                        i18n::t("charmap.title"),
+                        "",
+                        cmds,
+                        Command::InsertCharacter,
+                    );
                     item(
                         ui,
                         i18n::t("clip.menu"),
@@ -3943,6 +4049,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.char_map_window(ctx);
         self.clip_history_window(ctx);
         self.style_configurator(ctx);
         self.run_modal(ctx);

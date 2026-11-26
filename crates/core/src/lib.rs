@@ -11,6 +11,7 @@
 //! renderer free of end-of-line special cases (the same model Scintilla uses).
 
 pub mod brackets;
+pub mod chars;
 pub mod convert;
 pub mod document;
 pub mod edit;
