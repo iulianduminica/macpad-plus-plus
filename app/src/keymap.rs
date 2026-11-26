@@ -293,6 +293,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         Print => "print",
         ShowClipboardHistory => "show_clipboard_history",
         InsertCharacter => "insert_character",
+        // Not mappable: it is a mouse gesture, not a command to bind.
+        OpenUrl => "open_url",
+        ToggleSyncScroll => "toggle_sync_scroll",
         StyleConfigurator => "style_configurator",
         GotoMatchingBracket => "goto_matching_bracket",
         ToggleIndentGuides => "toggle_indent_guides",
@@ -399,6 +402,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         Print,
         ShowClipboardHistory,
         InsertCharacter,
+        ToggleSyncScroll,
         StyleConfigurator,
         GotoMatchingBracket,
         ToggleIndentGuides,

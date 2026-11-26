@@ -3,7 +3,7 @@
 //! A macro is a list of steps. Notepad++ records keystrokes; recording the
 //! *command* the keystroke resolved to is strictly better here, because the
 //! macro survives a keymap change and because it is exactly what the app's own
-//! dispatch runs â€” there is no second interpreter to keep in sync.
+//! dispatch runs — there is no second interpreter to keep in sync.
 
 use serde::{Deserialize, Serialize};
 

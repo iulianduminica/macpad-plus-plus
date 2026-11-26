@@ -264,6 +264,9 @@ pub struct EditorState {
     /// Overwrite mode: typing replaces the character after the caret. Notepad++
     /// shows this as OVR in the status bar and toggles it with Insert.
     pub overwrite: bool,
+    /// A URL the user Ctrl+clicked, for the app to open. The command is `Copy`,
+    /// so the text has to live here.
+    pub open_url: Option<String>,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -301,6 +304,7 @@ impl Default for EditorState {
             bracket: None,
             bracket_key: (u64::MAX, usize::MAX),
             overwrite: false,
+            open_url: None,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -495,6 +499,20 @@ pub fn show(
                         // Ctrl+click adds a caret at the point, keeping the
                         // ones already there: multi-caret editing.
                         if modifiers.command && !modifiers.alt {
+                            // Notepad++'s Ctrl+Click opens a URL. Anywhere that
+                            // is not a URL, the same gesture is the multi-caret
+                            // one - the two features share the chord, and the
+                            // text under the click decides which.
+                            let lc = doc.rope.offset_to_line_col(off);
+                            let line: String =
+                                doc.rope.line_str(lc.line).unwrap_or_default().into();
+                            if let Some(url) = macpad_core::url::url_str(&line, lc.col) {
+                                state.open_url = Some(url);
+                                cmds.push(Command::OpenUrl);
+                                state.dragging = false;
+                                ctx.request_repaint();
+                                continue;
+                            }
                             doc.add_caret(off, off);
                             state.dragging = false;
                             ctx.request_repaint();

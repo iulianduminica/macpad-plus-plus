@@ -1,5 +1,6 @@
-charmap.title	Zeichen einfügen
-charmap.block	Bereich:
-charmap.hint	Bewegen Sie den Zeiger über ein Zeichen, um Codepunkt, UTF-8-Bytes und Namen zu sehen. Klicken fügt es an der Cursorposition ein.
-charmap.inserted	{c} eingefügt
-msg.settings_path_portable	Einstellungen (portable): {path}
+url.opened	{u} geöffnet
+url.failed	Konnte {u} nicht öffnen: {e}
+url.not_a_link	Das ist kein Link.
+view.sync_scroll	Scrollen synchronisieren
+view.sync_on	Scrollen wird synchronisiert.
+view.sync_off	Scrollen ist unabhängig.

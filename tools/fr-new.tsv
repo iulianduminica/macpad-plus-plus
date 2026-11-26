@@ -1,5 +1,6 @@
-charmap.title	Insérer un caractère
-charmap.block	Plage :
-charmap.hint	Passez le curseur sur un caractère pour voir son point de code, ses octets UTF-8 et son nom. Cliquez pour l'insérer au curseur.
-charmap.inserted	{c} inséré
-msg.settings_path_portable	Paramètres (portable) : {path}
+url.opened	{u} ouvert
+url.failed	Impossible d'ouvrir {u} : {e}
+url.not_a_link	Ce n'est pas un lien.
+view.sync_scroll	Synchroniser le défilement
+view.sync_on	Le défilement est synchronisé.
+view.sync_off	Le défilement est indépendant.

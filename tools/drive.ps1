@@ -21,6 +21,9 @@ param(
     # "x,y" pairs clicked twice inside the double-click window. Two separate
     # ClickAt entries are ~500 ms apart, which is too slow to register.
     [string]$DoubleClick = "",
+    # "x,y" pairs clicked with Ctrl held: Notepad++'s "Ctrl+Click to open URL",
+    # and the editor's add-a-caret gesture.
+    [string]$CtrlClickAt = "",
     # "x,y" pairs clicked three times inside the double-click window.
     [string]$TripleClick = "",
     # "x,y,N" - click N times at the position, 90 ms apart.
@@ -130,6 +133,19 @@ foreach ($pair in $ClickAt.Split("|")) {
     if (-not $pair.Trim()) { continue }
     $xy = $pair.Split(",")
     Click-At ([int]$xy[0].Trim()) ([int]$xy[1].Trim())
+}
+
+foreach ($pair in $CtrlClickAt.Split("|")) {
+    if (-not $pair.Trim()) { continue }
+    $xy = $pair.Split(",")
+    # Ctrl down, click, Ctrl up. The modifier has to be held across the click,
+    # so the editor sees a Ctrl+click and not a click plus a key.
+    [Win32.Drive]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)       # Ctrl down
+    Start-Sleep -Milliseconds 120
+    Click-At ([int]$xy[0].Trim()) ([int]$xy[1].Trim())
+    Start-Sleep -Milliseconds 120
+    [Win32.Drive]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)       # Ctrl up
+    Start-Sleep -Milliseconds 200
 }
 
 function Double-Click-At([int]$x, [int]$y) {

@@ -1,4 +1,4 @@
-// MacPad++ â€” a modern text editor, rewritten in Rust.
+// MacPad++ — a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -144,7 +144,7 @@ pub struct Document {
     /// `max(anchor, caret)`; an empty selection means the caret is alone.
     pub anchor: usize,
     pub bookmarks: BTreeSet<usize>,
-    /// Lines marked by Search â–¸ Mark. Notepad++ keeps marks separate from
+    /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
     /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
     pub marks: BTreeSet<usize>,
     /// A rectangular (column) selection, set by Alt+drag. When it is present it
@@ -152,8 +152,8 @@ pub struct Document {
     /// delete, as in Scintilla's column mode.
     pub block: Option<BlockSel>,
     /// Additional carets, as `(start, end)` char offsets: multi-caret editing.
-    /// The primary caret is `caret`/`anchor`; every edit â€” typing, paste,
-    /// backspace, delete â€” applies to all of them as one undo step.
+    /// The primary caret is `caret`/`anchor`; every edit — typing, paste,
+    /// backspace, delete — applies to all of them as one undo step.
     pub extra: Vec<(usize, usize)>,
     pub wrap: bool,
     pub read_only: bool,
@@ -697,8 +697,8 @@ impl Document {
         added
     }
 
-    /// Put a caret on every occurrence of the current selection â€” or of the word
-    /// under the caret when nothing is selected â€” and return how many. This is
+    /// Put a caret on every occurrence of the current selection — or of the word
+    /// under the caret when nothing is selected — and return how many. This is
     /// Notepad++'s "Select All That Matches": the edit that follows lands on
     /// every one of them.
     pub fn select_all_that_matches(&mut self) -> usize {
@@ -914,7 +914,7 @@ impl Document {
     /// caret instead of pushing it along. Three things are deliberately left
     /// alone, because that is what OVR means to people: a selection is replaced
     /// as usual, a multi-line insert (a paste) is inserted as usual, and the
-    /// caret never eats a line break â€” it stops overwriting at the end of the
+    /// caret never eats a line break — it stops overwriting at the end of the
     /// line and simply inserts from there.
     pub fn insert_overwrite(&mut self, text: &str, now: Instant) {
         let text = crate::encoding::normalize_newlines(text);
@@ -1280,7 +1280,7 @@ impl Document {
     }
 
     /// Mark the buffer as having unsaved changes that did not go through the
-    /// undo stack â€” a restored draft, for instance.
+    /// undo stack — a restored draft, for instance.
     pub fn mark_dirty(&mut self) {
         self.dirty_flag = true;
     }

@@ -1,4 +1,4 @@
-// MacPad++ â€” a modern text editor, rewritten in Rust.
+// MacPad++ — a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -206,8 +206,8 @@ impl SyntaxEngine {
 
     /// Every rule the theme defines, in the order the Style Configurator lists
     /// them. A syntect theme has no style names, so each rule is labelled by
-    /// the scope selector it targets â€” `comment`, `keyword`, `string.quoted`
-    /// and so on â€” which is the same thing Notepad++'s list shows.
+    /// the scope selector it targets — `comment`, `keyword`, `string.quoted`
+    /// and so on — which is the same thing Notepad++'s list shows.
     pub fn styles(&self) -> Vec<StyleInfo> {
         self.theme
             .scopes
@@ -619,7 +619,7 @@ mod tests {
         let e = engine();
         let idx = e.find_for_path(&PathBuf::from("x.rs")).unwrap();
         let mut s = e.session(idx).unwrap();
-        let line = "// hÃ©llo wÃ¶rld âœ¨";
+        let line = "// héllo wörld ✨";
         let runs = s.highlight(line);
         assert_eq!(runs.last().map(|r| r.end), Some(line.chars().count()));
     }

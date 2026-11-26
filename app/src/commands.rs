@@ -56,6 +56,11 @@ pub enum Command {
     ShowClipboardHistory,
     /// Notepad++'s Insert Character panel.
     InsertCharacter,
+    /// Open the URL the user Ctrl+clicked. The text lives in the view's
+    /// `open_url`, because `Command` is `Copy` and cannot own a String.
+    OpenUrl,
+    /// Notepad++'s Synchronize Scrolling for the split view.
+    ToggleSyncScroll,
     /// Notepad++'s Style Configurator.
     StyleConfigurator,
     // ---- bracket matching and indent guides ----
@@ -204,6 +209,8 @@ impl fmt::Display for Command {
             Self::Print => "Print...",
             Self::ShowClipboardHistory => "Paste from History...",
             Self::InsertCharacter => "Insert Character...",
+            Self::OpenUrl => "Open URL",
+            Self::ToggleSyncScroll => "Synchronize Scrolling",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",

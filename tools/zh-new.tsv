@@ -1,5 +1,6 @@
-charmap.title	插入字符
-charmap.block	区段：
-charmap.hint	将鼠标悬停在字符上可查看其码位、UTF-8 字节和名称。单击即可在光标处插入。
-charmap.inserted	已插入 {c}
-msg.settings_path_portable	设置（便携版）：{path}
+url.opened	已打开 {u}
+url.failed	无法打开 {u}：{e}
+url.not_a_link	这不是链接。
+view.sync_scroll	同步滚动
+view.sync_on	滚动已同步。
+view.sync_off	滚动已独立。

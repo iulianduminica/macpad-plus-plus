@@ -1,4 +1,4 @@
-// MacPad++ â€” a modern text editor, rewritten in Rust.
+// MacPad++ — a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -75,6 +75,10 @@ pub struct Settings {
     /// default because both are what people expect to see.
     pub indent_guides: bool,
     pub match_brackets: bool,
+    /// Notepad++'s Synchronize Scrolling: in a split, the other pane follows the
+    /// focused one. Off by default, because two files side by side usually show
+    /// two different places.
+    pub sync_scrolling: bool,
     pub theme: Theme,
     /// The syntax theme by name; empty means follow the UI's dark/light.
     pub syntax_theme: String,
@@ -107,6 +111,7 @@ impl Default for Settings {
             highlight_current_line: true,
             indent_guides: true,
             match_brackets: true,
+            sync_scrolling: false,
             theme: Theme::System,
             syntax_theme: String::new(),
             style_overrides: Vec::new(),

@@ -22,6 +22,7 @@ pub mod lineops;
 pub mod rope;
 pub mod runner;
 pub mod symbols;
+pub mod url;
 
 pub use document::{BlockSel, DeleteMode, DocError, Document, MoveDir};
 pub use edit::{Edit, EditKind, Transaction, UndoStack};

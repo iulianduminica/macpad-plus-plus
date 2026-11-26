@@ -2,7 +2,7 @@
 //!
 //! Notepad++ highlights a matching pair and jumps between them with `Ctrl+B`.
 //! This is the same scan: from a bracket, count the nesting outward until the
-//! depth returns to zero. It is deliberately not a lexer â€” a bracket inside a
+//! depth returns to zero. It is deliberately not a lexer — a bracket inside a
 //! string or a comment is counted like any other, which is what most editors
 //! did before they had a parser, and it is honest about it.
 
@@ -36,7 +36,7 @@ pub fn open_of(c: char) -> Option<char> {
 
 /// The pair at `off`: the bracket sitting on `off`, or on `off - 1` when the
 /// caret is just after one. `None` when there is no bracket, and when the
-/// partner is missing â€” an unmatched bracket reports nothing, as Notepad++ does.
+/// partner is missing — an unmatched bracket reports nothing, as Notepad++ does.
 pub fn pair_at(chars: &[char], off: usize) -> Option<(usize, usize)> {
     let i = if chars.get(off).copied().is_some_and(is_bracket) {
         off

@@ -1,4 +1,4 @@
-// MacPad++ â€” a modern text editor, rewritten in Rust.
+// MacPad++ — a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -136,7 +136,7 @@ pub struct MacPadApp {
     pub plugin_errors: Vec<(PathBuf, String)>,
     /// The editable keyboard shortcuts.
     pub keymap: crate::keymap::Keymap,
-    /// Settings â–¸ Shortcut Mapper window.
+    /// Settings ▸ Shortcut Mapper window.
     pub show_keymap: bool,
     /// The command whose shortcut is being captured from the keyboard.
     pub capturing: Option<Command>,
@@ -846,6 +846,42 @@ impl MacPadApp {
             });
     }
 
+    /// Open a URL the user Ctrl+clicked, with the operating system's own
+    /// handler. The scheme is checked first: a link is a link, and `cmd /c
+    /// start` on arbitrary text would run a command line.
+    fn open_url(&mut self, url: &str) {
+        let lower = url.to_lowercase();
+        if !macpad_core::url::SCHEMES
+            .iter()
+            .any(|s| lower.starts_with(s))
+        {
+            self.status = i18n::t("url.not_a_link");
+            return;
+        }
+        let opened = {
+            #[cfg(windows)]
+            {
+                // `start` takes a window-title argument first, so an empty one
+                // keeps a URL that begins with a quote from being eaten.
+                std::process::Command::new("cmd")
+                    .args(["/C", "start", "", url])
+                    .spawn()
+            }
+            #[cfg(target_os = "macos")]
+            {
+                std::process::Command::new("open").arg(url).spawn()
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                std::process::Command::new("xdg-open").arg(url).spawn()
+            }
+        };
+        self.status = match opened {
+            Ok(_) => i18n::trf("url.opened", &[("u", url)]),
+            Err(e) => i18n::trf("url.failed", &[("u", url), ("e", &e.to_string())]),
+        };
+    }
+
     /// Put one character from the panel at the caret, replacing a selection.
     fn insert_char(&mut self, c: char) {
         let i = self.active;
@@ -1066,7 +1102,7 @@ impl MacPadApp {
         }
     }
 
-    /// Settings â–¸ Shortcut Mapper. Lists every command with its accelerator;
+    /// Settings ▸ Shortcut Mapper. Lists every command with its accelerator;
     /// clicking "Set" captures the next key chord and binds it.
     fn keymap_window(&mut self, ctx: &egui::Context) {
         if !self.show_keymap {
@@ -1356,7 +1392,7 @@ impl MacPadApp {
     }
 
     /// Re-read a document from its file. With unsaved edits the user decides
-    /// first: the watcher queues the prompt, and File â–¸ Reload uses the same
+    /// first: the watcher queues the prompt, and File ▸ Reload uses the same
     /// path rather than throwing work away on a menu click.
     fn reload_doc(&mut self, index: usize, ctx: &egui::Context) {
         let Some(doc) = self.docs.get(index) else {
@@ -1613,6 +1649,27 @@ impl MacPadApp {
         // The document being edited follows the focused pane.
         if let Some(doc) = self.split.current() {
             self.active = doc;
+        }
+        // Notepad++'s Synchronize Scrolling: the two panes of a split keep the
+        // same top line. Done after both panes have drawn, so the line copied
+        // is the one the user just scrolled to.
+        if self.settings.sync_scrolling && self.split.is_split() {
+            let focused = self.split.focused;
+            let src = self.split.pane(focused).and_then(|p| p.current());
+            let dst = self.split.pane(1 - focused).and_then(|p| p.current());
+            if let (Some(a), Some(b)) = (src, dst) {
+                if a != b {
+                    let (top, row) = self
+                        .views
+                        .get(a)
+                        .map(|v| (v.top_line, v.top_row))
+                        .unwrap_or((0, 0));
+                    if let Some(v) = self.views.get_mut(b) {
+                        v.top_line = top;
+                        v.top_row = row;
+                    }
+                }
+            }
         }
     }
 
@@ -2223,7 +2280,7 @@ impl MacPadApp {
                             );
                             if ui
                                 .selectable_label(false, RichText::new(label).monospace())
-                                .on_hover_text(format!("{} Â· line {}", s.kind.label(), s.line + 1))
+                                .on_hover_text(format!("{} · line {}", s.kind.label(), s.line + 1))
                                 .clicked()
                             {
                                 self.jump_to_line(s.line);
@@ -2858,6 +2915,24 @@ impl MacPadApp {
                 self.run_name = self.run_cmd.trim().to_string();
                 self.show_run_save = true;
                 ctx.request_repaint();
+            }
+            Command::ToggleSyncScroll => {
+                self.settings.sync_scrolling = !self.settings.sync_scrolling;
+                self.status = i18n::t(if self.settings.sync_scrolling {
+                    "view.sync_on"
+                } else {
+                    "view.sync_off"
+                });
+            }
+            Command::OpenUrl => {
+                let url = self
+                    .views
+                    .get_mut(self.active)
+                    .and_then(|v| v.open_url.take());
+                match url {
+                    Some(u) => self.open_url(&u),
+                    None => self.status = i18n::t("url.not_a_link"),
+                }
             }
             Command::InsertCharacter => {
                 self.show_char_map = true;
@@ -3589,6 +3664,13 @@ impl MacPadApp {
                 ui.menu_button(i18n::t("menu.view"), |ui| {
                     item(
                         ui,
+                        i18n::t("view.sync_scroll"),
+                        "",
+                        cmds,
+                        Command::ToggleSyncScroll,
+                    );
+                    item(
+                        ui,
                         i18n::t("bracket.goto"),
                         "Ctrl+B",
                         cmds,
@@ -4002,7 +4084,7 @@ impl MacPadApp {
                         || doc.len() > macpad_syntax::SyntaxCache::MAX_CHARS;
                     let disabled = self.views.get(i).is_some_and(|v| v.syntax.is_disabled());
                     ui.label(if too_big && disabled {
-                        format!("{lang}  Â·  {}", i18n::t("status.no_highlight"))
+                        format!("{lang}  ·  {}", i18n::t("status.no_highlight"))
                     } else {
                         lang
                     });
@@ -4281,7 +4363,7 @@ impl MacPadApp {
             .unwrap_or_else(|| "MacPad++".into());
         let modified = self.docs.get(i).map(|d| d.is_modified()).unwrap_or(false);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
-            "{}{name} â€” MacPad++",
+            "{}{name} — MacPad++",
             if modified { "*" } else { "" }
         )));
     }

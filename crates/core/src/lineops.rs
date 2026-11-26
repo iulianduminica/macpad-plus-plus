@@ -613,9 +613,31 @@ mod tests {
             sentencecase("hello. WORLD. how are YOU?", false),
             "Hello. World. How are you?"
         );
+        // random_case is seeded from the clock, so the only honest assertions
+        // are invariants. "It contains both cases" is not one: every character
+        // landing upper case is a 1-in-64 outcome, and the test would fail at
+        // random.
         let mixed = random_case("abcdef");
-        assert!(mixed.chars().any(|c| c.is_uppercase()));
-        assert!(mixed.chars().any(|c| c.is_lowercase()));
+        assert_eq!(mixed.chars().count(), 6, "the length is untouched");
+        assert_eq!(
+            mixed.to_lowercase(),
+            "abcdef",
+            "only the case changes, never the letters"
+        );
+        assert!(
+            mixed.chars().all(|c| c.is_ascii_alphabetic()),
+            "every character is still a letter: {mixed}"
+        );
+        // Over many calls the mix is neither always upper nor always lower,
+        // which is the property the command is for.
+        let mut saw_upper = false;
+        let mut saw_lower = false;
+        for _ in 0..64 {
+            let s = random_case("abcdef");
+            saw_upper |= s.chars().any(|c| c.is_uppercase());
+            saw_lower |= s.chars().any(|c| c.is_lowercase());
+        }
+        assert!(saw_upper && saw_lower, "the case is genuinely mixed");
     }
 
     #[test]

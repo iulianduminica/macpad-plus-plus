@@ -713,6 +713,71 @@ on the empty second line, moved the caret to **Ln 2, Col 2** and reported
 17:18:27 timestamp from the previous run — the portable instance never touched
 the user profile.
 
+## Ctrl+Click to open a URL, and synchronised scrolling
+
+**Ctrl+click on a URL opens it** in the operating system's handler, as
+Notepad++'s `Ctrl+Click to open URL` does. The scan is in
+`macpad_core::url`: walk out from the clicked character to the nearest delimiter,
+trim the punctuation prose hangs off the end, and require a **scheme** at the
+front — `http://`, `https://`, `ftp://`, `ftps://`, `mailto:`, matched
+case-insensitively.
+
+Two decisions are worth writing down:
+
+- **A scheme is required**, so `www.example.com` and `notes.txt` are not links.
+  That is Notepad++'s rule and it is the conservative one: guessing at bare
+  hosts turns file names into clickable things.
+- **The range is in characters, not bytes** — the unit the rope, the widget's
+  columns and the caret all use. Slicing a `&str` with it panics inside a
+  multi-byte character, which is exactly what the first test did to `→`. The API
+  therefore offers `url_str(text, col)` for the text, and the test pins the
+  distinction.
+
+**The chord is shared, and the text decides.** Ctrl+click on a URL opens it;
+Ctrl+click anywhere else is the multi-caret gesture added earlier. Notepad++ uses
+the chord for the URL and VS Code uses it for carets; doing both, disambiguated
+by what is under the pointer, is the union of the two and needs no setting.
+
+**View ▸ Synchronize Scrolling** makes the two panes of a split keep the same top
+line, as Notepad++'s command of the same name does. It is off by default, because
+two files side by side usually show two different places, and it is applied after
+both panes have drawn, so the line copied is the one the user just scrolled to.
+
+Verified live: Ctrl+clicking inside `https://example.com/a?x=1` opened it — the
+browser came up on the IANA example.com page — and the status bar reported
+`Opened https://example.com/a?x=1`. Ctrl+clicking plain text on the next line
+added a caret and opened nothing.
+
+## Source encoding: a repair
+
+**Every Rust file in the project had mojibake in it, and some of it was
+user-visible.** Appending tests through the shell used `Get-Content -Raw`, and
+the shell here is **Windows PowerShell 5.1**, which reads a BOM-less UTF-8 file
+as CP1252. Writing it back re-encoded the mangled characters, so an em dash
+became `â€”` in the source. Doing it twice produced `ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â`.
+
+Nine files were affected. Most of the damage was in comments, and the test suite
+never noticed, because the mangled characters were in prose and in test *input*
+strings that no assertion reads literally. Three were in **strings the user
+sees**:
+
+- the **window title** — every screenshot this session read
+  `macpad-url.txt â€” MacPad++` instead of `… — MacPad++`;
+- the Function List tooltip, `{} Â· line {}`;
+- the status bar's "no highlighting" note, `{lang}  Â·  {}`.
+
+The repair decodes each run of mangled characters back through CP1252 to UTF-8,
+run repeatedly for the double-mangled cases, with the two remaining sequences
+(`▸`, `✨`) fixed by name. It was done with .NET I/O that states its encoding on
+both ends, and verified: zero mojibake markers left in any `.rs` file, all tests
+passing, and the window title now rendering the em dash.
+
+**The lesson, recorded so it does not come back**: on this machine, never read a
+source file with `Get-Content` and write it back. Use the editor tools, which are
+UTF-8 by construction, or .NET with an explicit `[System.Text.Encoding]::UTF8`.
+The `add-strings.ps1` helper already does the latter, which is why the
+localization files — full of accented and CJK text — came through clean.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1177,14 +1242,13 @@ Packaging, as far as it has been proven:
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
   matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
-  mode, the paste history, the character panel and portable mode are done; the
-  rest of the app is not. Still missing, roughly in the order users miss them:
+  mode, the paste history, the character panel, portable mode, Ctrl+click to
+  open a URL and synchronised scrolling are done; the rest of the app is not.
+  Still missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to
   HTML and RTF, and Print**); **export to PDF**;
   **auto-completion and call tips**; **indent guides that follow a block**
-  (the current ones are per line),
-  **synchronised scrolling**, **Ctrl+click to open a
-  URL**, and the **Speech** utility. Macros do
+  (the current ones are per line), and the **Speech** utility. Macros do
   not record caret movement (see **Macros**), and the paste history does not
   record copies from other applications (see **Overwrite mode, and the paste
   history**). The plugin ABI is a documented best-effort shim, not full plugin
