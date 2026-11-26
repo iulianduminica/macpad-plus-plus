@@ -1,8 +1,9 @@
-file.untitled	Unbenannt
-export.html	Export als HTML…
-export.rtf	Export als RTF…
-export.print	Drucken…
-export.empty	Es gibt nichts zu exportieren.
-export.done	{n} geschrieben ({c} Bytes)
-export.failed	Konnte die Datei nicht schreiben: {e}
-print.sent	An das Drucksystem übergeben: {n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	Eingabemodus. Klicken oder Einfügen-Taste zum Umschalten.
+clip.title	Aus dem Verlauf einfügen
+clip.empty	Der Verlauf ist leer.
+clip.pasted	Aus dem Verlauf eingefügt
+clip.nothing	Nichts einzufügen.
+clip.clear	Verlauf löschen
+clip.menu	Aus dem Verlauf einfügen…

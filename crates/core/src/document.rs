@@ -1,4 +1,4 @@
-// MacPad++ — a modern text editor, rewritten in Rust.
+// MacPad++ â€” a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -144,7 +144,7 @@ pub struct Document {
     /// `max(anchor, caret)`; an empty selection means the caret is alone.
     pub anchor: usize,
     pub bookmarks: BTreeSet<usize>,
-    /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
+    /// Lines marked by Search â–¸ Mark. Notepad++ keeps marks separate from
     /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
     pub marks: BTreeSet<usize>,
     /// A rectangular (column) selection, set by Alt+drag. When it is present it
@@ -152,8 +152,8 @@ pub struct Document {
     /// delete, as in Scintilla's column mode.
     pub block: Option<BlockSel>,
     /// Additional carets, as `(start, end)` char offsets: multi-caret editing.
-    /// The primary caret is `caret`/`anchor`; every edit — typing, paste,
-    /// backspace, delete — applies to all of them as one undo step.
+    /// The primary caret is `caret`/`anchor`; every edit â€” typing, paste,
+    /// backspace, delete â€” applies to all of them as one undo step.
     pub extra: Vec<(usize, usize)>,
     pub wrap: bool,
     pub read_only: bool,
@@ -697,8 +697,8 @@ impl Document {
         added
     }
 
-    /// Put a caret on every occurrence of the current selection — or of the word
-    /// under the caret when nothing is selected — and return how many. This is
+    /// Put a caret on every occurrence of the current selection â€” or of the word
+    /// under the caret when nothing is selected â€” and return how many. This is
     /// Notepad++'s "Select All That Matches": the edit that follows lands on
     /// every one of them.
     pub fn select_all_that_matches(&mut self) -> usize {
@@ -906,6 +906,42 @@ impl Document {
         }
         self.undo.record(txn, now);
         let caret = caret.min(self.rope.len());
+        self.caret = caret;
+        self.anchor = caret;
+    }
+
+    /// Insert in **overwrite** mode: typing replaces the character after the
+    /// caret instead of pushing it along. Three things are deliberately left
+    /// alone, because that is what OVR means to people: a selection is replaced
+    /// as usual, a multi-line insert (a paste) is inserted as usual, and the
+    /// caret never eats a line break â€” it stops overwriting at the end of the
+    /// line and simply inserts from there.
+    pub fn insert_overwrite(&mut self, text: &str, now: Instant) {
+        let text = crate::encoding::normalize_newlines(text);
+        if text.contains('\n')
+            || self.block.is_some()
+            || self.has_extra()
+            || self.selection().is_some()
+        {
+            self.insert_text(&text, now);
+            return;
+        }
+        let n = text.chars().count();
+        if n == 0 {
+            return;
+        }
+        let line = self.rope.offset_to_line_col(self.caret).line;
+        let line_end = self.rope.line_end(line).unwrap_or(self.caret);
+        let over = line_end.saturating_sub(self.caret).min(n);
+        let mut txn = Transaction::new();
+        if over > 0 {
+            let removed = self.rope.remove(self.caret..self.caret + over);
+            txn.push(Edit::deletion(self.caret, removed));
+        }
+        self.rope.insert(self.caret, &text);
+        txn.push(Edit::insertion(self.caret, text));
+        self.undo.record(txn, now);
+        let caret = (self.caret + n).min(self.rope.len());
         self.caret = caret;
         self.anchor = caret;
     }
@@ -1244,7 +1280,7 @@ impl Document {
     }
 
     /// Mark the buffer as having unsaved changes that did not go through the
-    /// undo stack — a restored draft, for instance.
+    /// undo stack â€” a restored draft, for instance.
     pub fn mark_dirty(&mut self) {
         self.dirty_flag = true;
     }
@@ -1942,5 +1978,71 @@ mod tests {
         assert_eq!(d.next_mark(0, 1), Some(1));
         d.clear_marks();
         assert_eq!(d.next_mark(0, 1), None);
+    }
+    #[test]
+    fn overwrite_replaces_the_character_after_the_caret() {
+        let mut d = doc("abcd");
+        d.set_caret(0);
+        d.insert_overwrite("X", Instant::now());
+        assert_eq!(d.rope.text(), "Xbcd");
+        assert_eq!(d.caret, 1, "the caret lands after the typed character");
+    }
+
+    #[test]
+    fn overwrite_never_eats_a_line_break() {
+        let mut d = doc("ab\ncd");
+        // The caret at the end of line 1: there is nothing left on the line to
+        // replace, so this is a plain insert.
+        d.set_caret(2);
+        d.insert_overwrite("X", Instant::now());
+        assert_eq!(d.rope.text(), "abX\ncd");
+    }
+
+    #[test]
+    fn overwrite_stops_at_the_end_of_the_line() {
+        let mut d = doc("ab\ncd");
+        d.set_caret(1);
+        d.insert_overwrite("XY", Instant::now());
+        // One character is available to replace, the second is inserted.
+        assert_eq!(d.rope.text(), "aXY\ncd");
+    }
+
+    #[test]
+    fn overwrite_replaces_a_selection_as_usual() {
+        let mut d = doc("abcd");
+        d.set_selection(0, 2);
+        d.insert_overwrite("Z", Instant::now());
+        assert_eq!(d.rope.text(), "Zcd");
+    }
+
+    #[test]
+    fn a_multiline_paste_is_inserted_not_overwritten() {
+        let mut d = doc("abcd");
+        d.set_caret(1);
+        d.insert_overwrite("X\nY", Instant::now());
+        assert_eq!(d.rope.text(), "aX\nYbcd");
+    }
+
+    #[test]
+    fn overwrite_is_one_undo_step_that_restores_both_halves() {
+        let mut d = doc("abcd");
+        d.set_caret(1);
+        d.insert_overwrite("XY", Instant::now());
+        assert_eq!(d.rope.text(), "aXYd");
+        d.undo(Instant::now());
+        assert_eq!(
+            d.rope.text(),
+            "abcd",
+            "the eaten text and the new text undo together"
+        );
+    }
+
+    #[test]
+    fn overwriting_nothing_does_nothing() {
+        let mut d = doc("abc");
+        d.set_caret(1);
+        d.insert_overwrite("", Instant::now());
+        assert_eq!(d.rope.text(), "abc");
+        assert_eq!(d.caret, 1);
     }
 }

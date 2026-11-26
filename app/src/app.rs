@@ -61,6 +61,9 @@ pub struct MacPadApp {
     pub show_run: bool,
     /// Notepad++'s Style Configurator.
     pub show_style_config: bool,
+    /// Notepad++'s clipboard history: what was copied, newest first.
+    pub clip_history: crate::cliphist::History,
+    pub show_clip_history: bool,
     pub style_list: Vec<macpad_syntax::StyleInfo>,
     pub style_sel: Option<usize>,
     pub style_filter: String,
@@ -238,6 +241,8 @@ impl MacPadApp {
             show_doc_map: false,
             show_run: false,
             show_style_config: false,
+            clip_history: crate::cliphist::load(&Self::clip_path()).unwrap_or_default(),
+            show_clip_history: false,
             style_list: Vec::new(),
             style_sel: None,
             style_filter: String::new(),
@@ -758,6 +763,93 @@ impl MacPadApp {
             Ok(_) => i18n::trf("print.sent", &[("n", &path.display().to_string())]),
             Err(e) => i18n::trf("export.failed", &[("e", &e.to_string())]),
         };
+    }
+
+    /// Notepad++'s Paste History: the list of what was copied, newest first.
+    fn clip_history_window(&mut self, ctx: &egui::Context) {
+        if !self.show_clip_history {
+            return;
+        }
+        let items = self.clip_history.items.clone();
+        egui::Window::new(i18n::t("clip.title"))
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.show_clip_history = false;
+                }
+                if items.is_empty() {
+                    ui.label(i18n::t("clip.empty"));
+                }
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for (n, text) in items.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                let one = text.split('\n').next().unwrap_or(text);
+                                let label: String = one.chars().take(90).collect();
+                                if ui
+                                    .button(RichText::new(label).monospace().small())
+                                    .on_hover_text(text)
+                                    .clicked()
+                                {
+                                    self.paste_from_history(n);
+                                    self.show_clip_history = false;
+                                }
+                                if ui.small_button("x").clicked() {
+                                    self.clip_history.remove(n);
+                                    let _ = crate::cliphist::save(
+                                        &Self::clip_path(),
+                                        &self.clip_history,
+                                    );
+                                }
+                            });
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("clip.clear")).clicked() {
+                        self.clip_history.clear();
+                        let _ = crate::cliphist::save(&Self::clip_path(), &self.clip_history);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(i18n::t("dlg.close")).clicked() {
+                            self.show_clip_history = false;
+                        }
+                    });
+                });
+            });
+    }
+
+    /// Insert an entry from the history at the caret, and move it to the front.
+    fn paste_from_history(&mut self, index: usize) {
+        let Some(text) = self.clip_history.get(index).map(|s| s.to_string()) else {
+            self.status = i18n::t("clip.nothing");
+            return;
+        };
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.insert_text(&text, Instant::now());
+        }
+        self.clip_history.push(&text);
+        let _ = crate::cliphist::save(&Self::clip_path(), &self.clip_history);
+        self.status = i18n::t("clip.pasted");
+    }
+
+    /// Record what the editor just put on the clipboard.
+    fn remember_clip(&mut self, text: &str) {
+        let before = self.clip_history.items.len();
+        self.clip_history.push(text);
+        if self.clip_history.items.len() != before {
+            let _ = crate::cliphist::save(&Self::clip_path(), &self.clip_history);
+        }
+    }
+
+    fn clip_path() -> std::path::PathBuf {
+        crate::settings::Settings::config_dir().join("clipboard.json")
     }
 
     fn load_udls(&mut self) {
@@ -2519,6 +2611,7 @@ impl MacPadApp {
                         if let Some(clip) = self.clipboard.as_mut() {
                             let _ = clip.set_text(text.clone());
                         }
+                        self.remember_clip(&text);
                         self.status = i18n::trf("msg.copied", &[("text", &text)]);
                     }
                     Some(crate::linecommands::Outcome::NoPath) => {
@@ -2555,8 +2648,9 @@ impl MacPadApp {
                 if let Some(text) = self.selected_text() {
                     ctx.copy_text(text.clone());
                     if let Some(clip) = self.clipboard.as_mut() {
-                        let _ = clip.set_text(text);
+                        let _ = clip.set_text(text.clone());
                     }
+                    self.remember_clip(&text);
                 }
             }
             Command::Cut => {
@@ -2673,6 +2767,10 @@ impl MacPadApp {
             Command::SaveRun => {
                 self.run_name = self.run_cmd.trim().to_string();
                 self.show_run_save = true;
+                ctx.request_repaint();
+            }
+            Command::ShowClipboardHistory => {
+                self.show_clip_history = true;
                 ctx.request_repaint();
             }
             Command::ExportHtml => self.export_doc(true),
@@ -3367,6 +3465,13 @@ impl MacPadApp {
                     ui.separator();
                     item(
                         ui,
+                        i18n::t("clip.menu"),
+                        "Ctrl+Alt+V",
+                        cmds,
+                        Command::ShowClipboardHistory,
+                    );
+                    item(
+                        ui,
                         i18n::t("conv.paste_html"),
                         "",
                         cmds,
@@ -3811,6 +3916,25 @@ impl MacPadApp {
                         i18n::t("status.saved")
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // Notepad++ shows the input mode at the far right and
+                        // clicking it toggles. Right-to-left layout puts the
+                        // first item furthest right.
+                        let ovr = self.views.get(i).is_some_and(|v| v.overwrite);
+                        let mode = if ovr {
+                            i18n::t("status.ovr")
+                        } else {
+                            i18n::t("status.ins")
+                        };
+                        if ui
+                            .button(egui::RichText::new(mode).small().weak())
+                            .on_hover_text(i18n::t("status.mode_hint"))
+                            .clicked()
+                        {
+                            if let Some(v) = self.views.get_mut(i) {
+                                v.overwrite = !v.overwrite;
+                            }
+                        }
+                        ui.separator();
                         ui.label(self.status.clone());
                     });
                 }
@@ -3819,6 +3943,7 @@ impl MacPadApp {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
+        self.clip_history_window(ctx);
         self.style_configurator(ctx);
         self.run_modal(ctx);
         self.macro_modals(ctx);

@@ -1,8 +1,9 @@
-file.untitled	Sans titre
-export.html	Exporter en HTML…
-export.rtf	Exporter en RTF…
-export.print	Imprimer…
-export.empty	Rien à exporter.
-export.done	{n} écrit ({c} octets)
-export.failed	Impossible d'écrire le fichier : {e}
-print.sent	Envoyé au système d'impression : {n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	Mode de saisie. Cliquez ou appuyez sur Insertion pour changer.
+clip.title	Coller depuis l'historique
+clip.empty	L'historique est vide.
+clip.pasted	Collé depuis l'historique
+clip.nothing	Rien à coller.
+clip.clear	Vider l'historique
+clip.menu	Coller depuis l'historique…

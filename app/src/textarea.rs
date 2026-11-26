@@ -261,6 +261,9 @@ pub struct EditorState {
     /// for. Recomputing every frame would scan the file on every repaint.
     pub bracket: Option<(usize, usize)>,
     pub bracket_key: (u64, usize),
+    /// Overwrite mode: typing replaces the character after the caret. Notepad++
+    /// shows this as OVR in the status bar and toggles it with Insert.
+    pub overwrite: bool,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -297,6 +300,7 @@ impl Default for EditorState {
             fold_style: macpad_core::folding::FoldStyle::Braces,
             bracket: None,
             bracket_key: (u64::MAX, usize::MAX),
+            overwrite: false,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -611,7 +615,14 @@ pub fn show(
                     }
                     let clean: String = text.chars().filter(|c| !c.is_control()).collect();
                     if !clean.is_empty() {
-                        doc.insert_text(&clean, now);
+                        // In overwrite mode typing replaces the character after
+                        // the caret; the core decides when that is not what OVR
+                        // means (a selection, a paste, the end of a line).
+                        if state.overwrite {
+                            doc.insert_overwrite(&clean, now);
+                        } else {
+                            doc.insert_text(&clean, now);
+                        }
                         state.typed.push(clean.clone());
                         state.target_col = doc.rope.offset_to_line_col(doc.caret).col;
                         auto_scroll(doc, state, rect, &metrics);
@@ -629,7 +640,11 @@ pub fn show(
                         .filter(|c| *c == '\n' || !c.is_control())
                         .collect();
                     if !clean.is_empty() {
-                        doc.insert_text(&clean, now);
+                        if state.overwrite {
+                            doc.insert_overwrite(&clean, now);
+                        } else {
+                            doc.insert_text(&clean, now);
+                        }
                         // A paste is content the user put in the document; the
                         // recorder treats it like typing.
                         state.typed.push(clean.clone());
@@ -1297,6 +1312,11 @@ fn handle_key(
         Key::PageDown => {
             state.top_line = (state.top_line + metrics.view_rows).min(doc.line_count());
             return apply_motion(doc, state, Motion::PageDown, shift, metrics);
+        }
+        // Insert toggles overwrite, as it does everywhere on Windows.
+        Key::Insert if !cmd && !m.alt && !shift => {
+            state.overwrite = !state.overwrite;
+            return;
         }
         // Split-view shortcuts, checked before the motion table so the arrow
         // keys are not also consumed as cursor moves.

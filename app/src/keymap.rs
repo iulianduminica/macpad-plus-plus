@@ -291,6 +291,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         ExportHtml => "export_html",
         ExportRtf => "export_rtf",
         Print => "print",
+        ShowClipboardHistory => "show_clipboard_history",
         StyleConfigurator => "style_configurator",
         GotoMatchingBracket => "goto_matching_bracket",
         ToggleIndentGuides => "toggle_indent_guides",
@@ -395,6 +396,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ExportHtml,
         ExportRtf,
         Print,
+        ShowClipboardHistory,
         StyleConfigurator,
         GotoMatchingBracket,
         ToggleIndentGuides,
@@ -545,6 +547,8 @@ impl Keymap {
         ins(true, false, false, F2, Command::ToggleBookmark);
         // Notepad++'s Go to Matching Brace.
         ins(true, false, false, B, Command::GotoMatchingBracket);
+        // Notepad++'s clipboard history plugin uses Ctrl+Alt+V.
+        ins(true, true, false, V, Command::ShowClipboardHistory);
         // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which
         // this app gives to Insert Current Date/Time, so it is Ctrl+Shift+F5.
         ins(false, false, false, F5, Command::Run);

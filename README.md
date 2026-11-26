@@ -634,6 +634,52 @@ colours, 23 `\cfN` references and `\par` line breaks.
 printer, so it is deliberately left untested here; the HTML it hands over is
 produced by the same export code that is verified above.
 
+## Overwrite mode, and the paste history
+
+**Insert** toggles overwrite, and the status bar shows **INS / OVR** at the far
+right — clicking it toggles too, as it does in Notepad++.
+
+Overwrite replaces the character after the caret. Three cases are deliberately
+*not* overwrite, because that is what OVR means to people, and the core decides
+them rather than the widget:
+
+- a **selection** is replaced, as it always was;
+- a **multi-line insert** (a paste with newlines) is inserted;
+- the caret **never eats a line break** — it stops overwriting at the end of the
+  line and simply inserts from there.
+
+The whole edit is **one undo step**: the character eaten and the character typed
+come back together.
+
+**Tools ▸ Paste from History… (Ctrl+Alt+V)** is Notepad++'s Clipboard History
+plugin, built in. Every copy and cut the editor makes is remembered, newest
+first, and clicking an entry inserts it at the caret. The list is **capped at 25**
+and **de-duplicated** — a repeat moves to the front instead of filling the list
+with the same variable name forty times — and blanks and one-character fragments
+are not recorded at all. Each entry has a delete button, and **Clear the history**
+empties it. It is saved to `clipboard.json` in the config folder, so it survives
+a restart.
+
+**What it does not record**: copies made in *other* applications. Notepad++'s
+plugin polls the system clipboard to catch those; that needs a background poller
+and raises the question of how long to keep text the user copied from a password
+manager. Recording only what this editor puts on the clipboard is the honest
+default, and it is a deliberate limitation, not an oversight.
+
+**Ctrl+Alt+V is shown in the menu and is mappable, but the keystroke injector
+cannot reach it**: with Ctrl+Alt held, the keyboard layout translates the letter
+to another character (on many layouts Ctrl+Alt+V is the European currency sign),
+so the app receives text, not the chord. The same is true of the Ctrl+Alt+letter
+chords elsewhere in the app. The menu item works.
+
+Verified live: with the caret at the start of `abcd`, pressing Insert and typing
+`X` produced **`Xbcd`** — the file stayed 19 bytes, so a character was replaced,
+not added — and the status bar read **OVR**. Copying two lines, opening
+**Paste from History**, showed `second line` then `abcd` newest-first with a
+delete button each, plus an entry from the **previous session**, proving the file
+round trip; clicking `abcd` inserted it at the caret, moved the caret to **Ln 3,
+Col 5**, and reported `Pasted from the history`.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1097,18 +1143,20 @@ Packaging, as far as it has been proven:
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
   editing, Run, the Base64/hex/binary conversions, Paste as HTML/RTF, bracket
-  matching, indent guides, the Style Configurator and Export to HTML/RTF are
-  done; the rest of the app is not. Still missing, roughly in the order users
-  miss them:
+  matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
+  mode and the paste history are done; the rest of the app is not. Still
+  missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to
   HTML and RTF, and Print**); **export to PDF**;
-  the **character panel** and **clipboard history**;
+  the **character panel**;
   **auto-completion and call tips**; **indent guides that follow a block**
-  (the current ones are per line), **overwrite (OVR) mode**,
+  (the current ones are per line),
   **synchronised scrolling**, **Ctrl+click to open a
   URL**; **portable (local-config) mode**; and the **Speech** utility. Macros do
-  not record caret movement (see **Macros**). The plugin ABI is a documented
-  best-effort shim, not full plugin support.
+  not record caret movement (see **Macros**), and the paste history does not
+  record copies from other applications (see **Overwrite mode, and the paste
+  history**). The plugin ABI is a documented best-effort shim, not full plugin
+  support.
 - The tray's **restore** click has not been exercised by automation: a tray icon
   may sit in Explorer's overflow, so synthesising that click is unreliable. The
   icon is built, close-to-tray hides the window (verified with `IsWindowVisible`

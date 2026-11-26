@@ -1,8 +1,9 @@
-file.untitled	未命名
-export.html	导出为 HTML…
-export.rtf	导出为 RTF…
-export.print	打印…
-export.empty	没有可导出的内容。
-export.done	已写入 {n}（{c} 字节）
-export.failed	无法写入文件：{e}
-print.sent	已交给系统打印程序：{n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	输入模式。点击或按 Insert 键切换。
+clip.title	从历史粘贴
+clip.empty	历史记录为空。
+clip.pasted	已从历史粘贴
+clip.nothing	没有可粘贴的内容。
+clip.clear	清空历史记录
+clip.menu	从历史粘贴…
