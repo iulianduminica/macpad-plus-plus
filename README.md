@@ -815,6 +815,61 @@ unrelated windows shuffling. A chord ending in `Shift+Enter` fares no better —
 it reaches the editor as a plain `Enter` and inserts a newline. So the bindings
 are ours: `Ctrl+Enter` and `F4`, both rebindable in the Shortcut Mapper.
 
+## Bookmarks
+
+**Search ▸ Bookmark** carries all ten of Notepad++'s bookmark commands: Toggle
+(`Ctrl+F2`), Next (`F2`), Previous (`Shift+F2`), Clear All, Copy Bookmarked
+Lines, Cut Bookmarked Lines, Paste to (Replace) Bookmarked Lines, Remove
+Bookmarked Lines, Remove Non-Bookmarked Lines, Inverse Bookmarks.
+
+A bookmark is a **line number in a set on the document**, drawn as a dot in the
+gutter. The interesting part is not the dot, it is that line numbers move:
+
+- **Marks follow edits.** Inserting a line shifts the marks below it; deleting a
+  bookmarked line drops its mark. That machinery already existed for the Mark
+  feature and bookmarks share it.
+- **The bulk operations return the surviving marks**, not just the new text.
+  `filter` hands back the set, so cutting forty bookmarked lines leaves you able
+  to walk what is left. A line operation that silently loses your marks is the
+  annoying kind.
+- **Bookmarks and marks are separate sets**, as Notepad++ keeps them: "Mark All"
+  does not destroy the bookmarks you set by hand.
+
+The operations are pure functions over text and a set of line numbers
+(`macpad_core::bookmarks`), which is what makes them testable: 14 tests there,
+8 more at the `Document` level.
+
+**One honest difference from Notepad++**: a bookmark line operation is one undo
+step for the *text*, and the marks do not come back with it. Scintilla puts
+markers in its undo record; our marks live beside the document, not inside it.
+Cut forty lines, press Ctrl+Z, and the lines return without their dots.
+
+Verified live: bookmarked lines in a four-line file, opened Search ▸ Bookmark,
+chose Remove Non-Bookmarked Lines, saved — the file on disk went from
+`alpha/beta/gamma/delta` (23 bytes) to just the bookmarked lines (6 bytes).
+
+## The Search menu was hidden inside the Edit menu
+
+**The top-level Search menu was not on the menu bar.** Its `menu_button` closure
+was nested inside the Edit menu's closure, so Find, Replace, Find in Files, Mark
+and the whole bookmark submenu were reachable only as a submenu of Edit. It
+compiles, it runs, and the bar simply shows one fewer menu — which is exactly
+why it survived many rounds: nothing failed, the menu bar was just short one
+entry.
+
+The same shape had hidden the Plugins menu. That one turned out to be correct:
+it is inside `if !plugin_rows.is_empty()`, so with no plugins installed it
+rightly does not appear.
+
+Two lessons worth keeping:
+
+- **A nested menu closure is a silent UI bug.** The compiler cannot see it and
+  no test covers the menu bar's top level. A screenshot of the bar is the only
+  check, and it is cheap: one image, read once.
+- **SendKeys `^F2` is Ctrl+F then the digit 2**, not Ctrl+F2 — the modifier
+  applies to one character. Function keys need a group: `^({F2})`. Every
+  bookmark test before that was opening the Find dialog and typing "2" into it.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

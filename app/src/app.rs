@@ -3120,6 +3120,87 @@ impl MacPadApp {
             }
             Command::NextBookmark => self.goto_bookmark(1),
             Command::PrevBookmark => self.goto_bookmark(-1),
+            Command::ClearBookmarks => {
+                let n = self.docs.get(i).map(|d| d.bookmarks.len()).unwrap_or(0);
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.clear_bookmarks();
+                }
+                self.status = if n == 0 {
+                    i18n::t("bookmark.none")
+                } else {
+                    i18n::t("bookmark.cleared")
+                };
+            }
+            Command::InverseBookmarks => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.inverse_bookmarks();
+                }
+                self.status = i18n::t("bookmark.inverted");
+            }
+            Command::CopyBookmarkedLines => {
+                let text = self
+                    .docs
+                    .get(i)
+                    .map(|d| d.gather_bookmarks())
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    self.status = i18n::t("bookmark.none");
+                } else {
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text.clone());
+                    }
+                    self.remember_clip(&text);
+                    self.status = i18n::t("bookmark.copied");
+                }
+            }
+            Command::CutBookmarkedLines => {
+                let text = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.cut_bookmarked_lines(now))
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    self.status = i18n::t("bookmark.none");
+                } else {
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text.clone());
+                    }
+                    self.remember_clip(&text);
+                    self.status = i18n::t("bookmark.cut_done");
+                }
+            }
+            Command::RemoveBookmarkedLines => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.remove_bookmarked_lines(now);
+                }
+                self.status = i18n::t("bookmark.removed");
+            }
+            Command::RemoveUnbookmarkedLines => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.remove_unbookmarked_lines(now);
+                }
+                self.status = i18n::t("bookmark.removed_unmarked");
+            }
+            Command::PasteToBookmarkedLines => {
+                let text = self
+                    .clipboard
+                    .as_mut()
+                    .and_then(|c| c.get_text().ok())
+                    .or_else(|| self.clip_history.items.first().cloned())
+                    .unwrap_or_default();
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.paste_to_bookmarked_lines(&text, now))
+                    .unwrap_or(0);
+                self.status = if n == 0 {
+                    i18n::t("bookmark.none")
+                } else {
+                    i18n::t("bookmark.pasted")
+                };
+            }
             Command::MarkDialog => {
                 self.find.panel = crate::find::FindPanel::Mark;
                 self.find.focus_pattern = true;
@@ -3499,76 +3580,155 @@ impl MacPadApp {
                         cmds,
                         Command::MarkDialog,
                     );
-                    ui.menu_button(i18n::t("menu.search"), |ui| {
-                        item(ui, i18n::t("run.title"), "F5", cmds, Command::Run);
+                });
+                // Notepad++'s Search is a top-level menu. It was nested inside
+                // Edit, which compiled fine and hid Find, Replace, Mark and the
+                // Bookmark submenu from the menu bar.
+                ui.menu_button(i18n::t("menu.search"), |ui| {
+                    item(ui, i18n::t("run.title"), "F5", cmds, Command::Run);
+                    item(
+                        ui,
+                        i18n::t("run.silently"),
+                        "Ctrl+Shift+F5",
+                        cmds,
+                        Command::RunSilently,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("find.incremental_menu"),
+                        "Ctrl+Alt+I",
+                        cmds,
+                        Command::IncrementalSearch,
+                    );
+                    ui.separator();
+                    item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
+                    item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
+                    item(
+                        ui,
+                        i18n::t("mark.clear"),
+                        "Ctrl+Shift+K",
+                        cmds,
+                        Command::ClearMarks,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("search.next_mark"),
+                        "F1",
+                        cmds,
+                        Command::NextMark,
+                    );
+                    item(
+                        ui,
+                        i18n::t("search.prev_mark"),
+                        "Shift+F1",
+                        cmds,
+                        Command::PrevMark,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("search.copy_marked"),
+                        "",
+                        cmds,
+                        Command::CopyMarkedLines,
+                    );
+                    item(
+                        ui,
+                        i18n::t("search.cut_marked"),
+                        "",
+                        cmds,
+                        Command::CutMarkedLines,
+                    );
+                    item(
+                        ui,
+                        i18n::t("search.delete_marked"),
+                        "Alt+Shift+R",
+                        cmds,
+                        Command::DeleteMarkedLines,
+                    );
+                    item(
+                        ui,
+                        i18n::t("search.delete_unmarked"),
+                        "Alt+Shift+L",
+                        cmds,
+                        Command::DeleteUnmarkedLines,
+                    );
+                    ui.separator();
+                    // Notepad++ keeps the bookmark commands in their own
+                    // submenu under Search, and the sets are separate: Mark
+                    // is what a search found, Bookmarks is what you chose.
+                    ui.menu_button(i18n::t("bookmark.menu"), |ui| {
                         item(
                             ui,
-                            i18n::t("run.silently"),
-                            "Ctrl+Shift+F5",
+                            i18n::t("edit.toggle_bookmark"),
+                            "Ctrl+F2",
                             cmds,
-                            Command::RunSilently,
+                            Command::ToggleBookmark,
                         );
-                        ui.separator();
                         item(
                             ui,
-                            i18n::t("find.incremental_menu"),
-                            "Ctrl+Alt+I",
+                            i18n::t("edit.next_bookmark"),
+                            "F2",
                             cmds,
-                            Command::IncrementalSearch,
+                            Command::NextBookmark,
                         );
-                        ui.separator();
-                        item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
-                        item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
                         item(
                             ui,
-                            i18n::t("mark.clear"),
-                            "Ctrl+Shift+K",
+                            i18n::t("edit.prev_bookmark"),
+                            "Shift+F2",
                             cmds,
-                            Command::ClearMarks,
-                        );
-                        ui.separator();
-                        item(
-                            ui,
-                            i18n::t("search.next_mark"),
-                            "F1",
-                            cmds,
-                            Command::NextMark,
+                            Command::PrevBookmark,
                         );
                         item(
                             ui,
-                            i18n::t("search.prev_mark"),
-                            "Shift+F1",
-                            cmds,
-                            Command::PrevMark,
-                        );
-                        ui.separator();
-                        item(
-                            ui,
-                            i18n::t("search.copy_marked"),
+                            i18n::t("bookmark.clear"),
                             "",
                             cmds,
-                            Command::CopyMarkedLines,
+                            Command::ClearBookmarks,
                         );
                         item(
                             ui,
-                            i18n::t("search.cut_marked"),
+                            i18n::t("bookmark.copy"),
                             "",
                             cmds,
-                            Command::CutMarkedLines,
+                            Command::CopyBookmarkedLines,
                         );
                         item(
                             ui,
-                            i18n::t("search.delete_marked"),
-                            "Alt+Shift+R",
+                            i18n::t("bookmark.cut"),
+                            "",
                             cmds,
-                            Command::DeleteMarkedLines,
+                            Command::CutBookmarkedLines,
                         );
                         item(
                             ui,
-                            i18n::t("search.delete_unmarked"),
-                            "Alt+Shift+L",
+                            i18n::t("bookmark.paste"),
+                            "",
                             cmds,
-                            Command::DeleteUnmarkedLines,
+                            Command::PasteToBookmarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("bookmark.remove"),
+                            "",
+                            cmds,
+                            Command::RemoveBookmarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("bookmark.remove_unmarked"),
+                            "",
+                            cmds,
+                            Command::RemoveUnbookmarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("bookmark.inverse"),
+                            "",
+                            cmds,
+                            Command::InverseBookmarks,
                         );
                     });
                 });

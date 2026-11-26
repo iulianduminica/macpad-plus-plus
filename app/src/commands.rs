@@ -129,6 +129,14 @@ pub enum Command {
     ColumnEditor,
     NextBookmark,
     PrevBookmark,
+    /// The rest of Notepad++'s Search > Bookmark submenu.
+    ClearBookmarks,
+    CutBookmarkedLines,
+    CopyBookmarkedLines,
+    PasteToBookmarkedLines,
+    RemoveBookmarkedLines,
+    RemoveUnbookmarkedLines,
+    InverseBookmarks,
 
     /// Search > Mark: mark every line with a match, and the operations over
     /// the marked lines.
@@ -251,6 +259,13 @@ impl fmt::Display for Command {
             Self::ColumnEditor => "Column Editor...",
             Self::NextBookmark => "Next Bookmark",
             Self::PrevBookmark => "Previous Bookmark",
+            Self::ClearBookmarks => "Clear All Bookmarks",
+            Self::CutBookmarkedLines => "Cut Bookmarked Lines",
+            Self::CopyBookmarkedLines => "Copy Bookmarked Lines",
+            Self::PasteToBookmarkedLines => "Paste to (Replace) Bookmarked Lines",
+            Self::RemoveBookmarkedLines => "Remove Bookmarked Lines",
+            Self::RemoveUnbookmarkedLines => "Remove Non-Bookmarked Lines",
+            Self::InverseBookmarks => "Inverse Bookmarks",
             Self::MarkDialog => "Mark",
             Self::MarkAll => "Mark All",
             Self::ClearMarks => "Clear All Marks",

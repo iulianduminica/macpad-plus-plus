@@ -749,6 +749,70 @@ impl Document {
         }
     }
 
+    // ---- bookmark line operations (Search > Bookmark) ---------------------
+    //
+    // Each of these replaces the whole document, which is one undo step: you
+    // cut forty bookmarked lines, and Ctrl+Z brings all forty back. The
+    // surviving bookmark set comes back from the pure functions in
+    // `crate::bookmarks`, and is assigned after the text, because the shift
+    // machinery tracks lines as they move and these operations know exactly
+    // where every mark ends up.
+
+    /// The bookmarked lines as one block of text — "Copy Bookmarked Lines".
+    pub fn gather_bookmarks(&self) -> String {
+        crate::bookmarks::gather(&self.rope.text(), &self.bookmarks)
+    }
+
+    /// "Cut Bookmarked Lines": the lines come back as the text to put on the
+    /// clipboard, and the document keeps the rest.
+    pub fn cut_bookmarked_lines(&mut self, now: Instant) -> String {
+        let text = self.rope.text();
+        let cut = crate::bookmarks::gather(&text, &self.bookmarks);
+        let (kept, marks) = crate::bookmarks::filter(&text, &self.bookmarks, false);
+        self.set_text(&kept, now);
+        self.bookmarks = marks;
+        cut
+    }
+
+    /// "Remove Bookmarked Lines".
+    pub fn remove_bookmarked_lines(&mut self, now: Instant) {
+        let text = self.rope.text();
+        let (kept, marks) = crate::bookmarks::filter(&text, &self.bookmarks, false);
+        self.set_text(&kept, now);
+        self.bookmarks = marks;
+    }
+
+    /// "Remove Non-Bookmarked Lines": every survivor was bookmarked, so every
+    /// survivor is bookmarked.
+    pub fn remove_unbookmarked_lines(&mut self, now: Instant) {
+        let text = self.rope.text();
+        let (kept, marks) = crate::bookmarks::filter(&text, &self.bookmarks, true);
+        self.set_text(&kept, now);
+        self.bookmarks = marks;
+    }
+
+    /// "Paste to (Replace) Bookmarked Lines": each bookmarked line becomes
+    /// `text`, which may be several lines. Returns how many lines were replaced.
+    pub fn paste_to_bookmarked_lines(&mut self, text: &str, now: Instant) -> usize {
+        let current = self.rope.text();
+        let n = self.bookmarks.len();
+        let (kept, marks) = crate::bookmarks::replace_lines(&current, &self.bookmarks, text);
+        self.set_text(&kept, now);
+        self.bookmarks = marks;
+        n
+    }
+
+    /// "Inverse Bookmarks".
+    pub fn inverse_bookmarks(&mut self) {
+        let all = self.line_count();
+        self.bookmarks = crate::bookmarks::inverse(&self.bookmarks, all);
+    }
+
+    /// "Clear All Bookmarks".
+    pub fn clear_bookmarks(&mut self) {
+        self.bookmarks.clear();
+    }
+
     // ---- marks (Search > Mark) -------------------------------------------
 
     /// Replace the mark set.
@@ -1519,6 +1583,107 @@ mod tests {
         assert!(d.bookmarks.is_empty());
         assert_eq!(d.line_range_including_eol(2), 2..4);
         assert_eq!(d.line_range_including_eol(4), 4..5);
+    }
+
+    #[test]
+    fn cutting_bookmarked_lines_removes_them_and_returns_them() {
+        let mut d = doc("one\ntwo\nthree\nfour");
+        d.goto_line(0);
+        d.toggle_bookmark();
+        d.goto_line(2);
+        d.toggle_bookmark();
+        let cut = d.cut_bookmarked_lines(Instant::now());
+        assert_eq!(cut, "one\nthree", "in document order");
+        assert_eq!(d.text(), "two\nfour");
+        assert!(d.bookmarks.is_empty(), "the marked lines are gone");
+    }
+
+    #[test]
+    fn removing_unbookmarked_lines_keeps_every_survivor_bookmarked() {
+        let mut d = doc("one\ntwo\nthree\nfour");
+        d.goto_line(1);
+        d.toggle_bookmark();
+        d.goto_line(3);
+        d.toggle_bookmark();
+        d.remove_unbookmarked_lines(Instant::now());
+        assert_eq!(d.text(), "two\nfour");
+        let marks: Vec<usize> = d.bookmarks.iter().copied().collect();
+        assert_eq!(marks, vec![0, 1], "the survivors moved up and stay marked");
+    }
+
+    #[test]
+    fn removing_bookmarked_lines_leaves_the_rest_unmarked() {
+        let mut d = doc("one\ntwo\nthree\nfour");
+        d.goto_line(1);
+        d.toggle_bookmark();
+        d.remove_bookmarked_lines(Instant::now());
+        assert_eq!(d.text(), "one\nthree\nfour");
+        assert!(d.bookmarks.is_empty());
+    }
+
+    #[test]
+    fn pasting_into_bookmarked_lines_grows_the_document() {
+        let mut d = doc("one\ntwo\nthree\nfour");
+        d.goto_line(1);
+        d.toggle_bookmark();
+        let n = d.paste_to_bookmarked_lines("x\ny", Instant::now());
+        assert_eq!(n, 1, "one line was replaced");
+        assert_eq!(d.text(), "one\nx\ny\nthree\nfour");
+        let marks: Vec<usize> = d.bookmarks.iter().copied().collect();
+        assert_eq!(
+            marks,
+            vec![1],
+            "the mark sits on the first line of the block"
+        );
+    }
+
+    #[test]
+    fn inverse_bookmarks_flips_over_the_line_count() {
+        let mut d = doc("a\nb\nc\nd");
+        d.goto_line(1);
+        d.toggle_bookmark();
+        d.inverse_bookmarks();
+        let marks: Vec<usize> = d.bookmarks.iter().copied().collect();
+        assert_eq!(marks, vec![0, 2, 3]);
+        d.inverse_bookmarks();
+        let back: Vec<usize> = d.bookmarks.iter().copied().collect();
+        assert_eq!(back, vec![1], "and flipping again is the original");
+    }
+
+    #[test]
+    fn clearing_bookmarks_leaves_the_text_alone() {
+        let mut d = doc("a\nb\nc");
+        d.goto_line(1);
+        d.toggle_bookmark();
+        d.clear_bookmarks();
+        assert!(d.bookmarks.is_empty());
+        assert_eq!(d.text(), "a\nb\nc", "clearing marks is not an edit");
+    }
+
+    #[test]
+    fn a_bookmark_line_operation_is_one_undo_step() {
+        let mut d = doc("one\ntwo\nthree\nfour");
+        d.goto_line(0);
+        d.toggle_bookmark();
+        d.goto_line(2);
+        d.toggle_bookmark();
+        d.remove_bookmarked_lines(Instant::now());
+        assert_eq!(d.text(), "two\nfour");
+        d.undo(Instant::now());
+        assert_eq!(
+            d.text(),
+            "one\ntwo\nthree\nfour",
+            "one press brings it all back"
+        );
+        // The bookmark set is not part of the undo record, so the marks do not
+        // come back with the lines. Notepad++ restores them; this is the one
+        // place the two differ, and it is worth knowing out loud.
+    }
+
+    #[test]
+    fn gathering_bookmarks_on_an_empty_set_is_empty() {
+        let d = doc("a\nb");
+        assert_eq!(d.gather_bookmarks(), "");
     }
 
     #[test]

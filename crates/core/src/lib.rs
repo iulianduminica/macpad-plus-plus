@@ -10,6 +10,7 @@
 //! and restored on save, which keeps the line index, the search engine and the
 //! renderer free of end-of-line special cases (the same model Scintilla uses).
 
+pub mod bookmarks;
 pub mod brackets;
 pub mod chars;
 pub mod complete;
@@ -20,6 +21,7 @@ pub mod encoding;
 pub mod export;
 pub mod folding;
 pub mod lineops;
+pub mod pdf;
 pub mod rope;
 pub mod runner;
 pub mod symbols;
