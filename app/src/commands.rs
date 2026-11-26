@@ -50,6 +50,8 @@ pub enum Command {
     ToggleBookmark,
     /// Notepad++'s Function List panel.
     ToggleFunctionList,
+    /// Notepad++'s Document Map panel.
+    ToggleDocMap,
     // ---- code folding ----
     /// Fold or unfold the block that starts at the caret's line.
     ToggleFold,
@@ -159,6 +161,7 @@ impl fmt::Display for Command {
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
             Self::ToggleFunctionList => "Function List",
+            Self::ToggleDocMap => "Document Map",
             Self::ToggleFold => "Toggle Current Fold",
             Self::FoldAll => "Fold All",
             Self::UnfoldAll => "Unfold All",

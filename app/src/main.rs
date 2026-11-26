@@ -12,6 +12,7 @@
 
 mod app;
 mod commands;
+mod docmap;
 mod find;
 mod i18n;
 mod keymap;

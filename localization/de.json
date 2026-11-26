@@ -300,6 +300,7 @@
     "func.filter": "Filter…",
     "func.clear": "Leeren",
     "func.empty": "Keine Definitionen gefunden.",
-    "func.count_n": "{n} Definition(en)"
+    "func.count_n": "{n} Definition(en)",
+    "view.doc_map": "Dokumentenkarte"
   }
 }

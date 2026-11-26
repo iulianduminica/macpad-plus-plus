@@ -289,6 +289,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         GotoLine => "goto_line",
         ToggleBookmark => "toggle_bookmark",
         ToggleFunctionList => "function_list",
+        ToggleDocMap => "doc_map",
         ToggleFold => "toggle_fold",
         FoldAll => "fold_all",
         UnfoldAll => "unfold_all",
@@ -371,6 +372,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         GotoLine,
         ToggleBookmark,
         ToggleFunctionList,
+        ToggleDocMap,
         ToggleFold,
         FoldAll,
         UnfoldAll,
@@ -504,6 +506,8 @@ impl Keymap {
         ins(true, true, false, L, Command::ToggleFold);
         // Notepad++'s Function List panel.
         ins(true, true, false, F, Command::ToggleFunctionList);
+        // Notepad++'s Document Map panel.
+        ins(true, true, false, M, Command::ToggleDocMap);
         ins(true, true, true, K, Command::FoldAll);
         ins(true, true, true, J, Command::UnfoldAll);
         // Notepad++'s column editor.

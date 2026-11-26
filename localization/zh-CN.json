@@ -300,6 +300,7 @@
     "func.filter": "筛选…",
     "func.clear": "清除",
     "func.empty": "未找到定义。",
-    "func.count_n": "{n} 个定义"
+    "func.count_n": "{n} 个定义",
+    "view.doc_map": "文档地图"
   }
 }

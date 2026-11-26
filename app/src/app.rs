@@ -1,4 +1,4 @@
-// MacPad++ — a modern text editor, rewritten in Rust.
+// MacPad++ â€” a modern text editor, rewritten in Rust.
 // Copyright (C) 2026 MacPad++ contributors
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -55,6 +55,8 @@ pub struct MacPadApp {
     pub func_focus: bool,
     /// When the Function List last re-scanned the document.
     pub func_at: Option<Instant>,
+    /// Notepad++'s Document Map panel.
+    pub show_doc_map: bool,
     /// System clipboard, used for the Edit > Paste menu item. Keyboard Ctrl+V
     /// is delivered by the windowing system as a text event and needs none.
     pub clipboard: Option<arboard::Clipboard>,
@@ -110,7 +112,7 @@ pub struct MacPadApp {
     pub plugin_errors: Vec<(PathBuf, String)>,
     /// The editable keyboard shortcuts.
     pub keymap: crate::keymap::Keymap,
-    /// Settings ▸ Shortcut Mapper window.
+    /// Settings â–¸ Shortcut Mapper window.
     pub show_keymap: bool,
     /// The command whose shortcut is being captured from the keyboard.
     pub capturing: Option<Command>,
@@ -186,6 +188,7 @@ impl MacPadApp {
             func_lang: String::new(),
             func_focus: false,
             func_at: None,
+            show_doc_map: false,
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
             split: Split::default(),
@@ -386,7 +389,7 @@ impl MacPadApp {
         }
     }
 
-    /// Settings ▸ Shortcut Mapper. Lists every command with its accelerator;
+    /// Settings â–¸ Shortcut Mapper. Lists every command with its accelerator;
     /// clicking "Set" captures the next key chord and binds it.
     fn keymap_window(&mut self, ctx: &egui::Context) {
         if !self.show_keymap {
@@ -676,7 +679,7 @@ impl MacPadApp {
     }
 
     /// Re-read a document from its file. With unsaved edits the user decides
-    /// first: the watcher queues the prompt, and File ▸ Reload uses the same
+    /// first: the watcher queues the prompt, and File â–¸ Reload uses the same
     /// path rather than throwing work away on a menu click.
     fn reload_doc(&mut self, index: usize, ctx: &egui::Context) {
         let Some(doc) = self.docs.get(index) else {
@@ -1543,7 +1546,7 @@ impl MacPadApp {
                             );
                             if ui
                                 .selectable_label(false, RichText::new(label).monospace())
-                                .on_hover_text(format!("{} · line {}", s.kind.label(), s.line + 1))
+                                .on_hover_text(format!("{} Â· line {}", s.kind.label(), s.line + 1))
                                 .clicked()
                             {
                                 self.jump_to_line(s.line);
@@ -1561,6 +1564,99 @@ impl MacPadApp {
                     ))
                     .weak(),
                 );
+            });
+    }
+
+    /// Notepad++'s Document Map: a miniature of the whole file with the visible
+    /// window marked on it. Clicking or dragging on the map scrolls the editor.
+    fn doc_map_panel(&mut self, ctx: &egui::Context) {
+        if !self.show_doc_map {
+            return;
+        }
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        let line_count = doc.line_count();
+        let top = self.views.get(i).map(|v| v.top_line).unwrap_or(0);
+        let visible = self.views.get(i).map(|v| v.rows.len().max(1)).unwrap_or(1);
+        // The widest line, sampled: the map scales bars to it, and sampling
+        // keeps a million-line file as cheap as a small one.
+        let mut max_len = 1usize;
+        let step = (line_count / 4096).max(1);
+        let mut l = 0;
+        while l < line_count {
+            max_len = max_len.max(doc.rope.line_len(l));
+            l += step;
+        }
+        let lens: Vec<usize> = (0..line_count)
+            .step_by(step.max(1))
+            .map(|k| doc.rope.line_len(k))
+            .collect();
+        egui::SidePanel::left("doc_map")
+            .resizable(true)
+            .default_width(120.0)
+            .min_width(60.0)
+            .show(ctx, |ui| {
+                let avail = ui.available_size();
+                let (rect, resp) = ui.allocate_at_least(avail, egui::Sense::click_and_drag());
+                let h = rect.height();
+                let w = rect.width();
+                let painter = ui.painter();
+                painter.rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+                if line_count > 0 {
+                    let row_px = h / (line_count.div_ceil(step) as f32).max(1.0);
+                    let thick = row_px.clamp(1.0, 3.0);
+                    for (k, len) in lens.iter().enumerate() {
+                        let y = crate::docmap::row_y(k * step, h, line_count);
+                        let bw = crate::docmap::bar_width(*len, max_len, w);
+                        painter.rect_filled(
+                            egui::Rect::from_min_max(
+                                egui::Pos2::new(rect.left(), rect.top() + y),
+                                egui::Pos2::new(rect.left() + bw, rect.top() + y + thick),
+                            ),
+                            0.0,
+                            ui.visuals().weak_text_color().linear_multiply(0.55),
+                        );
+                    }
+                    // The visible window.
+                    let (y0, y1) = crate::docmap::viewport(top, visible, h, line_count);
+                    painter.rect_filled(
+                        egui::Rect::from_min_max(
+                            egui::Pos2::new(rect.left(), rect.top() + y0),
+                            egui::Pos2::new(rect.right(), rect.top() + y1),
+                        ),
+                        1.0,
+                        ui.visuals().selection.bg_fill.linear_multiply(0.22),
+                    );
+                    painter.rect_stroke(
+                        egui::Rect::from_min_max(
+                            egui::Pos2::new(rect.left(), rect.top() + y0),
+                            egui::Pos2::new(rect.right(), rect.top() + y1),
+                        ),
+                        1.0,
+                        egui::Stroke::new(1.0_f32, ui.visuals().selection.stroke.color),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                // Click or drag: the map jumps to the line under the pointer.
+                // The caret moves with it, because the editor keeps the caret
+                // on screen — scrolling without moving it would snap straight
+                // back to where the caret already was.
+                if (resp.clicked() || resp.dragged())
+                    && let Some(pos) = resp.interact_pointer_pos()
+                {
+                    let line = crate::docmap::line_at(pos.y - rect.top(), h, line_count);
+                    let j = self.active;
+                    if let Some(doc) = self.docs.get_mut(j) {
+                        doc.goto_line(line);
+                    }
+                    if let Some(view) = self.views.get_mut(j) {
+                        view.top_line = line;
+                        view.top_row = 0;
+                    }
+                    ctx.request_repaint();
+                }
             });
     }
 
@@ -1790,6 +1886,10 @@ impl MacPadApp {
                 if let Some(doc) = self.docs.get_mut(i) {
                     doc.toggle_bookmark();
                 }
+            }
+            Command::ToggleDocMap => {
+                self.show_doc_map = !self.show_doc_map;
+                ctx.request_repaint();
             }
             Command::ToggleFunctionList => {
                 self.show_func_list = !self.show_func_list;
@@ -2323,6 +2423,13 @@ impl MacPadApp {
                         cmds,
                         Command::ToggleFunctionList,
                     );
+                    item(
+                        ui,
+                        i18n::t("view.doc_map"),
+                        "Ctrl+Alt+M",
+                        cmds,
+                        Command::ToggleDocMap,
+                    );
                     ui.separator();
                     item(
                         ui,
@@ -2693,7 +2800,7 @@ impl MacPadApp {
                         || doc.len() > macpad_syntax::SyntaxCache::MAX_CHARS;
                     let disabled = self.views.get(i).is_some_and(|v| v.syntax.is_disabled());
                     ui.label(if too_big && disabled {
-                        format!("{lang}  ·  {}", i18n::t("status.no_highlight"))
+                        format!("{lang}  Â·  {}", i18n::t("status.no_highlight"))
                     } else {
                         lang
                     });
@@ -2949,7 +3056,7 @@ impl MacPadApp {
             .unwrap_or_else(|| "MacPad++".into());
         let modified = self.docs.get(i).map(|d| d.is_modified()).unwrap_or(false);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
-            "{}{name} — MacPad++",
+            "{}{name} â€” MacPad++",
             if modified { "*" } else { "" }
         )));
     }
@@ -3060,6 +3167,7 @@ impl eframe::App for MacPadApp {
         // the panes so it sits at the far left.
         self.sync_function_list();
         self.function_list_panel(ctx);
+        self.doc_map_panel(ctx);
         self.editor_panes(ctx, &mut cmds);
         let global = self.global_accelerators(ctx, &mut cmds);
 

@@ -367,6 +367,33 @@ Verified live on a C file: the panel listed `add fn` and `main fn`; clicking
 `main` moved the caret to `Ln 7, Col 1` and scrolled the definition into view
 with context; typing `add` in the filter narrowed the list to `add fn` alone.
 
+## Document Map
+
+**View ▸ Document Map** (`Ctrl+Alt+M`) opens Notepad++'s minimap on the left: one
+bar per line, its width proportional to how much text that line holds, with the
+visible window drawn as a translucent, bordered rectangle. **Clicking or
+dragging on the map scrolls the editor** to that part of the file, and the
+rectangle follows the view.
+
+The map is a view of the whole document, so its geometry is the interesting
+part, and it is pure and tested in `app/src/docmap.rs`: which line a point
+stands for, where a line is drawn, where the window rectangle goes, and how
+wide a bar is. A file taller than the panel is **sampled** — every `step`-th
+line is drawn — so a million-line file costs the same few hundred bars as a
+small one, and the last row of a sampled map stands for the end of the file, so
+clicking the bottom reaches the last line rather than the last sampled one.
+
+One behaviour is deliberate and worth stating: **clicking the map moves the
+caret**, not just the view. The editor keeps the caret on screen, so scrolling
+without moving it snapped straight back to where the caret already was — the map
+looked like it scrolled by a line. Moving the caret with the click is what the
+user means by "go there", and it is what makes the scroll stick.
+
+Verified live on a 121-line file: the map drew a bar per line with the wide
+lines clearly wider; the window rectangle sat at the top; clicking the bottom of
+the map scrolled the editor to lines 117–121, put the caret at `Ln 117, Col 1`,
+and moved the rectangle to the bottom of the map.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -828,10 +855,10 @@ Packaging, as far as it has been proven:
   widget has to do that explicitly in egui 0.32.
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
-  recorder, code folding and the Function List are done; the rest of the app is
-  not. Still missing, roughly in the order users miss them:
-  **Document Map**; **multi-caret editing** (`Ctrl+drag`, Select All That
-  Matches); **Run (F5)**; the **Style Configurator**; **Print** and **export to
+  recorder, code folding, the Function List and the Document Map are done; the
+  rest of the app is not. Still missing, roughly in the order users miss them:
+  **multi-caret editing** (`Ctrl+drag`, Select All That Matches);
+  **Run (F5)**; the **Style Configurator**; **Print** and **export to
   HTML/RTF/PDF**; **Paste as HTML/RTF**; **encoding conversions to/from
   Base64, binary and hex**; the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,

@@ -368,6 +368,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("view.fold_all", "Fold All"),
     ("view.unfold_all", "Unfold All"),
     ("view.function_list", "Function List"),
+    ("view.doc_map", "Document Map"),
     ("func.filter", "Filter…"),
     ("func.clear", "Clear"),
     ("func.empty", "No definitions found."),
