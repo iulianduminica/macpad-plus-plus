@@ -3145,6 +3145,81 @@ impl MacPadApp {
                 }
                 self.status = i18n::t("change.cleared");
             }
+            Command::StyleAll(slot) => {
+                let token = self.style_token_source();
+                if token.trim().is_empty() {
+                    self.status = i18n::t("style.no_token");
+                } else {
+                    let (case, word) = (self.find.case_sensitive, self.find.whole_word);
+                    let n = self
+                        .docs
+                        .get_mut(i)
+                        .map(|d| d.style_all(&token, slot, case, word))
+                        .unwrap_or(0);
+                    self.status = i18n::t("style.styled");
+                    let _ = n;
+                }
+            }
+            Command::StyleOne(slot) => {
+                let ok = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.style_word_at_caret(slot))
+                    .unwrap_or(false);
+                self.status = if ok {
+                    i18n::t("style.styled_one")
+                } else {
+                    i18n::t("style.no_token")
+                };
+            }
+            Command::ClearStyle(slot) => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.clear_style(slot);
+                }
+                self.status = i18n::t("style.cleared");
+            }
+            Command::ClearAllStyles => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.clear_all_styles();
+                }
+                self.status = i18n::t("style.cleared_all");
+            }
+            Command::JumpUpStyle(slot) => self.goto_styled(slot, -1),
+            Command::JumpDownStyle(slot) => self.goto_styled(slot, 1),
+            Command::CopyStyledText(slot) => {
+                let text = self
+                    .docs
+                    .get(i)
+                    .map(|d| d.styled_text(slot))
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    self.status = i18n::t("style.nothing");
+                } else {
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text.clone());
+                    }
+                    self.remember_clip(&text);
+                    self.status = i18n::t("style.copied");
+                }
+            }
+            Command::CopyStyledTextAll => {
+                let text = self
+                    .docs
+                    .get(i)
+                    .map(|d| d.styled_text_all())
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    self.status = i18n::t("style.nothing");
+                } else {
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text.clone());
+                    }
+                    self.remember_clip(&text);
+                    self.status = i18n::t("style.copied");
+                }
+            }
             Command::CopyBookmarkedLines => {
                 let text = self
                     .docs
@@ -3330,6 +3405,47 @@ impl MacPadApp {
         }
         let r = doc.selection()?;
         Some(doc.rope.slice(r))
+    }
+
+    /// What "Style All Occurrences of Token" should highlight: the selection,
+    /// else the pattern in the Find box, else the word under the caret. That is
+    /// the order Notepad++ implies when the Mark dialog is open, closed, and
+    /// neither.
+    fn style_token_source(&self) -> String {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return String::new();
+        };
+        if let Some(sel) = doc.selection() {
+            if sel.start != sel.end {
+                return doc.rope.slice(sel.clone());
+            }
+        }
+        if !self.find.pattern.is_empty() {
+            return self.find.pattern.clone();
+        }
+        let range = doc.word_range_at(doc.caret);
+        doc.rope.slice(range)
+    }
+
+    fn goto_styled(&mut self, slot: usize, dir: i64) {
+        let i = self.active;
+        let Some(doc) = self.docs.get_mut(i) else {
+            return;
+        };
+        let caret = doc.caret;
+        let Some(off) = doc.next_styled(caret, slot, dir) else {
+            self.status = i18n::t("style.nothing");
+            return;
+        };
+        doc.set_caret(off);
+        let line = doc.rope.offset_to_line_col(off).line;
+        if let Some(view) = self.views.get_mut(i) {
+            view.top_line = line.saturating_sub(4);
+            view.top_row = 0;
+            view.wants_focus = true;
+        }
+        self.status = i18n::t("style.jumped");
     }
 
     fn goto_change(&mut self, dir: i64) {
@@ -3778,6 +3894,48 @@ impl MacPadApp {
                             "",
                             cmds,
                             Command::ClearChangeHistory,
+                        );
+                    });
+                    // Notepad++'s five mark styles. Each submenu is one command
+                    // across five slots, so the loop is the whole feature's
+                    // surface and the slot count cannot drift from the core.
+                    ui.separator();
+                    for (key, make) in [
+                        (
+                            "style.menu_all",
+                            (|s| Command::StyleAll(s)) as fn(usize) -> Command,
+                        ),
+                        ("style.menu_one", |s| Command::StyleOne(s)),
+                        ("style.menu_up", |s| Command::JumpUpStyle(s)),
+                        ("style.menu_down", |s| Command::JumpDownStyle(s)),
+                    ] {
+                        ui.menu_button(i18n::t(key), |ui| {
+                            for slot in 0..macpad_core::mark_styles::SLOTS {
+                                let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
+                                item(ui, name, "", cmds, make(slot));
+                            }
+                        });
+                    }
+                    ui.menu_button(i18n::t("style.menu_clear"), |ui| {
+                        for slot in 0..macpad_core::mark_styles::SLOTS {
+                            let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
+                            item(ui, name, "", cmds, Command::ClearStyle(slot));
+                        }
+                        ui.separator();
+                        item(ui, i18n::t("style.all"), "", cmds, Command::ClearAllStyles);
+                    });
+                    ui.menu_button(i18n::t("style.menu_copy"), |ui| {
+                        for slot in 0..macpad_core::mark_styles::SLOTS {
+                            let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
+                            item(ui, name, "", cmds, Command::CopyStyledText(slot));
+                        }
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("style.copy_all"),
+                            "",
+                            cmds,
+                            Command::CopyStyledTextAll,
                         );
                     });
                 });

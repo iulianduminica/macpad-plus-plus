@@ -910,6 +910,41 @@ bar was visible in the margin at that line.
 bound to Save All. The label and the binding disagree. That is a menu-audit item,
 not a change-history one, and it is on the list.
 
+## The five mark styles
+
+**Search ▸ Style All Occurrences of Token / Style One Token / Jump Up / Jump
+Down / Clear Style / Copy Styled Text**, each across five independent slots
+(1st–5th), as Notepad++ lays them out.
+
+This is a **different layer from the line marks**. A line mark says "a match was
+on this line" and drives the margin. A mark style says "this text is
+highlighted": it paints a tint over a character range, in one of five colours,
+and the slots are independent — every function name in slot 1, every string
+literal in slot 3, jumped between and cleared separately.
+
+The engine is `macpad_core::mark_styles`:
+
+- **Ranges are character offsets**, the unit the rope and the caret use. The
+  tests slice through a `Vec<char>`, because slicing a `&str` with these offsets
+  panics inside a multi-byte character — the same trap the URL scanner found.
+- **Matching honours case and whole-word**, taken from the Find box, so
+  "Style All" on `cat` does not light up `cats` when whole-word is on.
+- **Ranges move with edits.** A range the edit *deleted text inside* is dropped;
+  one an insertion merely touches is pushed along. That boundary rule was a
+  real bug: the first version dropped a highlight when you typed at its start,
+  which is the most common thing you do to a highlighted word.
+- **The token comes from the selection, else the Find pattern, else the word
+  under the caret** — in that order, so the command works with the Mark dialog
+  open, closed, and neither.
+
+**Verification, stated honestly.** 30 tests cover the engine and the document
+integration: style all, style one, clear per slot, jump with wrapping, copy,
+and the shift rules. The menu renders all six submenus with 1st–5th. **The live
+end-to-end styling is not proven in the harness** — reaching a submenu item
+means clicking it, and a menu click falls through to the editor (see
+**Known gaps**), which clears the selection the command reads. The fix is
+parity item 42, and it is worth doing before more menu-driven features land.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

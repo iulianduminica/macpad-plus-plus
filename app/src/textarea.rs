@@ -908,6 +908,48 @@ pub fn show(
 
     // Selections: the primary and every extra caret, one rectangle per visual
     // row each of them touches.
+    // Mark styles: the five token-highlight slots, painted behind the text and
+    // behind the selection, so a highlighted word stays visible under a
+    // selection and the slots never fight each other for attention.
+    for slot in 0..macpad_core::mark_styles::SLOTS {
+        let (sr, sg, sb) = macpad_core::mark_styles::COLOURS[slot];
+        let tint = Color32::from_rgba_unmultiplied(sr, sg, sb, 78);
+        for sel in doc.mark_styles.ranges(slot) {
+            if sel.is_empty() {
+                continue;
+            }
+            for (i, vp) in rows.iter().enumerate() {
+                let ls = doc.rope.line_start(vp.line).unwrap_or(0);
+                let le = doc.rope.line_end(vp.line).unwrap_or(ls);
+                let len = doc.rope.line_len(vp.line);
+                let s = crate::wrap::row_start(vp.row, cols).min(len);
+                let e = crate::wrap::row_end(vp.row, cols, len).min(len);
+                let a = sel.start.max(ls);
+                let b = sel.end.min(le + 1);
+                if a >= b {
+                    continue;
+                }
+                let ca = a.saturating_sub(ls).max(s);
+                let cb = (b - ls).min(e);
+                if ca >= cb {
+                    continue;
+                }
+                let x0 = text_x(ca).clamp(rect.left() + gutter_w, rect.right());
+                let x1 = text_x(cb).clamp(rect.left() + gutter_w, rect.right());
+                if x1 > x0 {
+                    painter.rect_filled(
+                        Rect::from_min_max(
+                            Pos2::new(x0, row_y(i)),
+                            Pos2::new(x1, row_y(i) + line_height),
+                        ),
+                        0.0,
+                        tint,
+                    );
+                }
+            }
+        }
+    }
+
     for sel in doc.all_ranges() {
         if sel.is_empty() {
             continue;

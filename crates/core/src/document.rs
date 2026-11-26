@@ -146,6 +146,9 @@ pub struct Document {
     pub bookmarks: BTreeSet<usize>,
     /// Lines the user has edited, for the margin marks and Go to Next Change.
     pub change_history: crate::change_history::ChangeHistory,
+    /// The five token-highlight slots: ranges of characters, tinted in the
+    /// editor, independent of each other and of the line marks.
+    pub mark_styles: crate::mark_styles::MarkStyles,
     /// Lines marked by Search ▸ Mark. Notepad++ keeps marks separate from
     /// bookmarks, so "Mark All" does not destroy the bookmarks you set by hand.
     pub marks: BTreeSet<usize>,
@@ -190,6 +193,7 @@ impl Document {
             anchor: 0,
             bookmarks: BTreeSet::new(),
             change_history: crate::change_history::ChangeHistory::new(),
+            mark_styles: crate::mark_styles::MarkStyles::new(),
             marks: BTreeSet::new(),
             block: None,
             extra: Vec::new(),
@@ -829,6 +833,73 @@ impl Document {
         self.change_history.clear();
     }
 
+    // ---- mark styles (Search > Style All Occurrences of Token) ------------
+
+    /// Highlight every occurrence of `token` in `slot`. Returns how many.
+    pub fn style_all(
+        &mut self,
+        token: &str,
+        slot: usize,
+        match_case: bool,
+        whole_word: bool,
+    ) -> usize {
+        let text = self.rope.text();
+        self.mark_styles
+            .style_all(&text, token, slot, match_case, whole_word)
+    }
+
+    /// Highlight one range in `slot` — Notepad++'s "Style One Token", usually
+    /// the word under the caret.
+    pub fn style_one(&mut self, range: std::ops::Range<usize>, slot: usize) {
+        self.mark_styles.style_one(range, slot);
+    }
+
+    /// The word under the caret, highlighted in `slot`. Returns false when the
+    /// caret is not on a word — including when it is on whitespace, which
+    /// `word_range_at` happily reports as a token.
+    pub fn style_word_at_caret(&mut self, slot: usize) -> bool {
+        let range = self.word_range_at(self.caret);
+        if range.start == range.end {
+            return false;
+        }
+        if self.rope.slice(range.clone()).trim().is_empty() {
+            return false;
+        }
+        self.mark_styles.style_one(range, slot);
+        true
+    }
+
+    pub fn clear_style(&mut self, slot: usize) {
+        self.mark_styles.clear_slot(slot);
+    }
+
+    pub fn clear_all_styles(&mut self) {
+        self.mark_styles.clear_all();
+    }
+
+    /// The start of the next highlight in `slot`, for Jump Up / Jump Down.
+    pub fn next_styled(&self, from: usize, slot: usize, dir: i64) -> Option<usize> {
+        self.mark_styles.next(from, slot, dir)
+    }
+
+    /// The highlighted text of one slot — "Copy Styled Text".
+    pub fn styled_text(&self, slot: usize) -> String {
+        self.mark_styles.gather(&self.rope.text(), slot)
+    }
+
+    /// The highlighted text of every slot in order, for "All Styles".
+    pub fn styled_text_all(&self) -> String {
+        let text = self.rope.text();
+        let mut out = Vec::new();
+        for slot in 0..crate::mark_styles::SLOTS {
+            let g = self.mark_styles.gather(&text, slot);
+            if !g.is_empty() {
+                out.push(g);
+            }
+        }
+        out.join("\n")
+    }
+
     // ---- marks (Search > Mark) -------------------------------------------
 
     /// Replace the mark set.
@@ -956,6 +1027,7 @@ impl Document {
     /// transaction's own text, so no pre-edit state is needed.
     fn commit(&mut self, txn: Transaction, now: Instant) {
         if !txn.is_empty() {
+            let first_at = txn.edits.iter().map(|e| e.at).min().unwrap_or(0);
             let first_line = txn
                 .edits
                 .iter()
@@ -975,6 +1047,16 @@ impl Document {
                 removed_text.matches('\n').count(),
                 inserted_text.matches('\n').count(),
                 &inserted_text,
+            );
+            // The token highlights are character ranges, so they move by
+            // characters. One shift per transaction, from the first edit's
+            // offset: a multi-caret paste moves every highlight as if the whole
+            // change happened in one place, which is coarse in exactly the way
+            // the change-history mark is, and the two agree.
+            self.mark_styles.shift(
+                first_at,
+                removed_text.chars().count(),
+                inserted_text.chars().count(),
             );
         }
         self.undo.record(txn, now);
@@ -1838,6 +1920,109 @@ mod tests {
             Some(ChangeKind::Modified),
             "the mark did not"
         );
+    }
+
+    #[test]
+    fn styling_all_occurrences_marks_every_match() {
+        let mut d = doc("cat dog cat");
+        assert_eq!(d.style_all("cat", 0, true, true), 2);
+        assert_eq!(d.mark_styles.count(0), 2);
+        assert_eq!(d.mark_styles.count(1), 0, "the other slots stay empty");
+    }
+
+    #[test]
+    fn a_highlight_moves_when_text_is_inserted_before_it() {
+        let mut d = doc("cat dog cat");
+        d.style_all("cat", 0, true, true);
+        let before: Vec<std::ops::Range<usize>> = d.mark_styles.ranges(0).to_vec();
+        d.set_caret(0);
+        d.insert_text("xx ", Instant::now());
+        let after: Vec<std::ops::Range<usize>> = d.mark_styles.ranges(0).to_vec();
+        assert_eq!(after.len(), 2, "both highlights survived");
+        assert_eq!(
+            after[0].start,
+            before[0].start + 3,
+            "and moved right by the insert"
+        );
+        assert_eq!(after[1].start, before[1].start + 3);
+    }
+
+    #[test]
+    fn editing_inside_a_highlight_drops_that_highlight() {
+        let mut d = doc("cat dog cat");
+        d.style_all("cat", 0, true, true);
+        d.set_caret(1);
+        d.insert_text("X", Instant::now());
+        let after: Vec<std::ops::Range<usize>> = d.mark_styles.ranges(0).to_vec();
+        assert_eq!(after.len(), 1, "the edited one is gone, the other survives");
+        assert!(after[0].start > 5, "and it is the second 'cat'");
+    }
+
+    #[test]
+    fn style_one_adds_the_word_under_the_caret() {
+        let mut d = doc("alpha beta alpha");
+        d.set_caret(7); // inside "beta"
+        assert!(d.style_word_at_caret(2));
+        assert_eq!(d.mark_styles.count(2), 1);
+        assert_eq!(d.styled_text(2), "beta");
+    }
+
+    #[test]
+    fn style_one_on_whitespace_does_nothing() {
+        // word_range_at happily reports a run of spaces as a token, so the
+        // command filters it: "Style One Token" with the caret on a space
+        // should not paint the gap between words.
+        let mut d = doc("a b");
+        d.set_caret(1); // the space
+        assert!(!d.style_word_at_caret(0));
+        assert_eq!(d.mark_styles.count(0), 0);
+        d.set_caret(2); // on "b"
+        assert!(d.style_word_at_caret(0));
+        assert_eq!(d.styled_text(0), "b");
+    }
+
+    #[test]
+    fn style_one_with_no_word_near_the_caret_does_nothing() {
+        let mut d = doc(" a b");
+        d.set_caret(0); // before the leading space: no word beside it
+        assert!(!d.style_word_at_caret(0));
+        assert_eq!(d.mark_styles.count(0), 0);
+    }
+
+    #[test]
+    fn clearing_one_style_leaves_the_others() {
+        let mut d = doc("cat dog cat");
+        d.style_all("cat", 0, true, true);
+        d.style_all("dog", 3, true, true);
+        d.clear_style(0);
+        assert_eq!(d.mark_styles.count(0), 0);
+        assert_eq!(d.mark_styles.count(3), 1);
+        d.clear_all_styles();
+        assert!(d.mark_styles.is_empty());
+    }
+
+    #[test]
+    fn next_styled_walks_the_slot_from_a_position() {
+        let mut d = doc("cat dog cat bird cat");
+        d.style_all("cat", 0, true, true);
+        // c0a1t2 ' '3 d4o5g6 ' '7 c8a9t10 ' '11 b12i13r14d15 ' '16 c17a18t19
+        assert_eq!(d.next_styled(0, 0, 1), Some(8), "the next one after 0");
+        assert_eq!(d.next_styled(8, 0, 1), Some(17), "and after that");
+        assert_eq!(d.next_styled(17, 0, 1), Some(0), "wraps to the first");
+        assert_eq!(
+            d.next_styled(0, 0, -1),
+            Some(17),
+            "backwards wraps to the last"
+        );
+        assert_eq!(d.next_styled(0, 1, 1), None, "an empty slot has nothing");
+    }
+
+    #[test]
+    fn styled_text_collects_the_highlighted_words() {
+        let mut d = doc("cat dog cat");
+        d.style_all("cat", 0, true, true);
+        assert_eq!(d.styled_text(0), "cat\ncat");
+        assert_eq!(d.styled_text_all(), "cat\ncat", "all slots, in slot order");
     }
 
     #[test]

@@ -141,6 +141,16 @@ pub enum Command {
     GotoNextChange,
     GotoPrevChange,
     ClearChangeHistory,
+    /// Notepad++'s five mark styles. The payload is the slot, 0 to 4; the
+    /// command is `Copy`, so a plain integer is fine here.
+    StyleAll(usize),
+    StyleOne(usize),
+    ClearStyle(usize),
+    JumpUpStyle(usize),
+    JumpDownStyle(usize),
+    CopyStyledText(usize),
+    ClearAllStyles,
+    CopyStyledTextAll,
 
     /// Search > Mark: mark every line with a match, and the operations over
     /// the marked lines.
@@ -273,6 +283,14 @@ impl fmt::Display for Command {
             Self::GotoNextChange => "Go to Next Change",
             Self::GotoPrevChange => "Go to Previous Change",
             Self::ClearChangeHistory => "Clear Change History",
+            Self::StyleAll(_) => "Style All Occurrences of Token",
+            Self::StyleOne(_) => "Style One Token",
+            Self::ClearStyle(_) => "Clear Style",
+            Self::JumpUpStyle(_) => "Jump Up",
+            Self::JumpDownStyle(_) => "Jump Down",
+            Self::CopyStyledText(_) => "Copy Styled Text",
+            Self::ClearAllStyles => "Clear all Styles",
+            Self::CopyStyledTextAll => "Copy Styled Text, All Styles",
             Self::MarkDialog => "Mark",
             Self::MarkAll => "Mark All",
             Self::ClearMarks => "Clear All Marks",
