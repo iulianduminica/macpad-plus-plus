@@ -1,14 +1,15 @@
-run.title	Exécuter…
-run.command	Exécuter :
-run.run	Exécuter
-run.silently	Exécuter en silencieux
-run.save	Enregistrer…
-run.saved	Exécutions enregistrées
-run.delete	Supprimer
-run.history	Récentes
-run.name	Nom :
-run.hint	Variables : $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
-run.empty	Rien à exécuter.
-run.started	{p} lancé
-run.failed	Impossible d'exécuter {p} : {e}
-run.saved_ok	Exécution enregistrée « {n} »
+conv.menu	Convertir la sélection
+menu.tools	Outils
+conv.b64_encode	Encoder en Base64
+conv.b64_decode	Décoder en Base64
+conv.hex_encode	Encoder en hexadécimal
+conv.hex_decode	Décoder en hexadécimal
+conv.bin_encode	Encoder en binaire
+conv.bin_decode	Décoder en binaire
+conv.paste_html	Coller en HTML
+conv.paste_rtf	Coller en RTF
+conv.done	Converti : {n} caractères
+conv.failed	Échec du décodage : {e}
+conv.no_clipboard	Le presse-papiers ne contient pas de texte.
+conv.html_pasted	Collé comme fragment HTML
+conv.rtf_pasted	Collé comme fragment RTF

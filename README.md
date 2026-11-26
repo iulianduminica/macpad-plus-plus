@@ -472,6 +472,53 @@ Verified live: F5 opened the dialog with the field focused; typing
 dialog, reported **`Started cmd`** in the status bar, left the document untouched,
 and the spawned process created the file containing **`hello from macpad`**.
 
+## Conversions, and Paste as HTML / RTF
+
+The **Tools** menu carries what Notepad++ ships as the bundled **MIME Tools**
+plugin, plus its Paste as HTML / Paste as RTF:
+
+```
+Encode in Base64      Decode in Base64
+Encode in Hexadecimal Decode in Hexadecimal
+Encode in Binary      Decode in Binary
+Paste as HTML         Paste as RTF
+```
+
+A conversion applies to the **selection**, or to the **whole document** when
+nothing is selected, as **one undo step**. Everything runs over the **UTF-8 bytes**
+of the text, the same basis MIME Tools uses, so `A` is `41` in hex and
+`01000001` in binary.
+
+The encoders and decoders are pure and tested in `macpad_core::convert`, with no
+new dependency — a base64 table and an RTF escaper are not worth a crate each:
+
+- **Base64** is the standard alphabet with `=` padding; decoding ignores line
+  breaks (so a wrapped MIME header decodes), and reports a character outside the
+  alphabet, a leftover half group, and bytes that are not valid UTF-8 — rather
+  than guessing.
+- **Hex** is uppercase per byte; decoding skips whitespace and `0x` prefixes, so
+  a dump pasted from a hex editor works, and reports a non-hex digit, an odd
+  digit count, and non-UTF-8 bytes.
+- **Binary** is eight bits per byte, space separated; decoding reports a bit
+  count that is not a multiple of 8.
+- **Paste as HTML** builds a `<pre>` fragment with the five entities escaped, so
+  the line breaks and indentation survive a paste into a browser.
+- **Paste as RTF** builds a standalone `{\rtf1\ansi…}` fragment in a monospace
+  font. A character above U+FFFF has no 16-bit value, so it is written as its
+  **UTF-16 surrogate pair** — `😀` becomes `\u55357?\u56832?` — which is what
+  real RTF generators do.
+
+**Why a top-level Tools menu.** These started as a submenu at the bottom of the
+Edit menu, which is where Notepad++'s Edit menu is long enough to hide them: the
+submenu fell below the bottom of the window and could not be reached. Notepad++
+itself puts them in a separate (Plugins) menu; a short Tools menu is the same
+answer.
+
+Verified live: selecting `Hello, World!` and choosing **Encode in Base64** gave
+`SGVsbG8sIFdvcmxkIQ==` with the status bar reporting `Converted: 20 characters`;
+**Decode in Base64** restored `Hello, World!` and reported `Converted: 14
+characters`.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -934,11 +981,11 @@ Packaging, as far as it has been proven:
 - **Notepad++ features not implemented yet.** The Edit menu, Search ▸ Mark,
   incremental search, rectangular selection, the column editor, the macro
   recorder, code folding, the Function List, the Document Map, multi-caret
-  editing and Run are done; the rest of the app is not. Still missing, roughly
-  in the order users miss them:
+  editing, Run, the Base64/hex/binary conversions and Paste as HTML/RTF are
+  done; the rest of the app is not. Still missing, roughly in the order users
+  miss them:
   the **Style Configurator**; **Print** and **export to HTML/RTF/PDF**;
-  **Paste as HTML/RTF**; **encoding conversions to/from
-  Base64, binary and hex**; the **character panel** and **clipboard history**;
+  the **character panel** and **clipboard history**;
   **auto-completion and call tips**; **bracket matching**, **indent guides**,
   **overwrite (OVR) mode**, **synchronised scrolling**, **Ctrl+click to open a
   URL**; **portable (local-config) mode**; and the **Speech** utility. Macros do

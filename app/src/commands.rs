@@ -48,6 +48,16 @@ pub enum Command {
     IncrementalSearch,
 
     ToggleBookmark,
+    // ---- encodings of the selection (Notepad++'s bundled MIME Tools) ----
+    Base64Encode,
+    Base64Decode,
+    HexEncode,
+    HexDecode,
+    BinaryEncode,
+    BinaryDecode,
+    // ---- Notepad++'s Paste as HTML / Paste as RTF ----
+    PasteAsHtml,
+    PasteAsRtf,
     // ---- Run (Notepad++'s Search > Run, F5) ----
     /// Open the Run dialog.
     Run,
@@ -174,6 +184,14 @@ impl fmt::Display for Command {
             Self::IncrementalSearch => "Incremental Search",
             Self::GotoLine => "Go to Line",
             Self::ToggleBookmark => "Toggle Bookmark",
+            Self::Base64Encode => "Encode in Base64",
+            Self::Base64Decode => "Decode in Base64",
+            Self::HexEncode => "Encode in Hexadecimal",
+            Self::HexDecode => "Decode in Hexadecimal",
+            Self::BinaryEncode => "Encode in Binary",
+            Self::BinaryDecode => "Decode in Binary",
+            Self::PasteAsHtml => "Paste as HTML",
+            Self::PasteAsRtf => "Paste as RTF",
             Self::Run => "Run...",
             Self::RunSilently => "Run Silently",
             Self::SaveRun => "Save Run...",

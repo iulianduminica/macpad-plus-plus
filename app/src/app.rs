@@ -1929,6 +1929,63 @@ impl MacPadApp {
         }
     }
 
+    /// Apply one of the MIME Tools encodings to the selection, or to the whole
+    /// document when nothing is selected. One undo step.
+    fn apply_conversion(&mut self, cmd: Command) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        let range = doc.selection().unwrap_or(0..doc.len());
+        let text = doc.rope.slice(range.clone());
+        let out = match cmd {
+            Command::Base64Encode => Ok(macpad_core::convert::to_base64(&text)),
+            Command::Base64Decode => macpad_core::convert::from_base64(&text),
+            Command::HexEncode => Ok(macpad_core::convert::to_hex(&text)),
+            Command::HexDecode => macpad_core::convert::from_hex(&text),
+            Command::BinaryEncode => Ok(macpad_core::convert::to_binary(&text)),
+            Command::BinaryDecode => macpad_core::convert::from_binary(&text),
+            _ => return,
+        };
+        match out {
+            Ok(out) => {
+                let n = out.chars().count();
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.set_selection(range.start, range.end);
+                    doc.insert_text(&out, Instant::now());
+                }
+                self.status = i18n::trf("conv.done", &[("n", &n.to_string())]);
+            }
+            Err(e) => self.status = i18n::trf("conv.failed", &[("e", &e)]),
+        }
+    }
+
+    /// Notepad++'s Paste as HTML / Paste as RTF: the clipboard text becomes a
+    /// fragment that shows it exactly, and is inserted at the caret.
+    fn paste_as(&mut self, html: bool) {
+        let text = match self.clipboard.as_mut().and_then(|c| c.get_text().ok()) {
+            Some(t) => t,
+            None => {
+                self.status = i18n::t("conv.no_clipboard");
+                return;
+            }
+        };
+        let frag = if html {
+            macpad_core::convert::to_html_fragment(&text)
+        } else {
+            macpad_core::convert::to_rtf_fragment(&text)
+        };
+        let i = self.active;
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.insert_text(&frag, Instant::now());
+        }
+        self.status = i18n::t(if html {
+            "conv.html_pasted"
+        } else {
+            "conv.rtf_pasted"
+        });
+    }
+
     fn comment_pair(&self) -> (&'static str, &'static str) {
         let lang = self
             .views
@@ -2141,6 +2198,14 @@ impl MacPadApp {
                 self.show_run_save = true;
                 ctx.request_repaint();
             }
+            Command::Base64Encode
+            | Command::Base64Decode
+            | Command::HexEncode
+            | Command::HexDecode
+            | Command::BinaryEncode
+            | Command::BinaryDecode => self.apply_conversion(cmd),
+            Command::PasteAsHtml => self.paste_as(true),
+            Command::PasteAsRtf => self.paste_as(false),
             Command::AddCaretBelow => {
                 let n = self
                     .docs
@@ -2725,6 +2790,51 @@ impl MacPadApp {
                     ui.label(
                         RichText::new(i18n::trf("macro.steps_n", &[("n", &n.to_string())])).weak(),
                     );
+                });
+
+                // Notepad++ keeps these in the bundled MIME Tools plugin; a
+                // short top-level menu keeps them reachable, where a submenu at
+                // the bottom of the long Edit menu is off the screen.
+                ui.menu_button(i18n::t("menu.tools"), |ui| {
+                    item(
+                        ui,
+                        i18n::t("conv.b64_encode"),
+                        "",
+                        cmds,
+                        Command::Base64Encode,
+                    );
+                    item(
+                        ui,
+                        i18n::t("conv.b64_decode"),
+                        "",
+                        cmds,
+                        Command::Base64Decode,
+                    );
+                    item(ui, i18n::t("conv.hex_encode"), "", cmds, Command::HexEncode);
+                    item(ui, i18n::t("conv.hex_decode"), "", cmds, Command::HexDecode);
+                    item(
+                        ui,
+                        i18n::t("conv.bin_encode"),
+                        "",
+                        cmds,
+                        Command::BinaryEncode,
+                    );
+                    item(
+                        ui,
+                        i18n::t("conv.bin_decode"),
+                        "",
+                        cmds,
+                        Command::BinaryDecode,
+                    );
+                    ui.separator();
+                    item(
+                        ui,
+                        i18n::t("conv.paste_html"),
+                        "",
+                        cmds,
+                        Command::PasteAsHtml,
+                    );
+                    item(ui, i18n::t("conv.paste_rtf"), "", cmds, Command::PasteAsRtf);
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {

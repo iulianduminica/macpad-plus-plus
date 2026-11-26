@@ -1,14 +1,15 @@
-run.title	Ausführen…
-run.command	Ausführen:
-run.run	Ausführen
-run.silently	Still ausführen
-run.save	Speichern…
-run.saved	Gespeicherte Befehle
-run.delete	Löschen
-run.history	Zuletzt
-run.name	Name:
-run.hint	Variablen: $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
-run.empty	Nichts auszuführen.
-run.started	{p} gestartet
-run.failed	Konnte {p} nicht ausführen: {e}
-run.saved_ok	Gespeicherter Befehl „{n}“
+conv.menu	Auswahl konvertieren
+menu.tools	Werkzeuge
+conv.b64_encode	Base64-Kodierung
+conv.b64_decode	Base64-Dekodierung
+conv.hex_encode	Hexadezimal-Kodierung
+conv.hex_decode	Hexadezimal-Dekodierung
+conv.bin_encode	Binär-Kodierung
+conv.bin_decode	Binär-Dekodierung
+conv.paste_html	Als HTML einfügen
+conv.paste_rtf	Als RTF einfügen
+conv.done	Konvertiert: {n} Zeichen
+conv.failed	Dekodierung fehlgeschlagen: {e}
+conv.no_clipboard	Die Zwischenablage enthält keinen Text.
+conv.html_pasted	Als HTML-Fragment eingefügt
+conv.rtf_pasted	Als RTF-Fragment eingefügt
