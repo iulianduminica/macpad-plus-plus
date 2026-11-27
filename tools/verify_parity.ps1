@@ -61,6 +61,54 @@ foreach ($r in $rows) {
     }
 }
 
+# A gap is a claim that a feature does not exist, and the checks above are
+# one-sided: they catch an `impl` that names a command that is not there, and
+# say nothing about a `gap` where the command is. Six multi-select entries were
+# classified as gaps and turned out to be `MultiSelectAll(case, word)` - the
+# classification looked for a name like MultiSelectAllMatchCase and found
+# nothing, which is a failure of the classifier, not of the editor.
+#
+# So every gap row is searched against the inventory by token overlap, and any
+# hit is reported as a suspicious gap for a human to re-read. It is a heuristic
+# and it is allowed to be noisy; what it must not be is silent.
+$suspect = New-Object System.Collections.Generic.List[string]
+foreach ($r in $rows) {
+    if ($r.verdict -ne 'gap') { continue }
+    $parts = @(($r.id -split '_') | Where-Object { $_ })
+    # Drop the leading IDM_/ITEMID_ and the menu name: the id says which menu the
+    # item lives in, not what the command is, and leaving "EDIT" in front stops
+    # the prefix test from ever matching.
+    $menu = @('IDM', 'ITEMID', 'CMD', 'ID', 'FILE', 'EDIT', 'SEARCH', 'VIEW', 'ENCODING',
+        'LANG', 'MACRO', 'RUN', 'TOOLS', 'HELP', 'WINDOW', 'WINDOWS', 'PLUGINS', 'SCINT',
+        'DOCUMENT', 'BUFFER', 'MISC', 'MARK', 'FOLD', 'SPLIT', 'GOTO', 'SORT', 'SELECT',
+        'TEXT', 'LINE', 'COLUMN', 'MOVE', 'COPY', 'INSERT', 'TOGGLE', 'SHOW', 'FORMAT',
+        'TOOL', 'SETTING', 'SETTINGS', 'EXECUTE', 'ABOUT', 'SYSTRAYPOPUP', 'POPUP')
+    $k = 0
+    while ($k -lt $parts.Count -and $menu -contains $parts[$k].ToUpper()) { $k++ }
+    if ($k -ge $parts.Count) { continue }
+    $parts = @($parts[$k..($parts.Count - 1)])
+    # The ids concatenate words with no separator (MULTISELECTALLMATCHCASE), so
+    # splitting on `_` yields one long token. Compare case-folded, and look for a
+    # command that is a prefix of the id's remainder: MultiSelectAll is a prefix
+    # of multiselectallmatchcase, and that is the signal.
+    $rest = ($parts -join '').ToLower()
+    if ($rest.Length -lt 6) { continue }
+    foreach ($v in $variants) {
+        $vl = $v.ToLower()
+        if ($vl.Length -ge 6 -and $rest.StartsWith($vl)) {
+            $suspect.Add("$($r.id): gap, but '$v' is a prefix of the id")
+            break
+        }
+    }
+    foreach ($li in $lineIds) {
+        $flat = ($li -split '_') -join ''
+        if ($flat.Length -ge 6 -and $rest.StartsWith($flat)) {
+            $suspect.Add("$($r.id): gap, but line op '$li' is a prefix of the id")
+            break
+        }
+    }
+}
+
 # Coverage: every id in the upstream menu dump must be classified.
 $up = Import-Csv -Path $UpstreamTsv -Delimiter "`t" -Header @('kind', 'menu', 'id', 'label')
 $need = @($up | Select-Object -Skip 1 | Where-Object { $_.kind -eq 'MENU' -and $_.id } | ForEach-Object { $_.id } | Sort-Object -Unique)
@@ -72,6 +120,13 @@ foreach ($e in $extra) { $fail.Add("$e : classified but not in the menu resource
 "MacPad++ inventory: enum=$($variants.Count) lineops=$($lineIds.Count)"
 "upstream menu ids: $($need.Count)   classified: $($byId.Count)"
 foreach ($k in ($counts.Keys | Sort-Object)) { "  {0,-6} {1}" -f $k, $counts[$k] }
+if ($suspect.Count -gt 0) {
+    ""
+    "SUSPICIOUS GAPS - classified missing, but the words match an existing command."
+    "Re-read each before shipping it as a gap:"
+    $suspect | Select-Object -First 30 | ForEach-Object { "  $_" }
+    if ($suspect.Count -gt 30) { "  ... and $($suspect.Count - 30) more" }
+}
 if ($fail.Count -eq 0) {
     "OK: every impl row names a real command, and every upstream menu id is classified exactly once."
     exit 0

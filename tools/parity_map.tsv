@@ -52,13 +52,13 @@ IDM_EDIT_LINE_UP	impl	MoveLineUp
 IDM_EDIT_LOWERCASE	impl	lowercase	
 IDM_EDIT_LTR	impl	TextDirectionLtr	
 IDM_EDIT_MULTISELECTALL	impl	MultiSelectAll	The four variants are the case/whole-word options of the same command.
-IDM_EDIT_MULTISELECTALLMATCHCASE	gap		Select every occurrence matching case. MacPad++ uses the current Find options, so the four explicit variants are not addressable.
-IDM_EDIT_MULTISELECTALLMATCHCASEWHOLEWORD	gap		Select every occurrence matching case and whole word.
-IDM_EDIT_MULTISELECTALLWHOLEWORD	gap		Select every occurrence as a whole word.
+IDM_EDIT_MULTISELECTALLMATCHCASE	impl	MultiSelectAll	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
+IDM_EDIT_MULTISELECTALLMATCHCASEWHOLEWORD	impl	MultiSelectAll	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
+IDM_EDIT_MULTISELECTALLWHOLEWORD	impl	MultiSelectAll	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
 IDM_EDIT_MULTISELECTNEXT	impl	MultiSelectNext	
-IDM_EDIT_MULTISELECTNEXTMATCHCASE	gap		Next occurrence matching case.
-IDM_EDIT_MULTISELECTNEXTMATCHCASEWHOLEWORD	gap		Next occurrence matching case and whole word.
-IDM_EDIT_MULTISELECTNEXTWHOLEWORD	gap		Next occurrence as a whole word.
+IDM_EDIT_MULTISELECTNEXTMATCHCASE	impl	MultiSelectNext	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
+IDM_EDIT_MULTISELECTNEXTMATCHCASEWHOLEWORD	impl	MultiSelectNext	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
+IDM_EDIT_MULTISELECTNEXTWHOLEWORD	impl	MultiSelectNext	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
 IDM_EDIT_MULTISELECTSSKIP	impl	MultiSelectSkip	
 IDM_EDIT_MULTISELECTUNDO	impl	MultiSelectUndo	
 IDM_EDIT_OPENSELECTEDFILEFOLDERINEXPLORER	gap		Treat the selected text as a path and open its folder.
