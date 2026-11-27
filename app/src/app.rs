@@ -1868,13 +1868,16 @@ impl MacPadApp {
     /// then act on its menu and click events.
     fn tray_tick(&mut self, ctx: &egui::Context) {
         if self.tray.is_none() && self.settings.tray_enabled {
-            let built = tray::Tray::build(
-                "MacPad++",
-                &i18n::t("tray.show_hide"),
-                &i18n::t("tray.new"),
-                &i18n::t("tray.open"),
-                &i18n::t("tray.quit"),
-            );
+            let built = tray::Tray::build(&tray::TrayLabels {
+                tooltip: "MacPad++",
+                show: &i18n::t("tray.show_hide"),
+                new: &i18n::t("tray.new"),
+                open: &i18n::t("tray.open"),
+                quit: &i18n::t("tray.quit"),
+                activate: &i18n::t("tray.activate"),
+                new_paste: &i18n::t("tray.new_paste"),
+                close_icon: &i18n::t("tray.close_icon"),
+            });
             self.tray = match built {
                 Ok(t) => {
                     self.status = i18n::t("msg.tray_ready");
@@ -1917,6 +1920,38 @@ impl MacPadApp {
                     for p in self.pick_files() {
                         self.open_path(&p);
                     }
+                }
+                // Notepad++'s tray menu: Activate restores the window and takes
+                // focus, which Toggle does not promise - it only makes the window
+                // visible, and a visible window behind others stays behind them.
+                tray::TrayAction::Activate => {
+                    self.set_window_visible(ctx, true);
+                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                }
+                tray::TrayAction::NewAndPaste => {
+                    self.set_window_visible(ctx, true);
+                    self.new_doc();
+                    // The clipboard goes into the new document, which is the
+                    // whole point of the tray item: the text you copied before
+                    // hiding the window is what you wanted to work on.
+                    let text = self
+                        .clipboard
+                        .as_mut()
+                        .and_then(|c| c.get_text().ok())
+                        .unwrap_or_default();
+                    if !text.is_empty() {
+                        let now = Instant::now();
+                        if let Some(doc) = self.docs.get_mut(self.active) {
+                            doc.insert_text(&text, now);
+                        }
+                    }
+                }
+                // Removing the icon is not quitting: the window and its documents
+                // stay. The setting rebuilds it, so this is reversible.
+                tray::TrayAction::CloseIcon => {
+                    self.tray = None;
+                    self.settings.tray_enabled = false;
+                    self.status = i18n::t("tray.closed");
                 }
                 tray::TrayAction::Quit => {
                     self.quitting = true;

@@ -83,9 +83,36 @@ for ($n = 0; $n -lt $order.Count; $n++) {
     $k = $order[$n]
     $v = $dict[$k]
     $comma = if ($n -lt $order.Count - 1) { ',' } else { '' }
+    # The JSON is written by hand, so every string has to be escaped by hand.
+    # A translation containing a double quote - German quoting a menu label,
+    # "Aktivieren Sie "Tray-Symbol anzeigen"" - produced a file that parsed as
+    # invalid JSON, and the only reason it was noticed is that the app refuses
+    # to load a locale it cannot parse. Backslash first, or it escapes the
+    # escapes.
+    $v = $v.Replace('\', '\\').Replace('"', '\"').Replace("`t", '\t')
+    $v = $v.Replace("`r", '').Replace("`n", '\n')
     [void]$sb.AppendLine("    `"$k`": `"$v`"$comma")
 }
 [void]$sb.AppendLine('  }')
 [void]$sb.AppendLine('}')
 [System.IO.File]::WriteAllText($OutPath, $sb.ToString(), (New-Object System.Text.UTF8Encoding $false))
-Write-Host "wrote $OutPath with $($order.Count) strings"
+
+# Read the file back and parse it. The JSON is written by hand, so the generator
+# is exactly as correct as its escaping, and a dictionary entry containing a
+# double quote - German quoting a menu label back to the user - produced a file
+# the app silently refused to load. "wrote 814 strings" was reported for it.
+# Reporting success for a file that does not parse is the failure mode this
+# project keeps hitting, so the check is here and not only in the Rust tests.
+$raw = [System.IO.File]::ReadAllText($OutPath, [System.Text.Encoding]::UTF8)
+try {
+    $parsed = $raw | ConvertFrom-Json
+} catch {
+    Write-Error "ERROR: $OutPath does not parse as JSON: $($_.Exception.Message)"
+    exit 1
+}
+$written = @($parsed.strings.PSObject.Properties).Count
+if ($written -ne $order.Count) {
+    Write-Error "ERROR: $OutPath has $written strings, expected $($order.Count)."
+    exit 1
+}
+Write-Host "wrote $OutPath with $written strings (re-parsed)"

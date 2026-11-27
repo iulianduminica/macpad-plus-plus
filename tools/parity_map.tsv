@@ -254,7 +254,7 @@ IDM_VIEW_IN_CHROME	impl	ViewInBrowser	Upstream names each browser; MacPad++ open
 IDM_VIEW_IN_EDGE	impl	ViewInBrowser	
 IDM_VIEW_IN_FIREFOX	impl	ViewInBrowser	
 IDM_VIEW_IN_IE	na		Internet Explorer has no browser to open. MacPad++ uses the system default.
-IDM_VIEW_ZOOM_SYNC	gap		Make the font size shared across split views. MacPad++ zooms the focused view.
+IDM_VIEW_ZOOM_SYNC	na		Not applicable: the font size is one value shared by every view, so zoom is already synchronised and there is no separate state to toggle. Scrolling has its own switch (Synchronize Scrolling), which is a different feature and is implemented.
 IDM_VIEW_ZOOMIN	impl	IncreaseFontSize	
 IDM_VIEW_ZOOMOUT	impl	DecreaseFontSize	
 IDM_VIEW_ZOOMRESTORE	impl	ResetFontSize	
@@ -318,9 +318,9 @@ IDM_WINDOW_SORT_FS_ASC	impl	SizeAsc
 IDM_WINDOW_SORT_FS_DSC	impl	SizeDesc	
 IDM_WINDOW_SORT_FT_ASC	impl	TypeAsc	
 IDM_WINDOW_SORT_FT_DSC	impl	TypeDesc	
-IDM_SYSTRAYPOPUP_ACTIVATE	gap		Restore and focus the window from the tray icon's menu.
-IDM_SYSTRAYPOPUP_CLOSE	gap		Remove the tray icon.
-IDM_SYSTRAYPOPUP_NEW_AND_PASTE	gap		New document containing the clipboard.
+IDM_SYSTRAYPOPUP_ACTIVATE	impl_ui	tray_tick	Tray menu action: restores the window and takes focus, which show/hide does not promise.
+IDM_SYSTRAYPOPUP_CLOSE	impl_ui	tray_tick	Tray menu action: removes the icon without quitting; the setting rebuilds it.
+IDM_SYSTRAYPOPUP_NEW_AND_PASTE	impl_ui	tray_tick	Tray menu action: new document seeded with the clipboard.
 IDM_SYSTRAYPOPUP_NEWDOC	impl	New	
 IDM_SYSTRAYPOPUP_OPENFILE	impl	Open	
 IDM_LANGSTYLE_CONFIG_DLG	impl	StyleConfigurator	

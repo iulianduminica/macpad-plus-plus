@@ -855,6 +855,13 @@ const ENGLISH: &[(&str, &str)] = &[
     ("tray.new", "New file"),
     ("tray.open", "Open..."),
     ("tray.quit", "Quit"),
+    ("tray.activate", "Activate"),
+    ("tray.new_paste", "New and Paste"),
+    ("tray.close_icon", "Close Tray Icon"),
+    (
+        "tray.closed",
+        "Tray icon removed. Turn Show tray icon back on to restore it.",
+    ),
     ("settings.tray_icon", "Show tray icon"),
     ("settings.close_to_tray", "Close button hides to tray"),
     (

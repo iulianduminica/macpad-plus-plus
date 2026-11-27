@@ -23,6 +23,12 @@ pub enum TrayAction {
     New,
     Open,
     Quit,
+    /// Notepad++'s tray menu: bring the window back and give it focus, and a new
+    /// document seeded with the clipboard.
+    Activate,
+    NewAndPaste,
+    /// Remove the icon without quitting. The setting brings it back.
+    CloseIcon,
 }
 
 pub const ICON_SIZE: usize = 32;
@@ -82,27 +88,50 @@ pub struct Tray {
     ids: HashMap<MenuId, TrayAction>,
 }
 
+/// The tray menu's labels, in the user's language. Passed as one value: the
+/// menu has eight strings and a positional argument list that long is a function
+/// whose call sites can transpose two labels with nothing to catch it.
+pub struct TrayLabels<'a> {
+    pub tooltip: &'a str,
+    pub show: &'a str,
+    pub new: &'a str,
+    pub open: &'a str,
+    pub quit: &'a str,
+    pub activate: &'a str,
+    pub new_paste: &'a str,
+    pub close_icon: &'a str,
+}
+
 impl Tray {
     /// Create the tray icon. Call this from inside the event loop: on Windows
     /// the icon needs a running loop to attach to.
-    pub fn build(
-        tooltip: &str,
-        show_label: &str,
-        new_label: &str,
-        open_label: &str,
-        quit_label: &str,
-    ) -> Result<Self, String> {
+    pub fn build(labels: &TrayLabels) -> Result<Self, String> {
         let menu = Menu::new();
         let mut ids = HashMap::new();
 
-        let toggle = MenuItem::new(show_label, true, None);
+        let toggle = MenuItem::new(labels.show, true, None);
         ids.insert(toggle.id().clone(), TrayAction::Toggle);
         menu.append(&toggle).map_err(|e| e.to_string())?;
 
         menu.append(&PredefinedMenuItem::separator())
             .map_err(|e| e.to_string())?;
 
-        for (label, action) in [(new_label, TrayAction::New), (open_label, TrayAction::Open)] {
+        for (label, action) in [
+            (labels.new, TrayAction::New),
+            (labels.open, TrayAction::Open),
+        ] {
+            let item = MenuItem::new(label, true, None);
+            ids.insert(item.id().clone(), action);
+            menu.append(&item).map_err(|e| e.to_string())?;
+        }
+
+        // Notepad++'s tray menu has Activate at the top, New and Paste alongside
+        // New, and a way to drop the icon without quitting.
+        for (label, action) in [
+            (labels.activate, TrayAction::Activate),
+            (labels.new_paste, TrayAction::NewAndPaste),
+            (labels.close_icon, TrayAction::CloseIcon),
+        ] {
             let item = MenuItem::new(label, true, None);
             ids.insert(item.id().clone(), action);
             menu.append(&item).map_err(|e| e.to_string())?;
@@ -110,13 +139,13 @@ impl Tray {
 
         menu.append(&PredefinedMenuItem::separator())
             .map_err(|e| e.to_string())?;
-        let quit = MenuItem::new(quit_label, true, None);
+        let quit = MenuItem::new(labels.quit, true, None);
         ids.insert(quit.id().clone(), TrayAction::Quit);
         menu.append(&quit).map_err(|e| e.to_string())?;
 
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip(tooltip)
+            .with_tooltip(labels.tooltip)
             .with_icon(make_icon()?)
             .build()
             .map_err(|e| e.to_string())?;
