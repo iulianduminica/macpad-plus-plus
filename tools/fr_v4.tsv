@@ -1,0 +1,773 @@
+encoding.as_ansi	ANSI
+encoding.as_utf8	UTF-8
+encoding.as_utf8_bom	UTF-8-BOM
+encoding.as_utf16le	UTF-16 LE BOM
+encoding.as_utf16be	UTF-16 BE BOM
+menu.file	Fichier
+menu.edit	Édition
+menu.view	Affichage
+menu.language	Langage
+menu.encoding	Encodage
+menu.search	Rechercher
+menu.settings	Configuration
+menu.window	Fenêtre
+window.doc_list	Liste des documents
+window.dialog	Fenêtres…
+window.sort_by	Trier par
+window.recent	Fenêtre récente
+window.activate	Activer
+window.sorted	Documents triés.
+window.sort_name_az	Nom A vers Z
+window.sort_name_za	Nom Z vers A
+window.sort_path_az	Chemin A vers Z
+window.sort_path_za	Chemin Z vers A
+window.sort_type_az	Type A vers Z
+window.sort_type_za	Type Z vers A
+window.sort_size_asc	Longueur du contenu croissante
+window.sort_size_desc	Longueur du contenu décroissante
+window.sort_date_asc	Date de modification croissante
+window.sort_date_desc	Date de modification décroissante
+menu.help	?
+file.new	Nouveau
+file.open	Ouvrir…
+file.open_recent	Ouvrir un fichier récent
+file.save	Enregistrer
+file.save_as	Enregistrer sous…
+file.save_all	Enregistrer tout
+file.reload	Recharger depuis le disque
+dlg.disk_title	Le fichier a changé sur le disque
+dlg.disk_body	{name} a été modifié par un autre programme. Le recharger et perdre vos modifications ?
+dlg.reload	Recharger
+dlg.keep	Garder mes modifications
+msg.reloaded	{n} fichier{n?s} modifié{n?s} sur le disque a été rechargé
+msg.reload_failed	Rechargement impossible : {error}
+msg.reload_no_path	Rien à recharger : pas encore de fichier
+file.close	Fermer
+file.exit	Quitter
+file.untitled	Sans titre
+edit.undo	Annuler
+edit.join_lines	Rejoindre les lignes
+edit.split_lines	Séparer les lignes
+edit.transpose_lines	Inverser les lignes
+edit.blank_above	Insérer une ligne vide au-dessus
+edit.blank_below	Insérer une ligne vide au-dessous
+edit.trim_trailing	Supprimer les espaces de fin
+edit.trim_leading	Supprimer les espaces de début
+edit.trim_both	Supprimer les espaces de début et de fin
+edit.trim_all	Supprimer tous les espaces
+edit.eol_to_space	Remplacer les fins de ligne par des espaces
+edit.tab_to_space	Remplacer les tabulations par des espaces
+edit.space_to_tab_all	Remplacer les espaces par des tabulations (tous)
+edit.space_to_tab_leading	Remplacer les espaces par des tabulations (indentation)
+edit.remove_empty	Supprimer les lignes vides
+edit.remove_empty_blank	Supprimer les lignes vides (contenant des blancs)
+edit.sort_lex_asc	Trier les lignes par ordre lexicographique croissant
+edit.sort_lex_desc	Trier les lignes par ordre lexicographique décroissant
+edit.sort_caseless_asc	Trier les lignes par ordre lexicographique croissant (casse ignorée)
+edit.sort_locale_asc	Trier les lignes selon la locale (ordre naturel)
+edit.sort_int_asc	Trier les lignes par nombre croissant
+edit.sort_int_desc	Trier les lignes par nombre décroissant
+edit.sort_dec_dot_asc	Trier les lignes par décimal (point) croissant
+edit.sort_dec_comma_asc	Trier les lignes par décimal (virgule) croissant
+edit.sort_length_asc	Trier les lignes par longueur croissante
+edit.sort_length_desc	Trier les lignes par longueur décroissante
+edit.sort_reverse	Inverser l'ordre des lignes
+edit.sort_random	Trier les lignes au hasard
+edit.remove_consec_dupes	Supprimer les lignes consecutives en double
+edit.remove_any_dupes	Supprimer les lignes en double
+mark.title	Marquer
+mark.bookmark	Marquer la ligne
+mark.all	Tout marquer
+mark.inverse	Inverser les marques
+mark.clear	Effacer toutes les marques
+mark.copy	Copier les lignes marquées
+mark.cut	Couper les lignes marquées
+mark.delete	Supprimer les lignes marquées
+mark.delete_unmarked	Supprimer les lignes non marquées
+mark.marked_n	{n} ligne{n?s} marquée{n?s}
+mark.cleared	Marques effacées
+mark.deleted_n	{n} ligne{n?s} supprimée{n?s}
+mark.copied_n	{n} ligne{n?s} copiée{n?s} dans le presse-papiers
+mark.cut_n	{n} ligne{n?s} coupée{n?s} dans le presse-papiers
+mark.none	Rien n'est marqué
+search.mark	Marquer…
+search.next_mark	Aller au marqueur suivant
+search.prev_mark	Aller au marqueur précédent
+search.clear_marks	Effacer toutes les marques
+search.copy_marked	Copier les lignes marquées
+search.cut_marked	Couper les lignes marquées
+search.delete_marked	Supprimer les lignes marquées
+search.delete_unmarked	Supprimer les lignes non marquées
+search.inverse_marks	Inverser les marques
+find.incremental	Recherche incrémentale :
+find.incremental_menu	Recherche incrémentale
+find.close	Fermer
+msg.no_match	Aucune correspondance
+col.title	Éditeur de colonne
+col.text	Texte à insérer :
+col.initial	Départ :
+col.step	Pas :
+col.digits	Chiffres :
+col.dec	Décimal
+col.hex	Hexadécimal
+col.octal	Octal
+col.hint	Sans texte, insère une série de nombres à la colonne de la sélection.
+col.ok	OK
+col.inserted_n	Inséré sur {n} ligne{n?s}
+edit.column_editor	Éditeur de colonne…
+menu.macro	Macro
+macro.start	Démarrer l'enregistrement
+macro.stop	Arrêter l'enregistrement
+macro.append	Commencer l'enregistrement sur la macro courante
+macro.run	Exécuter une macro
+macro.run_multiple	Exécuter plusieurs fois…
+macro.save	Enregistrer la macro courante…
+macro.load	Charger une macro…
+macro.delete	Supprimer une macro…
+macro.list	Macros enregistrées
+macro.list_empty	Aucune macro enregistrée pour l'instant.
+macro.times	Fois à exécuter :
+macro.name	 Nom
+macro.save_hint	Enregistré dans macros.json à côté de la configuration.
+macro.steps_n	Macro courante : {n} étape{n?s}
+macro.recording	Enregistrement de la macro.
+macro.recorded_n	Macro enregistrée : {n} étape{n?s}
+macro.ran_n	La macro a joué {n} fois
+macro.nothing	Rien n'est enregistré pour l'instant.
+macro.saved	Macro enregistrée dans un fichier.
+macro.loaded	Macro chargée.
+view.toggle_fold	Replier/déplier le pli courant
+view.fold_all	Tout replier
+view.unfold_all	Tout déplier
+view.function_list	Liste des fonctions
+view.doc_map	Carte du document
+caret.below	Ajouter un curseur au-dessous
+caret.above	Ajouter un curseur au-dessus
+caret.select_all_matches	Sélectionner toutes les correspondances
+caret.added_n	{n} curseur{n?s} ajouté{n?s}
+caret.no_below	Rien en dessous pour ajouter un curseur.
+caret.no_above	Rien au-dessus pour ajouter un curseur.
+caret.matches_n	{n} correspondance{n?s} sélectionnée{n?s}
+caret.no_more_matches	Plus de correspondances.
+run.title	Exécuter…
+run.command	Exécuter :
+run.run	Exécuter
+run.silently	Exécuter en silence
+run.save	Enregistrer…
+run.saved	Exécutions enregistrées
+run.delete	Supprimer
+run.history	Récents
+run.name	Nom :
+run.hint	Variables : $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
+run.empty	Rien à exécuter.
+run.started	{n} démarré
+run.failed	Impossible d'exécuter {p} : {e}
+run.saved_ok	Exécution enregistrée « {n} »
+conv.menu	Convertir la sélection
+menu.tools	Outils
+bracket.goto	Aller au crochet correspondant
+bracket.guides	Afficher les lignes d'indentation
+bracket.match	Surligner le crochet correspondant
+bracket.jumped	Sauté au crochet correspondant.
+bracket.none	Pas de crochet correspondant ici.
+bracket.guides_on	Lignes d'indentation activées.
+bracket.guides_off	Lignes d'indentation désactivées.
+bracket.match_on	Surlignage des crochets activé.
+bracket.match_off	Surlignage des crochets désactivé.
+style.title	Configureur de style
+style.theme	Thème :
+style.theme_reset	Suivre le thème de l'interface
+style.filter	Filtrer la liste…
+style.apply	Appliquer
+style.revert	Rétablir cette règle
+style.save	Enregistrer et fermer
+style.use_fg	Donner à cette règle sa propre couleur
+style.fg	Premier plan
+style.palette	Choisir :
+style.bold	Gras
+style.italic	Italique
+style.underline	Souligné
+style.pick	Choisissez une règle à gauche.
+style.applied	Style appliqué.
+style.reverted	{n} rétabli depuis le thème
+style.saved	Les réglages de style sont enregistrés
+export.html	HTML…
+export.rtf	RTF…
+export.pdf	PDF…
+export.pdf_done	{c} octet{c?s} de PDF écrits.
+export.print	Imprimer…
+export.empty	Document vide.
+export.done	{n} écrit ({c} octet{c?s})
+export.failed	Échec de l'exportation : {e}
+print.sent	Envoyé au gestionnaire d'impression : {n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	Mode de saisie. Cliquez, ou appuyez sur Insert, pour changer.
+clip.title	Coller depuis l'historique
+clip.empty	L'historique est vide.
+clip.pasted	Collé depuis l'historique
+clip.nothing	Rien à coller.
+clip.clear	Effacer l'historique
+clip.menu	Coller depuis l'historique…
+charmap.title	Insérer un caractère
+charmap.block	Bloc :
+charmap.hint	Survollez un caractère pour voir son point de code, ses octets UTF-8 et son nom. Cliquez pour l'insérer au curseur.
+charmap.inserted	{n} inséré
+msg.settings_path_portable	Configuration (portable) : {path}
+url.opened	{n} ouvert
+url.failed	Impossible d'ouvrir {u} : {e}
+url.not_a_link	Ce n'est pas un lien.
+view.sync_scroll	Synchroniser le défilement
+view.sync_on	Le défilement est synchronisé.
+view.sync_off	Le défilement est indépendant.
+edit.complete_word	Compléter le mot
+edit.call_tip	Info-bulle de fonction
+edit.call_tip_next	Suggestion de paramètres suivante
+edit.call_tip_prev	Suggestion de paramètres précédente
+complete.none	Rien à compléter ici.
+conv.b64_encode	Encoder en Base64
+conv.b64_decode	Décoder en Base64
+conv.hex_encode	Encoder en hexadécimal
+conv.hex_decode	Décoder en hexadécimal
+conv.bin_encode	Encoder en binaire
+conv.bin_decode	Décoder en binaire
+conv.paste_html	Coller comme HTML
+conv.paste_rtf	Coller comme RTF
+conv.done	Converti : {n} caractère{n?s}
+conv.failed	Échec du décodage : {e}
+conv.no_clipboard	Le presse-papiers ne contient aucun texte.
+conv.html_pasted	Collé comme fragment HTML
+conv.rtf_pasted	Collé comme fragment RTF
+func.filter	Filtrer…
+func.clear	Effacer
+func.empty	Aucune définition trouvée.
+func.count_n	{n} définition{n?s}
+edit.uppercase	MAJUSCULES
+edit.lowercase	minuscules
+edit.invert_case	Inverser la casse
+edit.titlecase	Casse propre (forcée)
+edit.titlecase_blend	Casse propre (mixte)
+edit.sentencecase	Casse phrase (forcée)
+edit.sentencecase_blend	Casse phrase (mixte)
+edit.random_case	Casse aléatoire
+edit.block_comment	Ajouter/enlever un commentaire de bloc
+edit.stream_comment	Ajouter/enlever un commentaire de flux
+edit.insert_time	Insérer l'heure actuelle
+edit.insert_datetime	Insérer la date et l'heure actuelles
+edit.copy_full_path	Chemin complet dans le presse-papiers
+edit.copy_file_name	Nom de fichier dans le presse-papiers
+edit.copy_directory	Dossier dans le presse-papiers
+edit.line_operations	Opérations sur les lignes
+edit.blank_operations	Opérations sur les blancs
+edit.sort_lines	Trier les lignes
+edit.convert_case	Convertir la casse
+edit.insert	Insérer
+edit.copy_to_clipboard	Copier dans le presse-papiers
+edit.comment	Commentaire
+msg.copied	Copié : {text}
+msg.no_path_to_copy	Rien à copier : pas encore de fichier
+edit.redo	Rétablir
+edit.cut	Couper
+edit.copy	Copier
+edit.paste	Coller
+edit.select_all	Tout sélectionner
+edit.duplicate_line	Dupliquer la ligne
+edit.delete_line	Supprimer la ligne
+edit.move_up	Déplacer la ligne vers le haut
+edit.move_down	Déplacer la ligne vers le bas
+edit.indent	Indenter
+edit.outdent	Désindenter
+edit.find	Rechercher…
+edit.replace	Remplacer…
+edit.find_in_files	Rechercher dans les fichiers…
+edit.find_next	Rechercher le suivant
+edit.find_prev	Rechercher le précédent
+edit.goto_line	Aller à la ligne…
+edit.toggle_bookmark	Poser/enlever un signet
+edit.next_bookmark	Signet suivant
+edit.prev_bookmark	Signet précédent
+bookmark.clear	Tout supprimer
+bookmark.menu	Signets
+bookmark.copy	copier
+bookmark.cut	couper
+bookmark.paste	coller
+bookmark.remove	Supprimer
+bookmark.remove_unmarked	Supprimer les non marqués
+bookmark.inverse	Inverser
+bookmark.none	Aucun signet posé.
+bookmark.copied	Signet copié.
+bookmark.cut_done	Signet coupé.
+bookmark.pasted	Signet collé.
+bookmark.removed	Signets supprimés.
+bookmark.removed_unmarked	Les lignes sans signet ont été supprimées.
+bookmark.inverted	Signets inversés.
+bookmark.cleared	Tous les signets sont supprimés.
+change.menu	Historique des modifications
+change.next	Modification suivante
+change.prev	Modification précédente
+change.clear	Effacer l'historique
+change.none	Aucune modification.
+change.goto	Sauté à la modification suivante.
+change.cleared	Historique effacé.
+style.menu_all	Styler toutes les occurrences du jeton
+style.menu_one	Styler un jeton
+style.menu_clear	Effacer le style
+style.menu_up	Monter
+style.menu_down	Descendre
+style.menu_copy	Copier le texte stylé
+style.slot1	1er
+style.slot2	2e
+style.slot3	3e
+style.slot4	4e
+style.slot5	5e
+style.all	Tous les styles
+style.copy_all	Tous les styles
+style.no_token	Rien à styler ici.
+style.nothing	Rien n'est stylé dans cet emplacement.
+style.styled	Toutes les occurrences sont stylées.
+style.styled_one	Le jeton sous le curseur est stylé.
+style.cleared	Style effacé.
+style.cleared_all	Tous les styles sont effacés.
+style.copied	Le texte stylé est copié.
+style.jumped	Sauté au jeton stylé suivant.
+view.word_wrap	Retour à la ligne
+view.line_numbers	Numéros de ligne
+view.read_only	Lecture seule
+view.font_increase	Augmenter la police
+view.font_decrease	Diminuer la police
+view.font_reset	Police normale
+view.split_vertical	Fenêtrer en deux vues
+view.split_horizontal	Fenêtrer empilé
+view.move_to_other	Déplacer dans l'autre vue
+view.close_other	Fermer l'autre vue
+view.switch_pane	Changer de volet
+language.auto_detect	Détection automatique
+encoding.convert_utf8	Convertir en UTF-8
+encoding.convert_utf8_bom	Convertir en UTF-8 (BOM)
+encoding.convert_utf16le	Convertir en UTF-16 LE
+encoding.convert_utf16be	Convertir en UTF-16 BE
+encoding.convert_ansi	Convertir en ANSI
+encoding.eol_windows	Convertir en Windows (CR LF)
+encoding.eol_unix	Convertir en Unix (LF)
+encoding.eol_mac	Convertir en Macintosh (CR)
+settings.theme_dark	Sombre
+settings.theme_light	Clair
+settings.theme_system	Suivre le système
+settings.confirm_close	Confirmer la fermeture d'un fichier non enregistré
+settings.restore_session	Restaurer la session précédente au démarrage
+settings.language	Langue
+settings.settings_location	Emplacement du fichier de configuration
+help.about	À propos de MacPad++
+find.title	Rechercher
+replace.title	Remplacer
+find.what	Quoi rechercher :
+find.replace_with	Remplacer par :
+find.mode_normal	Normal
+find.mode_extended	Étendu
+find.mode_regex	Expression régulière
+find.case	Respecter la casse
+find.word	Mot entier
+find.wrap	Boucler
+find.dotall	. correspond aux sauts de ligne
+find.next	Rechercher le suivant
+find.prev	Rechercher le précédent
+find.replace	Remplacer
+find.replace_all	Tout remplacer
+find.count	Compter
+find.regex_hint	La regex accepte l'anticipation et la rétrospection, et les groupes $1 dans le remplacement.
+fif.title	Rechercher dans les fichiers
+fif.directory	Dossier :
+fif.browse	…
+fif.filters	Filtres :
+fif.exclude	Exclure :
+fif.recursive	Dans tous les sous-dossiers
+fif.search	Rechercher
+fif.stop	Arrêter
+fif.clear	Effacer les résultats
+fif.results	{n} résultats dans {f} fichiers.
+fif.scanning	Exploration de {n} fichier{n?s}…
+fif.hide	Masquer
+fif.copy	Copier
+fif.save	Enregistrer dans un fichier…
+fif.two_lines	Affichage sur 2 lignes
+fif.saved	Les résultats sont enregistrés.
+status.ready	Prêt
+status.ln_col	Lg {ln}, Col {col}
+status.sel	Sél {n}
+status.lines	{n} ligne{n?s}
+status.modified	Modifié
+status.saved	Enregistré
+status.read_only	Lecture seule
+readonly.current	Lecture seule pour le document courant
+readonly.group	Lecture seule dans Notepad++
+readonly.all_on_item	Lecture seule pour tous les documents
+readonly.all_off_item	Quitter la lecture seule pour tous les documents
+readonly.attr	Attribut lecture seule dans Windows
+readonly.all_on	Tous les documents sont en lecture seule.
+readonly.all_off	Aucun document n'est en lecture seule.
+readonly.no_file	Un tampon non enregistré n'a pas d'attribut de fichier à changer.
+readonly.attr_on	Le fichier est en lecture seule sur le disque.
+readonly.attr_off	Le fichier est inscriptible sur le disque.
+readonly.failed	L'attribut du fichier n'a pas pu être changé : {e}
+hide.lines	Masquer des lignes
+hide.show_all	Tout afficher
+hide.done	{n} ligne{n?s} masquée{n?s}.
+hide.none	Ces lignes ne peuvent pas être masquées : la première et la dernière restent visibles.
+hide.none_hidden	Aucune ligne n'est masquée.
+hide.shown	{n} ligne{n?s} réaffichée{n?s}.
+tabcolour.menu	Couleur d'onglet
+tabcolour.1	Appliquer la couleur 1
+tabcolour.2	Appliquer la couleur 2
+tabcolour.3	Appliquer la couleur 3
+tabcolour.4	Appliquer la couleur 4
+tabcolour.5	Appliquer la couleur 5
+tabcolour.none	Aucune
+tabcolour.applied	Couleur d'onglet appliquée.
+tabcolour.removed	Couleur d'onglet retirée.
+view.tab_menu	Onglet
+view.tab_nth	Onglet {n}
+view.tab_first	Premier onglet
+view.tab_last	Dernier onglet
+view.tab_next	Onglet suivant
+view.tab_prev	Onglet précédent
+view.tab_move_start	Déplacer au début
+view.tab_move_end	Déplacer à la fin
+view.tab_move_forward	Déplacer l'onglet vers l'avant
+view.tab_move_backward	Déplacer l'onglet vers l'arrière
+tab.next	Onglet suivant.
+tab.prev	Onglet précédent.
+tab.first	Premier onglet.
+tab.last	Dernier onglet.
+tab.select	Onglet sélectionné.
+tab.move_backward	Onglet déplacé vers l'arrière.
+tab.move_forward	Onglet déplacé vers l'avant.
+tab.move_start	Onglet déplacé au début.
+tab.move_end	Onglet déplacé à la fin.
+status.plain_text	Texte brut
+dlg.exit_title	Modifications non enregistrées
+dlg.exit_body	{n} document{n?s} a des modifications non enregistrées. Enregistrer avant de fermer ?
+dlg.save_all	Tout enregistrer
+status.no_highlight	pas de surlignage : fichier trop volumineux
+msg.not_found	Introuvable
+msg.replaced	Remplacé
+msg.replaced_n	{n} remplacements
+msg.replaced_n_occurrences	{n} occurrence{n?s} remplacée{n?s}
+msg.matches_n	{n} correspondance{n?s}
+msg.line_n	Ligne {n}
+msg.searching	Recherche…
+msg.empty_pattern	motif de recherche vide
+msg.no_directory	Choisissez d'abord un dossier
+msg.not_a_directory	Pas un dossier : {path}
+msg.scan_summary	{matches} correspondance{matches?s} dans {files} fichier{files?s}, {ms} ms
+msg.scan_progress	{files} fichier{files?s}, {matches} correspondance{matches?s}
+msg.already_open	Déjà ouvert : {path}
+msg.cannot_open	Impossible d'ouvrir {path} : {error}
+msg.saved	{n} enregistré
+msg.save_failed	Échec de l'enregistrement : {error}
+msg.opened	{n} ouvert ({lang})
+msg.saved_n	{n} document{n?s} enregistré{n?s}
+msg.saved_n_failed	{n} enregistrés, échecs : {errors}
+msg.encoding	Encodage : {name}
+msg.eol	Fins de ligne : {name}
+msg.language	Langage : {name}
+msg.editable	Modifiable
+msg.unsaved_exit	Il reste des documents non enregistrés — fermez d'abord les onglets
+msg.settings_path	Configuration : {path}
+msg.session_restored	{n} document{n?s} restauré{n?s}
+msg.session_skipped	{n} document{n?s} de la dernière session manque
+msg.split_opened	Vue fenêtrée : deux volets
+msg.split_closed	Vue unique
+msg.moved_to_other_view	Déplacé dans l'autre vue
+msg.split_needed	Ouvrez d'abord une seconde vue (Affichage ▸ Fenêtrer en deux vues)
+msg.udl_loaded	{n} langage{n?s} défini par l'utilisateur chargé{n?s}
+msg.udl_broken	userDefineLang.xml : {error}
+tray.show_hide	Afficher / masquer MacPad++
+tray.new	Nouveau fichier
+tray.open	Ouvrir…
+tray.quit	Quitter
+settings.tray_icon	Afficher l'icône de la zone de notification
+settings.close_to_tray	Le bouton Fermer masque dans la zone de notification
+msg.tray_hidden	Masqué dans la zone de notification — utilisez l'icône pour le restaurer
+msg.tray_failed	Icône de zone de notification indisponible : {error}
+msg.tray_ready	Icône de zone de notification prête
+menu.plugins	Plugins
+settings.load_plugins	Charger les plugins depuis le dossier des plugins
+msg.plugins_restart	Redémarrez MacPad++ pour appliquer le réglage des plugins
+msg.plugins_loaded	{n} plugin{n?s} chargé{n?s}, {errors} en échec
+msg.plugin_ran	La commande du plugin s'est exécutée
+msg.plugin_failed	Cette commande de plugin ne peut pas s'exécuter ici
+tip.plugin_scintilla	nécessite Scintilla
+menu.shortcut_mapper	Éditeur de raccourcis…
+keymap.title	Éditeur de raccourcis
+keymap.hint	Cliquez sur Définir, puis appuyez sur les touches voulues
+keymap.set	Définir
+keymap.clear	Effacer
+keymap.none	aucun
+keymap.reset	Tout rétablir par défaut
+keymap.reset_done	Les raccourcis sont rétablis aux valeurs intégrées par défaut
+keymap.save	Enregistrer
+keymap.saved	Raccourcis enregistrés
+keymap.press_a_key	Appuyez sur une touche… (Échap annule)
+keymap.cancelled	Capture annulée
+keymap.bound	{key} est maintenant {cmd}
+keymap.moved	{key} est maintenant {cmd} (était {old})
+keymap.taken	{key} était {cmd} ; il n'a plus de raccourci
+keymap.cleared	{key} retiré de {cmd}
+keymap.conflicts	{n} raccourci{n?s} sont associés à plus d'une commande
+dlg.goto_title	Aller à la ligne
+dlg.goto_go	Aller
+dlg.goto_hint	Ligne 1–{n}
+dlg.unsaved_title	Modifications non enregistrées
+dlg.unsaved_body	Enregistrer les modifications de {name} avant de fermer ?
+dlg.save	Enregistrer
+dlg.dont_save	Ne pas enregistrer
+dlg.cancel	Annuler
+dlg.ok	OK
+file.open_containing	Ouvrir le dossier contenant
+file.open_explorer	Explorateur
+file.open_cmd	cmd
+file.open_powershell	PowerShell
+file.open_workspace	Dossier comme espace de travail
+file.open_viewer	Ouvrir dans la visionneuse par défaut
+file.open_folder_workspace	Ouvrir le dossier comme espace de travail…
+file.save_copy_as	Enregistrer une copie sous…
+file.rename	Renommer…
+file.close_all	Fermer tout
+file.close_multiple	Fermer plusieurs documents…
+file.close_but_active	Fermer tout sauf le document actif
+file.close_but_pinned	Fermer tout sauf les documents épinglés
+file.close_left	Fermer à gauche
+file.close_right	Fermer à droite
+file.close_unchanged	Fermer les inchangés
+file.recycle	Mettre à la corbeille
+file.load_session	Charger la session…
+file.save_session	Enregistrer la session…
+export.menu	Exporter
+export.print_now	Imprimer maintenant
+file.need_saved	Enregistrez d'abord le fichier : cela s'applique à un fichier sur le disque.
+file.folder_opened	Le dossier contenant est ouvert.
+file.shell_failed	L'interface n'a pas pu l'ouvrir : {e}
+file.opened_in_viewer	Le fichier a été transmis à la visionneuse par défaut.
+file.workspace_opened	{n} fichier{n?s} ouvert{n?s} comme espace de travail.
+file.copy_saved	La copie est enregistrée. Vous modifiez toujours l'original.
+file.recycled	Le fichier est allé à la corbeille.
+file.recycle_failed	Impossible de mettre le fichier à la corbeille : {e}
+file.close_none	Aucun document ne correspond.
+file.closed	{n} document{n?s} fermé{n?s}.
+file.session_saved	Session enregistrée.
+file.session_loaded	Session chargée.
+file.session_failed	Ce n'est pas un fichier de session que cette version peut lire.
+file.pinned	Document épinglé.
+file.unpinned	Document détaché.
+rename.title	Renommer
+rename.hint	Nouveau nom
+rename.empty	Un nom est nécessaire.
+rename.same	C'est déjà le nom.
+rename.exists	Un fichier porte déjà ce nom ici.
+rename.done	Le fichier est renommé.
+rename.failed	Le fichier n'a pas pu être renommé : {e}
+multiselect.all_menu	Sélection multiple : tout
+multiselect.next_menu	Sélection multiple : suivant
+multiselect.ignore	Respect de la casse && mot entier
+multiselect.case	Respecter la casse seulement
+multiselect.word	Mot entier seulement
+multiselect.case_word	Casse && mot entier
+multiselect.undo	Annuler la dernière sélection multiple
+multiselect.skip	Ignorer l'actuelle && aller à la sélection suivante
+multiselect.no_token	Rien à sélectionner : placez le curseur sur un mot.
+multiselect.none	Plus d'occurrence à sélectionner.
+multiselect.all	{n} occurrence{n?s} de plus sélectionnée{n?s}.
+multiselect.next	L'occurrence suivante est sélectionnée.
+multiselect.no_more	Plus d'occurrences.
+multiselect.undone	La dernière sélection ajoutée est retirée.
+multiselect.nothing	Aucune sélection multiple à annuler.
+multiselect.skipped	Sauté à l'occurrence suivante.
+view.wrap_symbol	Afficher le symbole de retour
+view.wrap_symbol_on	Le symbole de retour est affiché.
+view.wrap_symbol_off	Le symbole de retour est masqué.
+search.inbetween	Sélectionner tout l'entre-deux {} [] ou ()
+inbetween.none	Il n'y a pas de crochets équilibrés entre lesquels sélectionner.
+inbetween.done	{n} zone{n?s} sélectionnée{n?s}.
+redact.square	Masquer (carré)
+redact.round	Masquer (rond)
+redact.none	Sélectionnez le texte à masquer.
+redact.done	{n} caractère{n?s} masqué{n?s}.
+column.begin_end	Début/fin de sélection en colonne
+column.begun	Sélection en colonne commencée : les flèches étendent le rectangle.
+column.ended	La sélection en colonne est terminée.
+edit.paste_special	Collage spécial
+edit.on_selection	Sur la sélection
+binary.copy	copier
+binary.cut	couper
+binary.paste	coller
+binary.none	Aucune donnée binaire sélectionnée.
+binary.copied	copié
+binary.pasted	collé
+binary.not_hex	Ces caractères ne sont pas des valeurs hexadécimales valides.
+view.fold_level	Niveau de repli
+view.unfold_level	Niveau de dépli
+fold.level	Replié au niveau {n}.
+unfold.level	Déplié au niveau {n}.
+view.fold_current	Replier le niveau courant
+fold.current_level	Les blocs du niveau {n} sont repliés.
+view.summary	Résumé…
+view.rtl_item	Sens du texte : droite à gauche
+view.ltr_item	Sens du texte : gauche à droite
+view.rtl	Le sens du texte est de droite à gauche.
+view.ltr	Le sens du texte est de gauche à droite.
+view.monitoring	Surveillance (tail -f)
+monitor.on	Le fichier est suivi : les lignes ajoutées apparaîtront.
+monitor.off	Le suivi du fichier est arrêté.
+monitor.need_file	Enregistrez d'abord le fichier : il n'y a rien à suivre.
+monitor.appended	Le fichier a grandi de {n} caractère{n?s}.
+monitor.gone	Suivi arrêté : {n} a disparu.
+print.preview_menu	Aperçu avant impression…
+print.preview_title	Aperçu avant impression
+print.preview_print	Imprimer
+print.preview_pages	{n} page{n?s}
+complete.path_menu	Complétion de chemin
+complete.function_menu	Complétion de fonction
+complete.path_none	Rien ne correspond à ce chemin.
+complete.shown	Complétion : Tab pour choisir, Échap pour fermer.
+complete.need_file	Enregistrez d'abord le fichier : la complétion de chemin a besoin d'un dossier.
+complete.no_tags	Aucun fichier tags à côté de ce document.
+msg.no_scintilla	Cette version n'a pas de Scintilla native ; les plugins qui pilotent l'éditeur ne fonctionneront pas.
+msg.scintilla_failed	La surface d'édition native n'a pas pu être créée.
+verdict.menu	Compatibilité des plugins…
+verdict.title	Compatibilité des plugins
+verdict.pick	Choisir un DLL de plugin…
+verdict.pick_hint	Choisissez un DLL de plugin pour lire ses imports.
+verdict.loaded_hint	Plugins chargés et ceux qui ont échoué :
+verdict.not_pe	Ce fichier n'est pas un DLL Windows que je peux lire.
+verdict.summary	{n} DLL importées, {m} fonctions importées.
+verdict.no_flags	Rien ici ne demande l'éditeur ; rien n'est signalé.
+verdict.likely_ok	Ce plugin n'envoie pas de messages Scintilla, il devrait fonctionner.
+verdict.scintilla	Ce plugin envoie {n} messages Scintilla. Ces commandes ne fonctionneront pas dans MacPad++.
+prefs.menu	Préférences…
+prefs.title	Préférences
+prefs.appearance	Apparence
+prefs.syntax_theme	Thème de syntaxe
+prefs.ui_theme	Thème de l'interface
+prefs.theme_dark	Sombre
+prefs.theme_light	Clair
+prefs.theme_system	Système
+prefs.editor	Éditeur
+prefs.font_size	Taille de police
+prefs.tab_width	Largeur de tabulation
+prefs.line_numbers	Afficher les numéros de ligne
+prefs.word_wrap	Retour à la ligne
+prefs.current_line	Surligner la ligne courante
+prefs.indent_guides	Afficher les lignes d'indentation
+prefs.match_brackets	Faire correspondre les crochets
+prefs.behaviour	Comportement
+prefs.confirm_close	Confirmer la fermeture d'un fichier non enregistré
+prefs.restore_session	Restaurer la session au démarrage
+prefs.tray	Afficher l'icône de la zone de notification
+prefs.close_to_tray	Fermer garde la fenêtre dans la zone de notification
+prefs.recent_max	Fichiers récents à conserver
+prefs.plugins	Plugins
+prefs.load_plugins	Charger les plugins au démarrage
+prefs.plugins_restart	Le changement prend effet au prochain démarrage.
+prefs.language	Langue
+prefs.ui_language	Langue de l'interface
+prefs.language_restart	La langue de l'interface change au prochain démarrage.
+prefs.path	La configuration est enregistrée dans {path}
+encoding.reload_as	Recharger avec l'encodage
+encoding.open_as	Ouvrir le fichier avec l'encodage
+encoding.reloaded_as	Rechargé en {n}.
+encoding.opened_as	Ouvert en {n} : {m} caractère{n?s}.
+encoding.unsupported	Cette version ne peut pas décoder {n}.
+encoding.need_file	Enregistrez d'abord le fichier : rien à recharger.
+encoding.read_failed	Le fichier n'a pas pu être lu.
+theme.import_menu	Importer des thèmes de style…
+theme.imported	Le thème est importé : {a} règles appliquées, {u} noms sans correspondance.
+theme.no_styles	Ce fichier ne contient aucun style.
+theme.read_failed	Le fichier n'a pas pu être lu.
+charrange.menu	Rechercher un caractère dans une plage…
+charrange.title	Rechercher un caractère dans une plage
+charrange.start	Début de plage (hex)
+charrange.end	Fin de plage (hex)
+charrange.up	Chercher vers le haut
+charrange.down	Chercher vers le bas
+charrange.find	Rechercher
+charrange.find_all	Tout trouver
+charrange.hint	Hexadécimal, inclus. Une paire inversée est échangée.
+charrange.bad_bounds	Les deux bornes doivent être des points de code hexadécimaux.
+charrange.found	{c} trouvé (U+{u}).
+charrange.none	Aucun caractère dans cette plage.
+charrange.count	{n} occurrence{n?s} dans la plage.
+project.panel1	Panneau de projet 1
+project.panel2	Panneau de projet 2
+project.panel3	Panneau de projet 3
+project.panel	Panneau de projet
+project.hide	Masquer ce panneau
+project.new	Nouveau projet
+project.add_files	Ajouter des fichiers…
+project.open_all	Tout ouvrir
+project.rename	Renommer le projet
+project.remove	Supprimer le projet
+project.remove_file	Supprimer le fichier
+project.empty	Aucun projet sélectionné.
+project.no_files	Aucun fichier
+project.created	Un projet est ajouté au panneau {n}.
+project.opened	{n} fichier{n?s} ouvert{n?s}.
+project.removed	Projet supprimé.
+project.file_removed	Le fichier a été retiré du projet.
+project.files_added	{n} fichier{n?s} ajouté{n?s} au projet.
+project.need_project	Createz d'abord un projet.
+project.rename_title	Renommer le projet
+project.name	Nom
+summary.title	Résumé
+summary.file	Fichier
+summary.path	Chemin
+summary.size	Taille
+summary.lines	Lignes
+summary.non_empty	Lignes non vides
+summary.words	Mots
+summary.chars	Caractères
+summary.chars_no_space	Caractères (sans espaces)
+summary.encoding	Encodage
+summary.eol	Fin de ligne
+summary.language	Langage
+summary.read_only	Lecture seule
+summary.yes	Oui
+summary.no	Non
+summary.unsaved	Non enregistré
+hash.menu	Somme de contrôle
+hash.generate	Générer…
+hash.from_file	Hacher le fichier
+hash.from_selection	Générer depuis la sélection vers le presse-papiers
+hash.title	Générer une somme de contrôle
+hash.text	Texte
+hash.digest	Empreinte
+hash.copy	Copier le résultat
+hash.selection_copied	Le {a} de la sélection est dans le presse-papiers.
+hash.copied	Somme de contrôle copiée dans le presse-papiers.
+hash.need_selection	Sélectionnez d'abord le texte à hacher.
+hash.need_file	Enregistrez d'abord le fichier : l'empreinte porte sur les octets du disque.
+hash.file_copied	{a} du fichier : {n}
+hash.file_failed	Le fichier n'a pas pu être lu : {e}
+view.full_screen	Plein écran
+view.full_screen_on	Plein écran. F11 pour le quitter.
+view.full_screen_off	Le plein écran est quitté.
+view.post_it	Post-it
+view.distraction	Mode sans distraction
+view.distraction_on	Mode sans distraction : l'habillage est masqué.
+view.distraction_off	La barre de menu, les onglets et la barre d'état sont de retour.
+view.always_on_top_item	Toujours au premier plan
+view.always_on_top	Toujours au premier plan
+view.not_always_on_top	La fenêtre ne reste plus au premier plan.
+view.in_browser	Afficher dans le navigateur
+browser.opened	Ouvert dans le navigateur.
+browser.failed	Le navigateur n'a pas pu être ouvert.
+view.clone_to_other	Dupliquer dans l'autre vue
+msg.cloned_to_other_view	Le document est affiché dans les deux vues.
+msg.already_cloned	Ce document est déjà dans les deux vues.
+dlg.close	Fermer
+about.tagline	Un éditeur de texte pour développeurs, réécrit en Rust.
+about.based	Inspiré des idées de Notepad++ (GPL v3).
+about.license	Distribué sous licence GPL-3.0-or-later.
+tip.unsaved	Modifications non enregistrées
+tip.close_file	Fermer ce fichier
+tip.new_file	Nouveau fichier
+tip.read_only	Activer la lecture seule pour ce fichier

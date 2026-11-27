@@ -2284,6 +2284,38 @@ impl MacPadApp {
         );
     }
 
+    /// Notepad++'s "Encoding > UTF-8" family: **reinterpret** the file's bytes as
+    /// `encoding`, without re-encoding anything.
+    ///
+    /// This is not the same command as "Convert to X", and the difference is the
+    /// reason both exist. "Convert to X" keeps what is on screen and writes X's
+    /// bytes on save. "Set to X" keeps the bytes and changes what they mean, so
+    /// the text on screen changes - and that is the operation you reach for when
+    /// a file was opened with the wrong decoding and the screen is full of
+    /// mojibake. MacPad++ had only the first, so there was no way to fix a
+    /// mis-decoded file without editing every character.
+    fn reinterpret_as(&mut self, encoding: TextEncoding, label: &str) {
+        let idx = self.active;
+        let Some(path) = self.docs[idx].path.clone() else {
+            // An unsaved buffer has no bytes on disk to re-read, and inventing a
+            // decoding for text that is already characters would change nothing.
+            self.status = i18n::t("encoding.need_file");
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.status = i18n::t("encoding.read_failed");
+            return;
+        };
+        let d = macpad_core::encoding::decode_as(&bytes, encoding.clone());
+        self.docs[idx].set_text(&d.text, Instant::now());
+        self.docs[idx].encoding = encoding;
+        self.docs[idx].eol = d.eol;
+        // The buffer now says what the file's bytes say, so there is nothing to
+        // save: re-decoding is not an edit.
+        self.docs[idx].mark_saved();
+        self.status = i18n::trf("encoding.reloaded_as", &[("n", label)]);
+    }
+
     /// Notepad++'s "Reload as code page": re-read the active file as the chosen
     /// code page. The file on disk is untouched; only the decoding changes.
     fn reload_as_codepage(&mut self, i: u16) {
@@ -5806,6 +5838,15 @@ impl MacPadApp {
             Command::ConvertToUtf16Le => self.set_encoding(TextEncoding::Utf16Le),
             Command::ConvertToUtf16Be => self.set_encoding(TextEncoding::Utf16Be),
             Command::ConvertToAnsi => self.set_encoding(TextEncoding::Ansi("windows-1252".into())),
+            // The "set, do not convert" family: re-read the file's bytes as this
+            // encoding. See `reinterpret_as`.
+            Command::EncodeAnsi => {
+                self.reinterpret_as(TextEncoding::Ansi("windows-1252".into()), "ANSI")
+            }
+            Command::EncodeUtf8 => self.reinterpret_as(TextEncoding::Utf8, "UTF-8"),
+            Command::EncodeUtf8Bom => self.reinterpret_as(TextEncoding::Utf8Bom, "UTF-8-BOM"),
+            Command::EncodeUtf16Le => self.reinterpret_as(TextEncoding::Utf16Le, "UTF-16 LE"),
+            Command::EncodeUtf16Be => self.reinterpret_as(TextEncoding::Utf16Be, "UTF-16 BE"),
             Command::SetEol(eol) => {
                 if let Some(doc) = self.docs.get_mut(i) {
                     doc.set_eol(eol);
@@ -7543,6 +7584,47 @@ impl MacPadApp {
                         }
                     });
                     ui.menu_button(i18n::t("menu.encoding"), |ui| {
+                        // Notepad++'s two halves of the Encoding menu. The first
+                        // five reinterpret the file's bytes; the five below them
+                        // keep the text and re-encode on save. They are not
+                        // interchangeable, and the first half is what fixes a
+                        // file that was opened with the wrong decoding.
+                        item(
+                            ui,
+                            i18n::t("encoding.as_ansi"),
+                            "",
+                            cmds,
+                            Command::EncodeAnsi,
+                        );
+                        item(
+                            ui,
+                            i18n::t("encoding.as_utf8"),
+                            "",
+                            cmds,
+                            Command::EncodeUtf8,
+                        );
+                        item(
+                            ui,
+                            i18n::t("encoding.as_utf8_bom"),
+                            "",
+                            cmds,
+                            Command::EncodeUtf8Bom,
+                        );
+                        item(
+                            ui,
+                            i18n::t("encoding.as_utf16le"),
+                            "",
+                            cmds,
+                            Command::EncodeUtf16Le,
+                        );
+                        item(
+                            ui,
+                            i18n::t("encoding.as_utf16be"),
+                            "",
+                            cmds,
+                            Command::EncodeUtf16Be,
+                        );
+                        ui.separator();
                         item(
                             ui,
                             i18n::t("encoding.convert_utf8"),

@@ -143,11 +143,11 @@ IDM_FILE_SAVEAS	impl	SaveAs
 IDM_FILE_SAVECOPYAS	impl	SaveCopyAs	
 IDM_FILE_SAVESESSION	impl	SaveSession	
 IDM_FOCUS_ON_FOUND_RESULTS	gap		Focus the search results window. MacPad++ reports Find in Files results in a panel with no focus command.
-IDM_FORMAT_ANSI	gap		Reinterpret the document as ANSI without re-encoding. MacPad++ has only "Convert to ANSI", which re-encodes the bytes - the two are not interchangeable, and the missing one is what fixes a file opened with the wrong encoding.
-IDM_FORMAT_AS_UTF_8	gap		Reinterpret as UTF-8 without a BOM, no re-encoding.
-IDM_FORMAT_UTF_8	gap		Reinterpret as UTF-8 with a BOM, no re-encoding.
-IDM_FORMAT_UTF_16BE	gap		Reinterpret as UTF-16 BE, no re-encoding.
-IDM_FORMAT_UTF_16LE	gap		Reinterpret as UTF-16 LE, no re-encoding.
+IDM_FORMAT_ANSI	impl	EncodeAnsi	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
+IDM_FORMAT_AS_UTF_8	impl	EncodeUtf8	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
+IDM_FORMAT_UTF_8	impl	EncodeUtf8Bom	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
+IDM_FORMAT_UTF_16BE	impl	EncodeUtf16Be	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
+IDM_FORMAT_UTF_16LE	impl	EncodeUtf16Le	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
 IDM_FORMAT_CONV2_ANSI	impl	ConvertToAnsi	
 IDM_FORMAT_CONV2_AS_UTF_8	impl	ConvertToUtf8	
 IDM_FORMAT_CONV2_UTF_8	impl	ConvertToUtf8Bom	

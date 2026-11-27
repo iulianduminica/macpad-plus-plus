@@ -1,0 +1,768 @@
+menu.file	文件
+menu.edit	编辑
+menu.view	视图
+menu.language	语言
+menu.encoding	编码
+menu.search	搜索
+menu.settings	设置
+menu.window	窗口
+window.doc_list	文档列表
+window.dialog	窗口…
+window.sort_by	排序方式
+window.recent	最近窗口
+window.activate	激活
+window.sorted	文档已排序。
+window.sort_name_az	名称 A 到 Z
+window.sort_name_za	名称 Z 到 A
+window.sort_path_az	路径 A 到 Z
+window.sort_path_za	路径 Z 到 A
+window.sort_type_az	类型 A 到 Z
+window.sort_type_za	类型 Z 到 A
+window.sort_size_asc	内容长度升序
+window.sort_size_desc	内容长度降序
+window.sort_date_asc	修改时间升序
+window.sort_date_desc	修改时间降序
+menu.help	?
+file.new	新建
+file.open	打开…
+file.open_recent	最近打开
+file.save	保存
+file.save_as	另存为…
+file.save_all	全部保存
+file.reload	从磁盘重新载入
+dlg.disk_title	文件在磁盘上已更改
+dlg.disk_body	{name} 已被其他程序修改。要重新载入并放弃你的修改吗？
+dlg.reload	重新载入
+dlg.keep	保留我的修改
+msg.reloaded	已重新载入在磁盘上更改的 {n} 个文件
+msg.reload_failed	无法重新载入：{error}
+msg.reload_no_path	没有可重新载入的内容：尚无文件
+file.close	关闭
+file.exit	退出
+file.untitled	未命名
+edit.undo	撤销
+edit.join_lines	合并行
+edit.split_lines	拆分行
+edit.transpose_lines	对调行
+edit.blank_above	在上方插入空行
+edit.blank_below	在下方插入空行
+edit.trim_trailing	删除行尾空格
+edit.trim_leading	删除行首空格
+edit.trim_both	删除行首尾空格
+edit.trim_all	删除所有空格
+edit.eol_to_space	将行尾转换为空格
+edit.tab_to_space	将制表符转换为空格
+edit.space_to_tab_all	将空格转换为制表符（全部）
+edit.space_to_tab_leading	将空格转换为制表符（仅缩进）
+edit.remove_empty	删除空行
+edit.remove_empty_blank	删除空行（含空白字符的行）
+edit.sort_lex_asc	按字典升序排序行
+edit.sort_lex_desc	按字典降序排序行
+edit.sort_caseless_asc	按字典升序排序行（忽略大小写）
+edit.sort_locale_asc	按区域设置排序行（自然顺序）
+edit.sort_int_asc	按整数升序排序行
+edit.sort_int_desc	按整数降序排序行
+edit.sort_dec_dot_asc	按十进制数（点）升序排序行
+edit.sort_dec_comma_asc	按十进制数（逗号）升序排序行
+edit.sort_length_asc	按长度升序排序行
+edit.sort_length_desc	按长度降序排序行
+edit.sort_reverse	反转行序
+edit.sort_random	随机排序行
+edit.remove_consec_dupes	删除连续重复行
+edit.remove_any_dupes	删除重复行
+mark.title	标记
+mark.bookmark	书签行
+mark.all	全部标记
+mark.inverse	反转标记
+mark.clear	清除所有标记
+mark.copy	复制标记的行
+mark.cut	剪切标记的行
+mark.delete	删除标记的行
+mark.delete_unmarked	删除未标记的行
+mark.marked_n	已标记 {n} 行
+mark.cleared	标记已清除
+mark.deleted_n	已删除 {n} 行
+mark.copied_n	已复制 {n} 行到剪贴板
+mark.cut_n	已剪切 {n} 行到剪贴板
+mark.none	没有标记
+search.mark	标记…
+search.next_mark	转到下一个标记
+search.prev_mark	转到上一个标记
+search.clear_marks	清除所有标记
+search.copy_marked	复制标记的行
+search.cut_marked	剪切标记的行
+search.delete_marked	删除标记的行
+search.delete_unmarked	删除未标记的行
+search.inverse_marks	反转标记
+find.incremental	增量搜索：
+find.incremental_menu	增量搜索
+find.close	关闭
+msg.no_match	未找到匹配
+col.title	列编辑器
+col.text	插入文本：
+col.initial	起始值：
+col.step	步长：
+col.digits	位数：
+col.dec	十进制
+col.hex	十六进制
+col.octal	八进制
+col.hint	没有文本时，在选区的列处插入数字序列。
+col.ok	确定
+col.inserted_n	已在 {n} 行插入
+edit.column_editor	列编辑器…
+menu.macro	宏
+macro.start	开始录制
+macro.stop	停止录制
+macro.append	在当前宏上开始录制
+macro.run	运行宏
+macro.run_multiple	多次运行…
+macro.save	保存当前宏…
+macro.load	载入宏…
+macro.delete	删除宏…
+macro.list	已保存的宏
+macro.list_empty	尚无已保存的宏。
+macro.times	运行次数：
+macro.name	名称
+macro.save_hint	已保存到设置旁的 macros.json。
+macro.steps_n	当前宏：{n} 步
+macro.recording	正在录制宏。
+macro.recorded_n	宏已录制：{n} 步
+macro.ran_n	宏已运行 {n} 次
+macro.nothing	尚无录制内容。
+macro.saved	宏已保存到文件。
+macro.loaded	宏已载入。
+view.toggle_fold	切换当前折叠
+view.fold_all	全部折叠
+view.unfold_all	全部展开
+view.function_list	函数列表
+view.doc_map	文档地图
+caret.below	在下方添加插入符
+caret.above	在上方添加插入符
+caret.select_all_matches	选择所有匹配项
+caret.added_n	已添加 {n} 个插入符
+caret.no_below	下方没有可添加插入符的位置。
+caret.no_above	上方没有可添加插入符的位置。
+caret.matches_n	已选择 {n} 处匹配
+caret.no_more_matches	没有更多匹配项。
+run.title	运行…
+run.command	运行：
+run.run	运行
+run.silently	静默运行
+run.save	保存…
+run.saved	已保存的运行
+run.delete	删除
+run.history	最近
+run.name	名称：
+run.hint	变量：$(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
+run.empty	没有可运行的内容。
+run.started	已启动 {p}
+run.failed	无法运行 {p}：{e}
+run.saved_ok	已保存运行“{n}”
+conv.menu	转换所选内容
+menu.tools	工具
+bracket.goto	跳到匹配的括号
+bracket.guides	显示缩进参考线
+bracket.match	高亮匹配的括号
+bracket.jumped	已跳到匹配的括号。
+bracket.none	此处没有匹配的括号。
+bracket.guides_on	缩进参考线已开启。
+bracket.guides_off	缩进参考线已关闭。
+bracket.match_on	括号高亮已开启。
+bracket.match_off	括号高亮已关闭。
+style.title	样式配置器
+style.theme	主题：
+style.theme_reset	跟随界面主题
+style.filter	筛选列表…
+style.apply	应用
+style.revert	恢复此规则
+style.save	保存并关闭
+style.use_fg	为此规则使用自己的颜色
+style.fg	前景色
+style.palette	选择：
+style.bold	粗体
+style.italic	斜体
+style.underline	下划线
+style.pick	请在左侧选择一条规则。
+style.applied	样式已应用。
+style.reverted	已将 {n} 恢复为主题值
+style.saved	样式设置已保存
+export.html	HTML…
+export.rtf	RTF…
+export.pdf	PDF…
+export.pdf_done	已写入 {n} 字节 PDF。
+export.print	打印…
+export.empty	文档为空。
+export.done	已写入 {n}（{c} 字节）
+export.failed	导出失败：{e}
+print.sent	已发送到系统打印程序：{n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	输入模式。单击或按 Insert 键切换。
+clip.title	从历史记录粘贴
+clip.empty	历史记录为空。
+clip.pasted	已从历史记录粘贴
+clip.nothing	没有可粘贴的内容。
+clip.clear	清除历史记录
+clip.menu	从历史记录粘贴…
+charmap.title	插入字符
+charmap.block	区段：
+charmap.hint	将鼠标悬停在字符上可查看其码点、UTF-8 字节和名称。单击可在插入符处插入。
+charmap.inserted	已插入 {c}
+msg.settings_path_portable	设置（便携版）：{path}
+url.opened	已打开 {u}
+url.failed	无法打开 {u}：{e}
+url.not_a_link	这不是一个链接。
+view.sync_scroll	同步滚动
+view.sync_on	滚动已同步。
+view.sync_off	滚动已独立。
+edit.complete_word	补全单词
+edit.call_tip	函数提示
+edit.call_tip_next	下一个函数参数提示
+edit.call_tip_prev	上一个函数参数提示
+complete.none	此处没有可补全的内容。
+conv.b64_encode	Base64 编码
+conv.b64_decode	Base64 解码
+conv.hex_encode	十六进制编码
+conv.hex_decode	十六进制解码
+conv.bin_encode	二进制编码
+conv.bin_decode	二进制解码
+conv.paste_html	作为 HTML 粘贴
+conv.paste_rtf	作为 RTF 粘贴
+conv.done	已转换：{n} 个字符
+conv.failed	解码失败：{e}
+conv.no_clipboard	剪贴板中没有文本。
+conv.html_pasted	已作为 HTML 片段粘贴
+conv.rtf_pasted	已作为 RTF 片段粘贴
+func.filter	筛选…
+func.clear	清除
+func.empty	未找到定义。
+func.count_n	{n} 个定义
+edit.uppercase	转为大写
+edit.lowercase	转为小写
+edit.invert_case	反转大小写
+edit.titlecase	首字母大写（强制）
+edit.titlecase_blend	首字母大写（混合）
+edit.sentencecase	句首大写（强制）
+edit.sentencecase_blend	句首大写（混合）
+edit.random_case	随机大小写
+edit.block_comment	添加/删除块注释
+edit.stream_comment	添加/删除流注释
+edit.insert_time	插入当前时间
+edit.insert_datetime	插入当前日期和时间
+edit.copy_full_path	完整路径到剪贴板
+edit.copy_file_name	文件名到剪贴板
+edit.copy_directory	目录到剪贴板
+edit.line_operations	行操作
+edit.blank_operations	空白操作
+edit.sort_lines	排序行
+edit.convert_case	转换大小写
+edit.insert	插入
+edit.copy_to_clipboard	复制到剪贴板
+edit.comment	注释
+msg.copied	已复制：{text}
+msg.no_path_to_copy	没有可复制的内容：尚无文件
+edit.redo	重做
+edit.cut	剪切
+edit.copy	复制
+edit.paste	粘贴
+edit.select_all	全选
+edit.duplicate_line	重复当前行
+edit.delete_line	删除当前行
+edit.move_up	上移行
+edit.move_down	下移行
+edit.indent	增加缩进
+edit.outdent	减少缩进
+edit.find	查找…
+edit.replace	替换…
+edit.find_in_files	在文件中查找…
+edit.find_next	查找下一个
+edit.find_prev	查找上一个
+edit.goto_line	跳转到行…
+edit.toggle_bookmark	切换书签
+edit.next_bookmark	下一个书签
+edit.prev_bookmark	上一个书签
+bookmark.clear	全部移除
+bookmark.menu	书签
+bookmark.copy	复制
+bookmark.cut	剪切
+bookmark.paste	粘贴
+bookmark.remove	移除
+bookmark.remove_unmarked	移除未标记的
+bookmark.inverse	反转
+bookmark.none	没有设置书签。
+bookmark.copied	书签已复制。
+bookmark.cut_done	书签已剪切。
+bookmark.pasted	书签已粘贴。
+bookmark.removed	书签已移除。
+bookmark.removed_unmarked	已移除未加书签的行。
+bookmark.inverted	书签已反转。
+bookmark.cleared	所有书签已移除。
+change.menu	更改历史
+change.next	下一个更改
+change.prev	上一个更改
+change.clear	清除更改
+change.none	没有更改。
+change.goto	已跳到下一个更改。
+change.cleared	更改已清除。
+style.menu_all	为标记的所有实例设置样式
+style.menu_one	为一个标记设置样式
+style.menu_clear	清除样式
+style.menu_up	向上跳转
+style.menu_down	向下跳转
+style.menu_copy	复制已设置样式的文本
+style.slot1	第 1
+style.slot2	第 2
+style.slot3	第 3
+style.slot4	第 4
+style.slot5	第 5
+style.all	全部样式
+style.copy_all	全部样式
+style.no_token	此处没有可设置样式的对象。
+style.nothing	该槽位中没有已设置样式的内容。
+style.styled	已为所有实例设置样式。
+style.styled_one	已为插入符处的标记设置样式。
+style.cleared	样式已清除。
+style.cleared_all	所有样式已清除。
+style.copied	已复制设置样式的文本。
+style.jumped	已跳到下一个已设置样式的标记。
+view.word_wrap	自动换行
+view.line_numbers	行号
+view.read_only	只读
+view.font_increase	放大字体
+view.font_decrease	缩小字体
+view.font_reset	恢复字体
+view.split_vertical	拆分为两个视图
+view.split_horizontal	上下拆分
+view.move_to_other	移到另一视图
+view.close_other	关闭另一视图
+view.switch_pane	切换窗格
+language.auto_detect	自动检测
+encoding.convert_utf8	转换为 UTF-8
+encoding.convert_utf8_bom	转换为 UTF-8 BOM
+encoding.convert_utf16le	转换为 UTF-16 LE
+encoding.convert_utf16be	转换为 UTF-16 BE
+encoding.convert_ansi	转换为 ANSI
+encoding.eol_windows	转换为 Windows (CR LF)
+encoding.eol_unix	转换为 Unix (LF)
+encoding.eol_mac	转换为 Macintosh (CR)
+settings.theme_dark	深色
+settings.theme_light	浅色
+settings.theme_system	跟随系统
+settings.confirm_close	关闭未保存文件时确认
+settings.restore_session	启动时恢复上次会话
+settings.language	语言
+settings.settings_location	设置文件位置
+help.about	关于 MacPad++
+find.title	查找
+replace.title	替换
+find.what	查找内容：
+find.replace_with	替换为：
+find.mode_normal	普通
+find.mode_extended	扩展
+find.mode_regex	正则表达式
+find.case	区分大小写
+find.word	全词
+find.wrap	循环
+find.dotall	. 匹配换行
+find.next	查找下一个
+find.prev	查找上一个
+find.replace	替换
+find.replace_all	全部替换
+find.count	计数
+find.regex_hint	正则支持顺序查看与逆序查看，替换中可用 $1 分组。
+fif.title	在文件中查找
+fif.directory	目录：
+fif.browse	…
+fif.filters	过滤器：
+fif.exclude	排除：
+fif.recursive	在所有子文件夹中
+fif.search	搜索
+fif.stop	停止
+fif.clear	清除结果
+fif.results	在 {f} 个文件中找到 {n} 处。
+fif.scanning	正在扫描 {n} 个文件…
+fif.hide	隐藏
+fif.copy	复制
+fif.save	保存到文件…
+fif.two_lines	两行显示
+fif.saved	搜索结果已保存。
+status.ready	就绪
+status.ln_col	行 {ln}，列 {col}
+status.sel	选择 {n}
+status.lines	{n} 行
+status.modified	已修改
+status.saved	已保存
+status.read_only	只读
+readonly.current	当前文档只读
+readonly.group	Notepad++ 中的只读
+readonly.all_on_item	所有文档只读
+readonly.all_off_item	取消所有文档的只读
+readonly.attr	Windows 中的只读属性
+readonly.all_on	所有文档都是只读的。
+readonly.all_off	没有文档是只读的。
+readonly.no_file	未保存的缓冲区没有可更改的文件属性。
+readonly.attr_on	文件在磁盘上是只读的。
+readonly.attr_off	文件在磁盘上可写。
+readonly.failed	无法更改文件属性：{e}
+hide.lines	隐藏行
+hide.show_all	全部显示
+hide.done	已隐藏 {n} 行。
+hide.none	无法隐藏这些行：首行和末行保持可见。
+hide.none_hidden	没有隐藏的行。
+hide.shown	已重新显示 {n} 行。
+tabcolour.menu	标签颜色
+tabcolour.1	应用颜色 1
+tabcolour.2	应用颜色 2
+tabcolour.3	应用颜色 3
+tabcolour.4	应用颜色 4
+tabcolour.5	应用颜色 5
+tabcolour.none	无
+tabcolour.applied	标签颜色已应用。
+tabcolour.removed	标签颜色已移除。
+view.tab_menu	标签页
+view.tab_nth	第 {n} 个标签页
+view.tab_first	第一个标签页
+view.tab_last	最后一个标签页
+view.tab_next	下一个标签页
+view.tab_prev	上一个标签页
+view.tab_move_start	移动到开头
+view.tab_move_end	移动到末尾
+view.tab_move_forward	向前移动标签页
+view.tab_move_backward	向后移动标签页
+tab.next	下一个标签页。
+tab.prev	上一个标签页。
+tab.first	第一个标签页。
+tab.last	最后一个标签页。
+tab.select	已选择标签页。
+tab.move_backward	标签页已向后移动。
+tab.move_forward	标签页已向前移动。
+tab.move_start	标签页已移动到开头。
+tab.move_end	标签页已移动到末尾。
+status.plain_text	纯文本
+dlg.exit_title	有未保存的更改
+dlg.exit_body	有 {n} 个文档存在未保存的更改。退出前是否保存？
+dlg.save_all	全部保存
+status.no_highlight	无高亮：文件过大
+msg.not_found	未找到
+msg.replaced	已替换
+msg.replaced_n	已替换 {n} 处
+msg.replaced_n_occurrences	已替换 {n} 处匹配
+msg.matches_n	{n} 处匹配
+msg.line_n	第 {n} 行
+msg.searching	正在搜索…
+msg.empty_pattern	搜索内容为空
+msg.no_directory	请先选择目录
+msg.not_a_directory	不是目录：{path}
+msg.scan_summary	在 {files} 个文件中找到 {matches} 处匹配，耗时 {ms} 毫秒
+msg.scan_progress	{files} 个文件，{matches} 处匹配
+msg.already_open	已打开：{path}
+msg.cannot_open	无法打开 {path}：{error}
+msg.saved	已保存 {path}
+msg.save_failed	保存失败：{error}
+msg.opened	已打开 {path}（{lang}）
+msg.saved_n	已保存 {n} 个文档
+msg.saved_n_failed	已保存 {n} 个，失败：{errors}
+msg.encoding	编码：{name}
+msg.eol	行尾：{name}
+msg.language	语言：{name}
+msg.editable	可编辑
+msg.unsaved_exit	仍有未保存的文档——请先关闭标签
+msg.settings_path	设置：{path}
+msg.session_restored	已恢复 {n} 个文档
+msg.session_skipped	上次会话中有 {n} 个文档已缺失
+msg.split_opened	拆分视图：两个窗格
+msg.split_closed	单一视图
+msg.moved_to_other_view	已移到另一视图
+msg.split_needed	请先打开第二个视图（视图 ▸ 拆分为两个视图）
+msg.udl_loaded	已载入 {n} 个用户自定义语言
+msg.udl_broken	userDefineLang.xml：{error}
+tray.show_hide	显示 / 隐藏 MacPad++
+tray.new	新建文件
+tray.open	打开…
+tray.quit	退出
+settings.tray_icon	显示托盘图标
+settings.close_to_tray	关闭按钮最小化到托盘
+msg.tray_hidden	已隐藏到托盘——使用托盘图标恢复
+msg.tray_failed	托盘图标不可用：{error}
+msg.tray_ready	托盘图标就绪
+menu.plugins	插件
+settings.load_plugins	从插件文件夹加载插件
+msg.plugins_restart	重启 MacPad++ 以应用插件设置
+msg.plugins_loaded	已加载 {n} 个插件，{errors} 个失败
+msg.plugin_ran	插件命令已运行
+msg.plugin_failed	该插件命令无法在此运行
+tip.plugin_scintilla	需要 Scintilla
+menu.shortcut_mapper	快捷键映射…
+keymap.title	快捷键映射
+keymap.hint	点击“设置”，然后按下你想要的按键
+keymap.set	设置
+keymap.clear	清除
+keymap.none	无
+keymap.reset	全部恢复默认
+keymap.reset_done	快捷键已恢复为内置默认值
+keymap.save	保存
+keymap.saved	快捷键已保存
+keymap.press_a_key	请按键…（Esc 取消）
+keymap.cancelled	捕获已取消
+keymap.bound	{key} 现在是 {cmd}
+keymap.moved	{key} 现在是 {cmd}（原为 {old}）
+keymap.taken	{key} 原为 {cmd}；现在没有快捷键
+keymap.cleared	已从 {cmd} 清除 {key}
+keymap.conflicts	有 {n} 个快捷键被绑定到多个命令
+dlg.goto_title	跳转到行
+dlg.goto_go	跳转
+dlg.goto_hint	行 1–{n}
+dlg.unsaved_title	有未保存的更改
+dlg.unsaved_body	关闭前是否保存 {name} 的更改？
+dlg.save	保存
+dlg.dont_save	不保存
+dlg.cancel	取消
+dlg.ok	确定
+file.open_containing	打开所在文件夹
+file.open_explorer	资源管理器
+file.open_cmd	cmd
+file.open_powershell	PowerShell
+file.open_workspace	将文件夹作为工作区
+file.open_viewer	用默认查看器打开
+file.open_folder_workspace	将文件夹作为工作区打开…
+file.save_copy_as	保存副本为…
+file.rename	重命名…
+file.close_all	关闭全部
+file.close_multiple	关闭多个文档…
+file.close_but_active	关闭除当前文档外的全部
+file.close_but_pinned	关闭除固定文档外的全部
+file.close_left	关闭左侧
+file.close_right	关闭右侧
+file.close_unchanged	关闭未修改的
+file.recycle	移到回收站
+file.load_session	载入会话…
+file.save_session	保存会话…
+export.menu	导出
+export.print_now	立即打印
+file.need_saved	请先保存文件：此操作针对磁盘上的文件。
+file.folder_opened	已打开所在文件夹。
+file.shell_failed	外壳无法打开它：{e}
+file.opened_in_viewer	已将文件交给默认查看器。
+file.workspace_opened	已将 {n} 个文件作为工作区打开。
+file.copy_saved	副本已保存。你仍在编辑原文件。
+file.recycled	文件已移到回收站。
+file.recycle_failed	无法将文件移到回收站：{e}
+file.close_none	没有匹配的文档。
+file.closed	已关闭 {n} 个文档。
+file.session_saved	会话已保存。
+file.session_loaded	会话已载入。
+file.session_failed	这不是此版本可读取的会话文件。
+file.pinned	文档已固定。
+file.unpinned	文档已取消固定。
+rename.title	重命名
+rename.hint	新名称
+rename.empty	需要名称。
+rename.same	这已经是该名称。
+rename.exists	此处已有同名文件。
+rename.done	文件已重命名。
+rename.failed	无法重命名文件：{e}
+multiselect.all_menu	多选：全部
+multiselect.next_menu	多选：下一个
+multiselect.ignore	忽略大小写 && 全词
+multiselect.case	仅区分大小写
+multiselect.word	仅全词匹配
+multiselect.case_word	区分大小写 && 全词
+multiselect.undo	撤销最近添加的多选
+multiselect.skip	跳过当前 && 转到下一个多选
+multiselect.no_token	没有可选择的内容：请将插入符放在单词上。
+multiselect.none	没有其他可选择的匹配项。
+multiselect.all	又选择了 {n} 处。
+multiselect.next	已选择下一个匹配项。
+multiselect.no_more	没有更多匹配项。
+multiselect.undone	已移除最近添加的选择。
+multiselect.nothing	没有可撤销的多选。
+multiselect.skipped	已跳到下一个匹配项。
+view.wrap_symbol	显示换行符号
+view.wrap_symbol_on	已显示换行符号。
+view.wrap_symbol_off	已隐藏换行符号。
+search.inbetween	选择中间区域 {} [] 或 ()
+inbetween.none	没有可在其间选择的成对括号。
+inbetween.done	已选择 {n} 个区域。
+redact.square	涂黑（方）
+redact.round	涂黑（圆）
+redact.none	请选择要涂黑的文本。
+redact.done	已涂黑 {n} 个字符。
+column.begin_end	列模式开始/结束选择
+column.begun	已开始列选择：方向键可扩展矩形。
+column.ended	列选择已结束。
+edit.paste_special	特殊粘贴
+edit.on_selection	作用于选区
+binary.copy	复制
+binary.cut	剪切
+binary.paste	粘贴
+binary.none	未选择二进制数据。
+binary.copied	已复制
+binary.pasted	已粘贴
+binary.not_hex	这些字符不是有效的十六进制值。
+view.fold_level	折叠级别
+view.unfold_level	展开级别
+fold.level	已折叠到第 {n} 级。
+unfold.level	已展开到第 {n} 级。
+view.fold_current	折叠当前级别
+fold.current_level	已折叠第 {n} 级的块。
+view.summary	摘要…
+view.rtl_item	文字方向：从右到左
+view.ltr_item	文字方向：从左到右
+view.rtl	文字方向为从右到左。
+view.ltr	文字方向为从左到右。
+view.monitoring	监视（tail -f）
+monitor.on	正在跟随文件：追加的行会出现。
+monitor.off	已停止跟随文件。
+monitor.need_file	请先保存文件：没有可跟随的内容。
+monitor.appended	文件增长了 {n} 个字符。
+monitor.gone	已停止跟随：{n} 已消失。
+print.preview_menu	打印预览…
+print.preview_title	打印预览
+print.preview_print	打印
+print.preview_pages	{n} 页
+complete.path_menu	路径补全
+complete.function_menu	函数补全
+complete.path_none	没有匹配该路径的内容。
+complete.shown	补全：按 Tab 选择，按 Esc 关闭。
+complete.need_file	请先保存文件：路径补全需要一个文件夹。
+complete.no_tags	此文件旁没有 tags 文件。
+msg.no_scintilla	此版本没有原生 Scintilla，驱动编辑器的插件无法工作。
+msg.scintilla_failed	无法创建原生编辑器界面。
+verdict.menu	插件兼容性…
+verdict.title	插件兼容性
+verdict.pick	选择插件 DLL…
+verdict.pick_hint	请选择一个插件 DLL 以读取其导入项。
+verdict.loaded_hint	已加载的插件与失败项：
+verdict.not_pe	这不是我能读取的 Windows DLL。
+verdict.summary	导入了 {n} 个 DLL，{m} 个函数。
+verdict.no_flags	这里没有需要编辑器的内容；未标记任何项。
+verdict.likely_ok	此插件不发送 Scintilla 消息，应当可以工作。
+verdict.scintilla	此插件发送 {n} 条 Scintilla 消息。这些命令在 MacPad++ 中无法工作。
+prefs.menu	首选项…
+prefs.title	首选项
+prefs.appearance	外观
+prefs.syntax_theme	语法主题
+prefs.ui_theme	界面主题
+prefs.theme_dark	深色
+prefs.theme_light	浅色
+prefs.theme_system	跟随系统
+prefs.editor	编辑器
+prefs.font_size	字号
+prefs.tab_width	制表符宽度
+prefs.line_numbers	显示行号
+prefs.word_wrap	自动换行
+prefs.current_line	高亮当前行
+prefs.indent_guides	显示缩进参考线
+prefs.match_brackets	括号匹配
+prefs.behaviour	行为
+prefs.confirm_close	关闭未保存文件时确认
+prefs.restore_session	启动时恢复上次会话
+prefs.tray	显示系统托盘图标
+prefs.close_to_tray	关闭窗口时最小化到托盘
+prefs.recent_max	保留的最近文件数
+prefs.plugins	插件
+prefs.load_plugins	启动时加载插件
+prefs.plugins_restart	此更改在下次启动时生效。
+prefs.language	语言
+prefs.ui_language	界面语言
+prefs.language_restart	界面语言在下次启动时更改。
+prefs.path	设置保存在 {path}
+encoding.reload_as	按编码重新载入
+encoding.open_as	按编码打开文件
+encoding.reloaded_as	已按 {n} 重新载入。
+encoding.opened_as	已按 {n} 打开：{m} 个字符。
+encoding.unsupported	此版本无法解码 {n}。
+encoding.need_file	请先保存文件：没有可重新载入的内容。
+encoding.read_failed	无法读取该文件。
+theme.import_menu	导入样式主题…
+theme.imported	主题已导入：应用了 {a} 条样式规则，{u} 个名称未匹配。
+theme.no_styles	该文件中没有样式。
+theme.read_failed	无法读取该文件。
+charrange.menu	在范围内查找字符…
+charrange.title	在范围内查找字符
+charrange.start	范围起点（十六进制）
+charrange.end	范围终点（十六进制）
+charrange.up	向上查找
+charrange.down	向下查找
+charrange.find	查找
+charrange.find_all	全部查找
+charrange.hint	十六进制，含端点。反向的区间会自动交换。
+charrange.bad_bounds	两个边界都必须是十六进制码点。
+charrange.found	找到 {c}（U+{u}）。
+charrange.none	该范围内没有字符。
+charrange.count	范围内有 {n} 处。
+project.panel1	项目面板 1
+project.panel2	项目面板 2
+project.panel3	项目面板 3
+project.panel	项目面板
+project.hide	隐藏此面板
+project.new	新建项目
+project.add_files	添加文件…
+project.open_all	全部打开
+project.rename	重命名项目
+project.remove	删除项目
+project.remove_file	删除文件
+project.empty	未选择项目。
+project.no_files	没有文件
+project.created	已向面板 {n} 添加项目。
+project.opened	已打开 {n} 个文件。
+project.removed	项目已删除。
+project.file_removed	该文件已从项目中移除。
+project.files_added	已向项目添加 {n} 个文件。
+project.need_project	请先创建项目。
+project.rename_title	重命名项目
+project.name	名称
+summary.title	摘要
+summary.file	文件
+summary.path	路径
+summary.size	大小
+summary.lines	行数
+summary.non_empty	非空行数
+summary.words	词数
+summary.chars	字符数
+summary.chars_no_space	字符数（不含空格）
+summary.encoding	编码
+summary.eol	行尾
+summary.language	语言
+summary.read_only	只读
+summary.yes	是
+summary.no	否
+summary.unsaved	未保存
+hash.menu	校验和
+hash.generate	生成…
+hash.from_file	校验文件
+hash.from_selection	从所选内容生成到剪贴板
+hash.title	生成校验和
+hash.text	文本
+hash.digest	摘要
+hash.copy	复制结果
+hash.selection_copied	所选内容的 {a} 已在剪贴板中。
+hash.copied	校验和已复制到剪贴板。
+hash.need_selection	请先选择要校验的文本。
+hash.need_file	请先保存文件：校验和针对磁盘上的字节。
+hash.file_copied	文件的 {a}：{n}
+hash.file_failed	无法读取文件：{e}
+view.full_screen	全屏
+view.full_screen_on	已进入全屏。按 F11 退出。
+view.full_screen_off	已退出全屏。
+view.post_it	便签
+view.distraction	免打扰模式
+view.distraction_on	免打扰模式：已隐藏界面外框。
+view.distraction_off	菜单栏、标签和状态栏已恢复。
+view.always_on_top_item	总在最前
+view.always_on_top	总在最前
+view.not_always_on_top	窗口不再总在最前。
+view.in_browser	在浏览器中查看
+browser.opened	已在浏览器中打开。
+browser.failed	无法打开浏览器。
+view.clone_to_other	克隆到另一视图
+msg.cloned_to_other_view	该文档已在两个视图中显示。
+msg.already_cloned	该文档已在两个视图中。
+dlg.close	关闭
+about.tagline	为开发者重写的 Rust 文本编辑器。
+about.based	基于 Notepad++ 的理念（GPL v3）。
+about.license	以 GPL-3.0-or-later 授权发布。
+tip.unsaved	有未保存的更改
+tip.close_file	关闭此文件
+tip.new_file	新建文件
+tip.read_only	切换此文件的只读状态

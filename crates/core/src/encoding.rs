@@ -614,6 +614,33 @@ mod tests {
     }
 
     #[test]
+    fn reinterpreting_bytes_is_the_operation_that_fixes_a_misdecoded_file() {
+        // This is why "Encoding > UTF-8" and "Encoding > Convert to UTF-8" are
+        // two commands and not one. The bytes below are the word "Öffnen" written
+        // as UTF-8. Read as windows-1252 they are mojibake; read as UTF-8 they are
+        // the word. Re-encoding cannot help: the text you would re-encode from is
+        // already the wrong text.
+        let bytes: Vec<u8> = "Öffnen".as_bytes().to_vec();
+        assert_eq!(
+            bytes.len(),
+            7,
+            "the umlaut is two UTF-8 bytes, the rest five"
+        );
+        let wrong = decode_as(&bytes, TextEncoding::Ansi("windows-1252".into()));
+        let right = decode_as(&bytes, TextEncoding::Utf8);
+        assert_eq!(right.text, "Öffnen", "decoded as UTF-8 it is the word");
+        assert_ne!(
+            wrong.text, right.text,
+            "the two decodings must differ, or the command has no point"
+        );
+        assert!(
+            !wrong.text.contains('Ö'),
+            "read as windows-1252 the umlaut is not there to fix: {:?}",
+            wrong.text
+        );
+    }
+
+    #[test]
     fn eol_labels_round_trip() {
         for eol in [Eol::Lf, Eol::CrLf, Eol::Cr] {
             assert_eq!(Eol::from_label(eol.short_label()), Some(eol));

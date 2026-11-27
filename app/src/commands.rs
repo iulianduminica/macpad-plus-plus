@@ -346,6 +346,13 @@ pub enum Command {
     ConvertToUtf16Le,
     ConvertToUtf16Be,
     ConvertToAnsi,
+    /// Reinterpret the file's bytes as ANSI, without re-encoding. Notepad++'s
+    /// "Encoding > ANSI", which is a different operation from "Convert to ANSI".
+    EncodeAnsi,
+    EncodeUtf8,
+    EncodeUtf8Bom,
+    EncodeUtf16Le,
+    EncodeUtf16Be,
     SetEol(macpad_core::Eol),
 
     ShowSettings,
@@ -585,6 +592,11 @@ impl fmt::Display for Command {
             Self::ConvertToUtf16Le => "Convert to UTF-16 LE",
             Self::ConvertToUtf16Be => "Convert to UTF-16 BE",
             Self::ConvertToAnsi => "Convert to ANSI",
+            Self::EncodeAnsi => "ANSI",
+            Self::EncodeUtf8 => "UTF-8",
+            Self::EncodeUtf8Bom => "UTF-8-BOM",
+            Self::EncodeUtf16Le => "UTF-16 LE BOM",
+            Self::EncodeUtf16Be => "UTF-16 BE BOM",
             Self::SetEol(_) => "Convert EOL",
             Self::ShowSettings => "Settings",
             Self::Preferences => "Preferences...",
