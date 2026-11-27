@@ -1170,6 +1170,28 @@ them and one on the next line, the command selected all five at once — five
 independent carets, `beta` and `gamma` untouched, status "4 more occurrences
 selected."
 
+## Show Wrap Symbol, indent guides, and what "synchronise" has to include
+
+**View ▸ Show Wrap Symbol** (next to Show Indent Guide, as upstream lays them
+out) puts a `↵` at the right edge of every row that **continues** onto the next.
+The rule that matters is the negative one: the last row of a line gets no
+symbol, and an unwrapped line gets none. A marker on every row would say
+"everything wraps here", which is the opposite of the information.
+
+**Show Indent Guide** was already drawn — vertical lines at each indentation
+stop, in the widget.
+
+**Synchronise Scrolling now copies the horizontal offset too.** It copied the
+top line and the wrap row, which is the vertical half. Two panes of one file
+side by side, one scrolled to column 0 and the other to column 200, are not
+synchronised in any sense anyone means when they ask for that.
+
+**Zoom is already synchronised, and the menu says so.** There is one font size
+for the whole application, so the two panes of a split cannot be at different
+zooms. Upstream's "Synchronize Across Views" exists because Scintilla keeps a
+zoom per view; here the condition it guards cannot occur. Recorded rather than
+implemented as a no-op toggle that appears to do something.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

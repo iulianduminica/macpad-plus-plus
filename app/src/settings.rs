@@ -74,6 +74,9 @@ pub struct Settings {
     /// Notepad++'s indent guides and matching-bracket highlight, both on by
     /// default because both are what people expect to see.
     pub indent_guides: bool,
+    /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
+    /// continues, so a wrapped paragraph reads as one line.
+    pub wrap_symbol: bool,
     pub match_brackets: bool,
     /// Notepad++'s Synchronize Scrolling: in a split, the other pane follows the
     /// focused one. Off by default, because two files side by side usually show
@@ -110,6 +113,7 @@ impl Default for Settings {
             word_wrap: false,
             highlight_current_line: true,
             indent_guides: true,
+            wrap_symbol: false,
             match_brackets: true,
             sync_scrolling: false,
             theme: Theme::System,

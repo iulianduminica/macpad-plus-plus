@@ -32,6 +32,9 @@ pub struct EditorOptions {
     pub highlight_current_line: bool,
     /// Vertical lines at each indentation stop.
     pub indent_guides: bool,
+    /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
+    /// continues onto the next, so a wrapped line is visibly one line.
+    pub wrap_symbol: bool,
     /// Tint the bracket that matches the one at the caret.
     pub match_brackets: bool,
 }
@@ -45,6 +48,7 @@ impl Default for EditorOptions {
             wrap: false,
             highlight_current_line: true,
             indent_guides: true,
+            wrap_symbol: false,
             match_brackets: true,
         }
     }
@@ -1117,6 +1121,29 @@ pub fn show(
             text_x(0)
         };
         painter.galley(Pos2::new(x, row_y(i)), galley, text_color);
+    }
+
+    // Notepad++'s Show Wrap Symbol: a marker at the right edge of every row that
+    // continues onto the next, so a wrapped paragraph reads as one line rather
+    // than several short ones. Only meaningful when wrapping is on.
+    if opts.wrap_symbol && opts.wrap && cols != usize::MAX {
+        let sym = Color32::from_rgb(120, 120, 132);
+        for (i, vp) in rows.iter().enumerate() {
+            let len = doc.rope.line_len(vp.line);
+            let ends_here = crate::wrap::row_end(vp.row, cols, len) >= len;
+            if ends_here {
+                continue;
+            }
+            let x = (rect.right() - char_width * 0.6).max(rect.left() + gutter_w);
+            painter.text(
+                Pos2::new(x, row_y(i) + line_height * 0.5),
+                egui::Align2::RIGHT_CENTER,
+                "\u{21b5}",
+                egui::FontId::proportional(opts.font_size),
+                sym,
+            );
+            let _ = i;
+        }
     }
 
     // Gutter.

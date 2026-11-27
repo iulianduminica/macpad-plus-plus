@@ -888,6 +888,9 @@ const ENGLISH: &[(&str, &str)] = &[
     ("multiselect.undone", "Removed the last added selection."),
     ("multiselect.nothing", "No multi-select to undo."),
     ("multiselect.skipped", "Skipped to the next occurrence."),
+    ("view.wrap_symbol", "Show Wrap Symbol"),
+    ("view.wrap_symbol_on", "Wrap symbol shown."),
+    ("view.wrap_symbol_off", "Wrap symbol hidden."),
     ("dlg.close", "Close"),
     (
         "about.tagline",

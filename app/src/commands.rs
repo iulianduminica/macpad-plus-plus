@@ -261,6 +261,8 @@ pub enum Command {
     MultiSelectNext(bool, bool),
     MultiSelectUndo,
     MultiSelectSkip,
+    /// Notepad++'s View > Show Wrap Symbol.
+    ToggleWrapSymbol,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -428,6 +430,7 @@ impl fmt::Display for Command {
             Self::MultiSelectNext(_, _) => "Multi-select Next",
             Self::MultiSelectUndo => "Undo the Latest Added Multi-Select",
             Self::MultiSelectSkip => "Skip Current && Go to Next Multi-select",
+            Self::ToggleWrapSymbol => "Show Wrap Symbol",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

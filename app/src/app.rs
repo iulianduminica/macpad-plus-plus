@@ -269,6 +269,7 @@ impl MacPadApp {
             wrap: settings.word_wrap,
             highlight_current_line: settings.highlight_current_line,
             indent_guides: settings.indent_guides,
+            wrap_symbol: settings.wrap_symbol,
             match_brackets: settings.match_brackets,
         };
         let mut app = Self {
@@ -1788,21 +1789,24 @@ impl MacPadApp {
         }
         // Notepad++'s Synchronize Scrolling: the two panes of a split keep the
         // same top line. Done after both panes have drawn, so the line copied
-        // is the one the user just scrolled to.
+        // is the one the user just scrolled to. Horizontal offset is included:
+        // a pane showing column 200 next to one showing column 0 is not
+        // synchronised in the sense anyone means.
         if self.settings.sync_scrolling && self.split.is_split() {
             let focused = self.split.focused;
             let src = self.split.pane(focused).and_then(|p| p.current());
             let dst = self.split.pane(1 - focused).and_then(|p| p.current());
             if let (Some(a), Some(b)) = (src, dst) {
                 if a != b {
-                    let (top, row) = self
+                    let (top, row, h) = self
                         .views
                         .get(a)
-                        .map(|v| (v.top_line, v.top_row))
-                        .unwrap_or((0, 0));
+                        .map(|v| (v.top_line, v.top_row, v.h_scroll))
+                        .unwrap_or((0, 0, 0.0));
                     if let Some(v) = self.views.get_mut(b) {
                         v.top_line = top;
                         v.top_row = row;
+                        v.h_scroll = h;
                     }
                 }
             }
@@ -3972,6 +3976,16 @@ impl MacPadApp {
                     i18n::t("multiselect.no_more")
                 };
             }
+            Command::ToggleWrapSymbol => {
+                self.opts.wrap_symbol = !self.opts.wrap_symbol;
+                self.settings.wrap_symbol = self.opts.wrap_symbol;
+                self.status = i18n::t(if self.opts.wrap_symbol {
+                    "view.wrap_symbol_on"
+                } else {
+                    "view.wrap_symbol_off"
+                });
+                ctx.request_repaint();
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -5178,6 +5192,14 @@ impl MacPadApp {
                             .clicked()
                         {
                             cmds.push(Command::ToggleIndentGuides);
+                        }
+                        // Upstream puts Show Wrap Symbol right after Show
+                        // Indent Guide.
+                        if ui
+                            .button(egui::RichText::new(i18n::t("view.wrap_symbol")))
+                            .clicked()
+                        {
+                            cmds.push(Command::ToggleWrapSymbol);
                         }
                         if ui
                             .button(egui::RichText::new(i18n::t("bracket.match")))
