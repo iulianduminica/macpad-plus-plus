@@ -1722,6 +1722,45 @@ because they carry no name to reason about. A file that is not a PE returns
 `None` rather than a partial guess, and a test cuts the fixture at every 64-byte
 boundary to prove a truncated file cannot panic it.
 
+## The native Scintilla surface
+
+The plugin host has a limit that cannot be argued around: **a Notepad++ plugin
+drives the editor by sending Scintilla messages to a Scintilla window**, and
+MacPad++ draws its own text, so it has no such window. There is no shim that fixes
+that. The answer is to build Scintilla.
+
+`crates/scintilla` compiles **Scintilla and Lexilla from the unmodified upstream
+sources** in this repository into a static library and links it in: 33 Scintilla
+core files, 6 Win32 platform files, 12 lexlib files, **128 lexers**, and Lexilla
+itself — 180 translation units, 31.86 MB of object code.
+
+The C++ is not modified. It is a dependency, built from source, the same way the
+upstream `makefile` builds it.
+
+**The build script has to set up the compiler's environment itself.** `cl.exe`
+found through `vswhere` has no `INCLUDE` and no `LIB` — those come from
+`vcvars64.bat`, and a build script has no shell. The failure is `fatal error
+C1034: cstdlib: no include path set` on all 180 files, which reads like a source
+problem and is an environment problem. The script derives both from the compiler's
+own path plus the newest installed Windows SDK. Two details cost a round each:
+the VC root is **four** levels above `cl.exe` (`bin/Hostx64/x64/`), and the SDK's
+**`winrt`** include directory is not optional — Scintilla's Win32 layer includes
+`wrl.h`, which lives there.
+
+**One file at a time, and both output streams captured.** A single command line
+with 180 files runs past the Windows command-length limit. And MSVC writes its
+diagnostics to **stdout**, not stderr: the first version printed an empty string
+for every failure and reported "180 files failed" with nothing to act on.
+
+`surface.rs` owns the Scintilla window and the bridge. **The rope stays the source
+of truth** — the undo history, the search and the wrap engine all read the rope —
+so the bridge copies in both directions and suppresses its own echo. Without that
+guard, pushing text fires Scintilla's modify notification, the bridge reads it as a
+plugin edit, sets the rope, which pushes again.
+
+The crate is built and tested; it is not yet linked into the app, so the executable
+is unchanged at 9.29 MB.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

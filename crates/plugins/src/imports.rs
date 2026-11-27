@@ -357,7 +357,7 @@ mod tests {
         // The fixture is a fiction I wrote to match my reading of the spec, and my
         // reading was wrong: Name sits at offset 12, not 0. A fixture can agree
         // with a broken reader, so this parses a real DLL from this repository.
-        let mut dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(|p| p.parent())
             .map(|root| {

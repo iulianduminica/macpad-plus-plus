@@ -2163,6 +2163,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "macpad-scintilla"
+version = "0.1.0"
+dependencies = [
+ "macpad-core",
+ "winapi",
+]
+
+[[package]]
 name = "macpad-search"
 version = "0.1.0"
 dependencies = [

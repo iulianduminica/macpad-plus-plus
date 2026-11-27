@@ -6,6 +6,7 @@ members = [
     "crates/syntax",
     "crates/search",
     "crates/plugins",
+    "crates/scintilla",
     "crates/plugins/test-plugin",
 ]
 

@@ -1,0 +1,18 @@
+[package]
+name = "macpad-scintilla"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "The native Scintilla surface that hosts Notepad++ plugins"
+
+[lib]
+name = "macpad_scintilla"
+path = "src/lib.rs"
+
+[dependencies]
+macpad-core = { path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3.9", features = ["winuser", "windef", "winbase", "winnt", "libloaderapi", "shellapi", "minwindef", "ntdef", "errhandlingapi", "fileapi"] }
+
+[build-dependencies]
