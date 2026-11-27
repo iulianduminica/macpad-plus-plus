@@ -1405,6 +1405,41 @@ Verified live: SHA-256 of the selection went to the clipboard as
 selection is 15 bytes: 14 characters and the newline). The MD5 dialog showed
 `e355088e…` for the same text, again matching .NET.
 
+## Summary, Text Direction, Monitoring (tail -f)
+
+**View ▸ Summary...** lists what upstream lists: file, path, size on disk, lines,
+non-empty lines, words, characters, characters without spaces, encoding,
+end-of-line style, syntax, read-only. The counting is a pure function in
+`crates/core/src/summary.rs` with seven tests, because the definitions are the
+part worth pinning down: a word is a run of non-whitespace (so `a,b,c` is one
+word), characters include spaces and line breaks, and the line count is the one
+the editor shows — a document ending in a newline has a phantom last line, and a
+summary that disagreed with the status bar would look like a bug.
+
+**View ▸ Text Direction RTL / LTR** pushes the text block to the right edge. The
+pad is one constant added to the widget's single `text_x` closure, so the caret,
+the selection and click hit-testing all move with the drawing. Two honest limits:
+the gutter stays on the left, and there is no bidi engine, so mixed Hebrew/Arabic
+and Latin runs are laid out in logical order, right-aligned.
+
+**View ▸ Monitoring (tail -f)** follows a growing file.
+
+The reload is not implemented here, and that is the interesting part. The app
+already had `watch_files`: every two seconds it re-reads an unmodified document
+whose file changed on disk. That is what a tail needs, so monitoring does not
+touch the disk at all — doing the same I/O twice would only race with the
+existing watcher. What the flag adds is the part `tail -f` is named for: when the
+buffer grows, the view follows to the end.
+
+That needed a fix worth recording. Setting the view's top line did nothing,
+because the widget scrolls to keep the **caret** visible, and a reload leaves the
+caret at the start — so the view snapped back to the top. A tail has no caret
+worth preserving, so the caret goes to the end with the text.
+
+Verified live on a 60-line file: enabling monitoring, appending two lines from
+outside, and the view showed line 62 `APPENDED TWO` at the top of the viewport
+with the caret at **Ln 63** and the status bar reading 63 lines.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

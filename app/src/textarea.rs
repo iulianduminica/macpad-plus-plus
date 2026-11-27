@@ -35,6 +35,8 @@ pub struct EditorOptions {
     /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
     /// continues onto the next, so a wrapped line is visibly one line.
     pub wrap_symbol: bool,
+    /// Notepad++'s View > Text Direction: right-to-left layout.
+    pub rtl: bool,
     /// Tint the bracket that matches the one at the caret.
     pub match_brackets: bool,
 }
@@ -49,6 +51,7 @@ impl Default for EditorOptions {
             highlight_current_line: true,
             indent_guides: true,
             wrap_symbol: false,
+            rtl: false,
             match_brackets: true,
         }
     }
@@ -953,8 +956,28 @@ pub fn show(
     let caret_lc = doc.rope.offset_to_line_col(doc.caret);
     let cols = metrics.wrap_cols;
     let rows = &state.rows;
-    let text_x =
-        |col: usize| -> f32 { rect.left() + gutter_w + col as f32 * char_width - state.h_scroll };
+    // Notepad++'s Text Direction RTL. The text block is pushed to the right edge
+    // of the viewport. The pad is one constant added to the single text_x
+    // closure, so the caret, the selection and the click hit-testing all move
+    // with the drawing - a per-line right-align would need the row length at
+    // every call site and is not what upstream does either. The gutter stays on
+    // the left.
+    let longest_row = rows
+        .iter()
+        .map(|p| {
+            let len = doc.rope.line_len(p.line);
+            crate::wrap::row_end(p.row, cols, len) - crate::wrap::row_start(p.row, cols)
+        })
+        .max()
+        .unwrap_or(0);
+    let rtl_pad = if opts.rtl {
+        ((rect.width() - gutter_w) - longest_row as f32 * char_width).max(0.0)
+    } else {
+        0.0
+    };
+    let text_x = |col: usize| -> f32 {
+        rect.left() + gutter_w + col as f32 * char_width - state.h_scroll + rtl_pad
+    };
     let row_y = |i: usize| -> f32 { rect.top() + i as f32 * line_height };
     let caret_row = crate::wrap::row_of_col(caret_lc.col, cols);
     let caret_i = rows

@@ -292,6 +292,13 @@ pub enum Command {
     HashGenerate(u8),
     HashSelectionClipboard(u8),
     HashFileClipboard(u8),
+    /// Notepad++'s View > Summary...
+    Summary,
+    /// Notepad++'s View > Text Direction RTL / LTR.
+    TextDirectionRtl,
+    TextDirectionLtr,
+    /// Notepad++'s View > Monitoring (tail -f).
+    ToggleMonitoring,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -476,6 +483,10 @@ impl fmt::Display for Command {
             Self::ToggleFullScreen => "Toggle Full Screen Mode",
             Self::PostIt => "Post-It",
             Self::DistractionFree => "Distraction Free Mode",
+            Self::Summary => "Summary...",
+            Self::TextDirectionRtl => "Text Direction RTL",
+            Self::TextDirectionLtr => "Text Direction LTR",
+            Self::ToggleMonitoring => "Monitoring (tail -f)",
             Self::HashGenerate(a) => match a {
                 0 => "MD5 Generate...",
                 1 => "SHA-1 Generate...",

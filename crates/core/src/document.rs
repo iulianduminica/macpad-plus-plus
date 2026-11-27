@@ -141,6 +141,10 @@ pub struct Document {
     /// Notepad++'s pinned tab: it survives "Close All but Pinned" and stays put
     /// when tabs are dragged.
     pub pinned: bool,
+    /// Notepad++'s View > Text Direction: right-to-left layout for this document.
+    pub rtl: bool,
+    /// Notepad++'s View > Monitoring (tail -f): follow the file as it grows.
+    pub monitor: bool,
     /// When this document was opened. Notepad++'s Window menu sorts by modified
     /// time; for a file on disk that is the file's own timestamp, and for an
     /// unsaved buffer this is the fallback.
@@ -198,6 +202,8 @@ impl Document {
             path: None,
             tab_colour: None,
             pinned: false,
+            rtl: false,
+            monitor: false,
             opened_at: Instant::now(),
             encoding: TextEncoding::Utf8,
             eol: Eol::default(),

@@ -31,6 +31,10 @@ pub struct MacPadApp {
     /// Notepad++'s Tools > hash dialog: which algorithm, and the text to hash.
     pub hash_dialog: Option<u8>,
     pub hash_input: String,
+    /// The last line count seen for each monitored document index.
+    pub monitor_lines: std::collections::HashMap<usize, usize>,
+    pub show_summary: bool,
+    /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
     pub active: usize,
@@ -280,6 +284,7 @@ impl MacPadApp {
             highlight_current_line: settings.highlight_current_line,
             indent_guides: settings.indent_guides,
             wrap_symbol: settings.wrap_symbol,
+            rtl: false,
             match_brackets: settings.match_brackets,
         };
         let mut app = Self {
@@ -289,6 +294,8 @@ impl MacPadApp {
             distraction_free: false,
             hash_dialog: None,
             hash_input: String::new(),
+            monitor_lines: std::collections::HashMap::new(),
+            show_summary: false,
             docs: Vec::new(),
             views: Vec::new(),
             active: 0,
@@ -2303,7 +2310,11 @@ impl MacPadApp {
 
             if let Some(i) = shown {
                 if let (Some(doc), Some(view)) = (docs.get_mut(i), views.get_mut(i)) {
-                    textarea::show(ui, doc, view, opts, engine, keymap, cmds);
+                    // Text direction is per document, so the pane's options are
+                    // copied and the flag set from the document being drawn.
+                    let mut po = opts.clone();
+                    po.rtl = doc.rtl;
+                    textarea::show(ui, doc, view, &po, engine, keymap, cmds);
                 }
             }
         };
@@ -4359,6 +4370,14 @@ impl MacPadApp {
                 }
             }
             Command::HashSelectionClipboard(a) => self.hash_selection_to_clipboard(ctx, a),
+            Command::Summary => self.show_summary = true,
+            Command::TextDirectionRtl => {
+                self.set_text_direction(true);
+            }
+            Command::TextDirectionLtr => {
+                self.set_text_direction(false);
+            }
+            Command::ToggleMonitoring => self.toggle_monitoring(),
             Command::HashFileClipboard(a) => self.hash_file_to_clipboard(ctx, a),
             Command::AlwaysOnTop => self.toggle_always_on_top(ctx),
             Command::ViewInBrowser => self.view_in_browser(),
@@ -5729,6 +5748,28 @@ impl MacPadApp {
                                 cmds,
                                 Command::ToggleFullScreen,
                             );
+                            item(ui, i18n::t("view.summary"), "", cmds, Command::Summary);
+                            item(
+                                ui,
+                                i18n::t("view.rtl_item"),
+                                "",
+                                cmds,
+                                Command::TextDirectionRtl,
+                            );
+                            item(
+                                ui,
+                                i18n::t("view.ltr_item"),
+                                "",
+                                cmds,
+                                Command::TextDirectionLtr,
+                            );
+                            item(
+                                ui,
+                                i18n::t("view.monitoring"),
+                                "",
+                                cmds,
+                                Command::ToggleMonitoring,
+                            );
                             item(ui, i18n::t("view.post_it"), "", cmds, Command::PostIt);
                             item(
                                 ui,
@@ -6211,6 +6252,180 @@ impl MacPadApp {
         }
     }
 
+    /// Notepad++'s View > Text Direction. This sets the layout direction of the
+    /// document: the text block is pushed to the right edge. The gutter stays on
+    /// the left, which is a real difference from a full RTL layout; moving it
+    /// means mirroring the gutter drawing, the fold triangles and the click
+    /// regions, not just the text. True bidi reordering of mixed Hebrew/Arabic
+    /// and Latin runs is Scintilla's job upstream and needs a bidi engine we do
+    /// not have, so mixed-direction text is laid out in logical order,
+    /// right-aligned.
+    /// The syntax name shown for a document, for the summary.
+    fn language_name(&self, i: usize) -> String {
+        self.views
+            .get(i)
+            .map(|v| v.syntax_name.clone())
+            .unwrap_or_else(|| "Plain Text".to_string())
+    }
+
+    fn set_text_direction(&mut self, rtl: bool) {
+        let i = self.active;
+        if let Some(d) = self.docs.get_mut(i) {
+            d.rtl = rtl;
+        }
+        self.status = i18n::t(if rtl { "view.rtl" } else { "view.ltr" });
+    }
+
+    /// Notepad++'s View > Monitoring (tail -f): watch the file on disk and show
+    /// what is appended to it.
+    fn toggle_monitoring(&mut self) {
+        let i = self.active;
+        let Some(d) = self.docs.get_mut(i) else {
+            return;
+        };
+        if d.path.is_none() {
+            self.status = i18n::t("monitor.need_file");
+            return;
+        }
+        d.monitor = !d.monitor;
+        self.status = i18n::t(if d.monitor {
+            "monitor.on"
+        } else {
+            "monitor.off"
+        });
+    }
+
+    /// Notepad++'s View > Monitoring (tail -f): follow the end of the file.
+    ///
+    /// The reload is not done here. `watch_files` already re-reads an unmodified
+    /// document whose file changed on disk, every two seconds, which is what a
+    /// tail needs; doing the same I/O twice would only race with it. What
+    /// monitoring adds is the part `tail -f` is named for: when the buffer grows,
+    /// the view follows to the end.
+    fn poll_monitors(&mut self, ctx: &egui::Context) {
+        let mut watching = false;
+        for i in 0..self.docs.len() {
+            let on = self.docs.get(i).map(|d| d.monitor).unwrap_or(false);
+            if !on {
+                continue;
+            }
+            watching = true;
+            let lines = self.docs[i].line_count();
+            let prev = self.monitor_lines.get(&i).copied().unwrap_or(lines);
+            if lines > prev {
+                // The widget scrolls to keep the caret visible, so setting the
+                // view's top line alone does nothing: the reload leaves the caret
+                // at the start and the view follows it back to the top. A tail has
+                // no caret worth preserving, so it goes to the end with the text.
+                let end = self.docs[i].rope.len();
+                self.docs[i].set_caret(end);
+                if let Some(v) = self.views.get_mut(i) {
+                    v.top_line = lines.saturating_sub(2);
+                }
+                self.status = i18n::trf("monitor.appended", &[("n", &(lines - prev).to_string())]);
+            }
+            self.monitor_lines.insert(i, lines);
+        }
+        // An idle GUI app does not repaint, and a tail that only updates when the
+        // user moves the mouse is not a tail. While anything is being followed,
+        // keep asking for a frame twice a second.
+        if watching {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    /// Notepad++'s View > Summary.
+    fn summary_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_summary {
+            return;
+        }
+        let i = self.active;
+        let facts = {
+            let Some(doc) = self.docs.get(i) else {
+                return;
+            };
+            let path = doc.path.clone();
+            let size_bytes = path
+                .as_ref()
+                .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len()));
+            let text = doc.rope.to_string();
+            let meta = macpad_core::summary::SummaryMeta {
+                path: path.clone(),
+                size_bytes,
+                lines: doc.line_count(),
+                encoding: doc.encoding.label(),
+                eol: doc.eol.label().to_string(),
+                language: self.language_name(i),
+                read_only: doc.read_only,
+                modified: doc.is_modified(),
+            };
+            macpad_core::summary::summarize(&text, &meta)
+        };
+        let mut open = true;
+        egui::Window::new(i18n::t("summary.title"))
+            .id(egui::Id::new("summary"))
+            .open(&mut open)
+            .resizable(true)
+            .show(ctx, |ui| {
+                let rows: [(String, String); 12] = [
+                    (
+                        i18n::t("summary.file"),
+                        if facts.name.is_empty() {
+                            i18n::t("summary.unsaved")
+                        } else {
+                            facts.name.clone()
+                        },
+                    ),
+                    (
+                        i18n::t("summary.path"),
+                        if facts.path.is_empty() {
+                            "-".to_string()
+                        } else {
+                            facts.path.clone()
+                        },
+                    ),
+                    (
+                        i18n::t("summary.size"),
+                        facts
+                            .size_bytes
+                            .map(macpad_core::summary::human_size)
+                            .unwrap_or_else(|| "-".to_string()),
+                    ),
+                    (i18n::t("summary.lines"), facts.lines.to_string()),
+                    (
+                        i18n::t("summary.non_empty"),
+                        facts.non_empty_lines.to_string(),
+                    ),
+                    (i18n::t("summary.words"), facts.words.to_string()),
+                    (i18n::t("summary.chars"), facts.chars.to_string()),
+                    (
+                        i18n::t("summary.chars_no_space"),
+                        facts.chars_no_space.to_string(),
+                    ),
+                    (i18n::t("summary.encoding"), facts.encoding.clone()),
+                    (i18n::t("summary.eol"), facts.eol.clone()),
+                    (i18n::t("summary.language"), facts.language.clone()),
+                    (
+                        i18n::t("summary.read_only"),
+                        if facts.read_only {
+                            i18n::t("summary.yes")
+                        } else {
+                            i18n::t("summary.no")
+                        },
+                    ),
+                ];
+                egui::Grid::new("summary_grid").show(ui, |ui| {
+                    for (label, value) in rows {
+                        ui.label(egui::RichText::new(label).weak());
+                        ui.label(value);
+                        ui.end_row();
+                    }
+                });
+            });
+        if !open {
+            self.show_summary = false;
+        }
+    }
     fn status_bar(&mut self, ctx: &egui::Context) {
         if self.distraction_free {
             return;
@@ -6637,6 +6852,8 @@ impl eframe::App for MacPadApp {
             }
         }
         self.status_bar(ctx);
+        self.poll_monitors(ctx);
+        self.summary_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.

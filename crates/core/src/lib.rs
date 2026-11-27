@@ -28,6 +28,7 @@ pub mod mark_styles;
 pub mod pdf;
 pub mod rope;
 pub mod runner;
+pub mod summary;
 pub mod symbols;
 pub mod url;
 
