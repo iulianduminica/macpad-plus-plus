@@ -586,6 +586,24 @@ multiselect.no_more	No more occurrences.
 multiselect.undone	Removed the last added selection.
 multiselect.nothing	No multi-select to undo.
 multiselect.skipped	Skipped to the next occurrence.
+view.show_symbol	Show Symbol
+symbol.all	Show All Characters
+symbol.eol	Show End of Line
+symbol.indent_guide	Show Indent Guide
+symbol.npc	Show Non-Printing Characters
+symbol.ccuni	Show Control Characters && Unicode EOL
+symbol.space_tab	Show Space and Tab
+symbol.wrap	Show Wrap Symbol
+symbol.all_on	Showing all characters.
+symbol.all_off	Showing only text.
+symbol.eol_on	End-of-line marks shown.
+symbol.eol_off	End-of-line marks hidden.
+symbol.spacetab_on	Spaces and tabs shown.
+symbol.spacetab_off	Spaces and tabs hidden.
+symbol.npc_on	Non-printing characters shown.
+symbol.npc_off	Non-printing characters hidden.
+symbol.ccuni_on	Control characters and Unicode line separators shown.
+symbol.ccuni_off	Control characters hidden.
 view.wrap_symbol	Show Wrap Symbol
 view.wrap_symbol_on	Wrap symbol shown.
 view.wrap_symbol_off	Wrap symbol hidden.

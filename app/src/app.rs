@@ -334,6 +334,10 @@ impl MacPadApp {
             highlight_current_line: settings.highlight_current_line,
             indent_guides: settings.indent_guides,
             wrap_symbol: settings.wrap_symbol,
+            show_eol: settings.show_eol,
+            show_space_tab: settings.show_space_tab,
+            show_control: settings.show_control,
+            show_unicode_eol: settings.show_unicode_eol,
             rtl: false,
             match_brackets: settings.match_brackets,
         };
@@ -5630,6 +5634,72 @@ impl MacPadApp {
                     i18n::t("multiselect.no_more")
                 };
             }
+            // Notepad++'s View > Show Symbol. Each switch is independent, and
+            // "Show All Characters" is the one that moves all of them together.
+            Command::ShowAllCharacters => {
+                let on =
+                    !(self.opts.show_eol && self.opts.show_space_tab && self.opts.show_control);
+                self.opts.show_eol = on;
+                self.opts.show_space_tab = on;
+                self.opts.show_control = on;
+                self.settings.show_eol = on;
+                self.settings.show_space_tab = on;
+                self.settings.show_control = on;
+                self.status = i18n::t(if on {
+                    "symbol.all_on"
+                } else {
+                    "symbol.all_off"
+                });
+                ctx.request_repaint();
+            }
+            Command::ShowEndOfLine => {
+                self.opts.show_eol = !self.opts.show_eol;
+                self.settings.show_eol = self.opts.show_eol;
+                self.status = i18n::t(if self.opts.show_eol {
+                    "symbol.eol_on"
+                } else {
+                    "symbol.eol_off"
+                });
+                ctx.request_repaint();
+            }
+            Command::ShowSpaceAndTab => {
+                self.opts.show_space_tab = !self.opts.show_space_tab;
+                self.settings.show_space_tab = self.opts.show_space_tab;
+                self.status = i18n::t(if self.opts.show_space_tab {
+                    "symbol.spacetab_on"
+                } else {
+                    "symbol.spacetab_off"
+                });
+                ctx.request_repaint();
+            }
+            Command::ShowNonPrinting => {
+                // Non-printing means the invisible spacing characters as well as
+                // the control codes, so this turns both on.
+                let on = !self.opts.show_control;
+                self.opts.show_control = on;
+                self.opts.show_space_tab = on;
+                self.settings.show_control = on;
+                self.settings.show_space_tab = on;
+                self.status = i18n::t(if on {
+                    "symbol.npc_on"
+                } else {
+                    "symbol.npc_off"
+                });
+                ctx.request_repaint();
+            }
+            Command::ShowControlUnicodeEol => {
+                let on = !self.opts.show_unicode_eol;
+                self.opts.show_unicode_eol = on;
+                self.opts.show_control = on;
+                self.settings.show_unicode_eol = on;
+                self.settings.show_control = on;
+                self.status = i18n::t(if on {
+                    "symbol.ccuni_on"
+                } else {
+                    "symbol.ccuni_off"
+                });
+                ctx.request_repaint();
+            }
             Command::ToggleWrapSymbol => {
                 self.opts.wrap_symbol = !self.opts.wrap_symbol;
                 self.settings.wrap_symbol = self.opts.wrap_symbol;
@@ -7287,6 +7357,21 @@ impl MacPadApp {
                             {
                                 cmds.push(Command::ToggleWrapSymbol);
                             }
+                            // Notepad++'s Show Symbol submenu. The marks are drawn
+                            // by the editor; these are the switches over them.
+                            ui.menu_button(i18n::t("view.show_symbol"), |ui| {
+                                for (label, cmd) in [
+                                    ("symbol.all", Command::ShowAllCharacters),
+                                    ("symbol.eol", Command::ShowEndOfLine),
+                                    ("symbol.indent_guide", Command::ToggleIndentGuides),
+                                    ("symbol.npc", Command::ShowNonPrinting),
+                                    ("symbol.ccuni", Command::ShowControlUnicodeEol),
+                                    ("symbol.space_tab", Command::ShowSpaceAndTab),
+                                    ("symbol.wrap", Command::ToggleWrapSymbol),
+                                ] {
+                                    item(ui, i18n::t(label), "", cmds, cmd);
+                                }
+                            });
                             if ui
                                 .button(egui::RichText::new(i18n::t("bracket.match")))
                                 .clicked()

@@ -273,6 +273,13 @@ pub enum Command {
     MultiSelectSkip,
     /// Notepad++'s View > Show Wrap Symbol.
     ToggleWrapSymbol,
+    /// Notepad++'s View > Show Symbol. Each is a switch over the marks the
+    /// editor draws; "Show All Characters" is the one that turns them all on.
+    ShowAllCharacters,
+    ShowEndOfLine,
+    ShowSpaceAndTab,
+    ShowNonPrinting,
+    ShowControlUnicodeEol,
     /// Notepad++'s Search > Select All In-between {} [] or ().
     SelectInBetween,
     /// Notepad++'s Edit > On Selection > Redact Selection (Shift: a round block).
@@ -528,6 +535,11 @@ impl fmt::Display for Command {
             Self::MultiSelectUndo => "Undo the Latest Added Multi-Select",
             Self::MultiSelectSkip => "Skip Current && Go to Next Multi-select",
             Self::ToggleWrapSymbol => "Show Wrap Symbol",
+            Self::ShowAllCharacters => "Show All Characters",
+            Self::ShowEndOfLine => "Show End of Line",
+            Self::ShowSpaceAndTab => "Show Space and Tab",
+            Self::ShowNonPrinting => "Show Non-Printing Characters",
+            Self::ShowControlUnicodeEol => "Show Control Characters && Unicode EOL",
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
             Self::RedactSelectionRound => "Redact Selection (round)",

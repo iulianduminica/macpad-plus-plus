@@ -269,12 +269,12 @@ IDM_VIEW_FOLD_8	impl	FoldLevel
 IDM_VIEW_PROJECT_PANEL_1	impl	ProjectPanel	
 IDM_VIEW_PROJECT_PANEL_2	impl	ProjectPanel	
 IDM_VIEW_PROJECT_PANEL_3	impl	ProjectPanel	
-IDM_VIEW_ALL_CHARACTERS	gap		Show every control character. MacPad++ has only the wrap symbol and the indent guides.
-IDM_VIEW_EOL	gap		Show the end-of-line marker at the end of each line.
+IDM_VIEW_ALL_CHARACTERS	impl	ShowAllCharacters	Closed by the parity audit.
+IDM_VIEW_EOL	impl	ShowEndOfLine	Closed by the parity audit.
 IDM_VIEW_INDENT_GUIDE	impl	ToggleIndentGuides	
-IDM_VIEW_NPC	gap		Show non-printing characters.
-IDM_VIEW_NPC_CCUNIEOL	gap		Show control characters and the Unicode end-of-line forms.
-IDM_VIEW_TAB_SPACE	gap		Show spaces and tabs as visible marks.
+IDM_VIEW_NPC	impl	ShowNonPrinting	Closed by the parity audit.
+IDM_VIEW_NPC_CCUNIEOL	impl	ShowControlUnicodeEol	Closed by the parity audit.
+IDM_VIEW_TAB_SPACE	impl	ShowSpaceAndTab	Closed by the parity audit.
 IDM_VIEW_WRAP_SYMBOL	impl	ToggleWrapSymbol	
 IDM_VIEW_GOTO_END	impl	MoveTabToEnd	Closed by the parity audit.
 IDM_VIEW_GOTO_START	impl	MoveTabToStart	Closed by the parity audit.

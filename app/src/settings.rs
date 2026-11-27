@@ -77,6 +77,12 @@ pub struct Settings {
     /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
     /// continues, so a wrapped paragraph reads as one line.
     pub wrap_symbol: bool,
+    /// Notepad++'s View > Show Symbol. Each is its own switch because the menu
+    /// offers them separately, and "Show All Characters" turns all of them on.
+    pub show_eol: bool,
+    pub show_space_tab: bool,
+    pub show_control: bool,
+    pub show_unicode_eol: bool,
     pub match_brackets: bool,
     /// Notepad++'s Synchronize Scrolling: in a split, the other pane follows the
     /// focused one. Off by default, because two files side by side usually show
@@ -114,6 +120,10 @@ impl Default for Settings {
             highlight_current_line: true,
             indent_guides: true,
             wrap_symbol: false,
+            show_eol: false,
+            show_space_tab: false,
+            show_control: false,
+            show_unicode_eol: false,
             match_brackets: true,
             sync_scrolling: false,
             theme: Theme::System,

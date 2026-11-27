@@ -23,6 +23,50 @@ use macpad_syntax::{SyntaxCache, SyntaxEngine};
 use crate::commands::Command;
 
 /// Appearance and behaviour knobs for the editor view.
+/// The picture for a C0 control character: `NUL`, `ESC`, `SOH` and so on.
+///
+/// These are the ASCII abbreviations, which is what Notepad++ shows. The Unicode
+/// control-pictures block (U+2400..) is the typographic alternative, but it is
+/// not in the fonts shipped with Windows, so it renders as a box - the problem
+/// the feature exists to solve, solved by a different invisible glyph.
+fn control_picture(ch: char) -> &'static str {
+    match ch as u32 {
+        0x00 => "NUL",
+        0x01 => "SOH",
+        0x02 => "STX",
+        0x03 => "ETX",
+        0x04 => "EOT",
+        0x05 => "ENQ",
+        0x06 => "ACK",
+        0x07 => "BEL",
+        0x08 => "BS",
+        0x09 => "TAB",
+        0x0a => "LF",
+        0x0b => "VT",
+        0x0c => "FF",
+        0x0d => "CR",
+        0x0e => "SO",
+        0x0f => "SI",
+        0x10 => "DLE",
+        0x11 => "DC1",
+        0x12 => "DC2",
+        0x13 => "DC3",
+        0x14 => "DC4",
+        0x15 => "NAK",
+        0x16 => "SYN",
+        0x17 => "ETB",
+        0x18 => "CAN",
+        0x19 => "EM",
+        0x1a => "SUB",
+        0x1b => "ESC",
+        0x1c => "FS",
+        0x1d => "GS",
+        0x1e => "RS",
+        0x1f => "US",
+        _ => "",
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct EditorOptions {
     pub font_size: f32,
@@ -35,6 +79,20 @@ pub struct EditorOptions {
     /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
     /// continues onto the next, so a wrapped line is visibly one line.
     pub wrap_symbol: bool,
+    /// Notepad++'s View > Show Symbol > Show End of Line: a mark at the end of
+    /// every line, so the difference between "one line with no trailing newline"
+    /// and "two lines, the last empty" is visible.
+    pub show_eol: bool,
+    /// Show Space and Tab: a middle dot for every space and an arrow for every
+    /// tab, so trailing whitespace and mixed indentation can be seen.
+    pub show_space_tab: bool,
+    /// Show Non-Printing Characters: a bracketed picture for each C0 control
+    /// character, so a stray NUL or ESC in a file is visible rather than invisible.
+    pub show_control: bool,
+    /// The Unicode line separators U+2028 and U+2029 get pictures too. They are
+    /// invisible in every font and end a paragraph in formats that treat them as
+    /// line breaks, which is how they cause a file to look fine and parse wrong.
+    pub show_unicode_eol: bool,
     /// Notepad++'s View > Text Direction: right-to-left layout.
     pub rtl: bool,
     /// Tint the bracket that matches the one at the caret.
@@ -51,6 +109,10 @@ impl Default for EditorOptions {
             highlight_current_line: true,
             indent_guides: true,
             wrap_symbol: false,
+            show_eol: false,
+            show_space_tab: false,
+            show_control: false,
+            show_unicode_eol: false,
             rtl: false,
             match_brackets: true,
         }
@@ -1323,6 +1385,93 @@ pub fn show(
         }
     }
 
+    // Notepad++'s View > Show Symbol.
+    //
+    // The marks are drawn from the text, not from the galley's glyphs: a `Glyph`
+    // in egui 0.32 carries a position and a glyph id, and the glyph id cannot be
+    // mapped back to a character. The buffer font is monospace, so a character's
+    // x is `text_x(column)` and that is exact.
+    if opts.show_space_tab || opts.show_eol || opts.show_control || opts.show_unicode_eol {
+        let mark = Color32::from_rgb(120, 120, 132);
+        let mfont = egui::FontId::proportional(opts.font_size);
+        for (i, vp) in rows.iter().enumerate() {
+            let Some(line) = doc.rope.line_str(vp.line) else {
+                continue;
+            };
+            let y = row_y(i) + line_height * 0.5;
+            let start = crate::wrap::row_start(vp.row, cols);
+            let stop = crate::wrap::row_end(vp.row, cols, doc.rope.line_len(vp.line));
+            for (col, ch) in (start..).zip(line.chars().skip(start)) {
+                if col >= stop {
+                    break;
+                }
+                let x = text_x(col);
+                if opts.show_space_tab && ch == ' ' {
+                    painter.text(
+                        Pos2::new(x + char_width * 0.5, y),
+                        egui::Align2::CENTER_CENTER,
+                        "\u{00b7}",
+                        mfont.clone(),
+                        mark,
+                    );
+                }
+                if opts.show_space_tab && ch == '\t' {
+                    // A tab runs to the next stop, so the arrow is centred over
+                    // the space it occupies, not over one column.
+                    let w = opts.tab_width.max(1) - (col % opts.tab_width.max(1));
+                    painter.text(
+                        Pos2::new(x + w as f32 * char_width * 0.5, y),
+                        egui::Align2::CENTER_CENTER,
+                        "\u{2192}",
+                        mfont.clone(),
+                        mark,
+                    );
+                }
+                // A C0 control character is invisible in every font, so a file
+                // with a stray NUL in the middle looks untouched.
+                if opts.show_control && (ch as u32) < 0x20 && ch != '\t' {
+                    painter.text(
+                        Pos2::new(x, y),
+                        egui::Align2::LEFT_CENTER,
+                        control_picture(ch),
+                        mfont.clone(),
+                        mark,
+                    );
+                }
+                if opts.show_unicode_eol {
+                    let pic = match ch {
+                        '\u{2028}' => Some("LSEP"),
+                        '\u{2029}' => Some("PSEP"),
+                        '\u{00a0}' => Some("NBSP"),
+                        _ => None,
+                    };
+                    if let Some(pic) = pic {
+                        painter.text(
+                            Pos2::new(x, y),
+                            egui::Align2::LEFT_CENTER,
+                            pic,
+                            mfont.clone(),
+                            mark,
+                        );
+                    }
+                }
+            }
+            if opts.show_eol {
+                // Only on the row where the line actually ends: a wrapped line
+                // has no end to mark in the middle of it.
+                if stop >= doc.rope.line_len(vp.line) {
+                    painter.text(
+                        Pos2::new(text_x(stop), y),
+                        egui::Align2::LEFT_CENTER,
+                        "\u{00ac}",
+                        mfont.clone(),
+                        mark,
+                    );
+                }
+            }
+        }
+    }
+
     // Gutter.
     if opts.show_line_numbers {
         painter.rect_filled(
@@ -2194,5 +2343,34 @@ mod tests {
         assert_eq!(click_generation(Some((1.0, 5)), 1.46, 5, 1), 1);
         // Same instant, different character: a caret move, not a word select.
         assert_eq!(click_generation(Some((1.0, 5)), 1.05, 9, 1), 1);
+    }
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::control_picture;
+
+    #[test]
+    fn every_c0_control_has_a_picture_that_is_not_invisible() {
+        // The point of the feature is that a control character becomes visible.
+        // A picture that is empty, or that is the control character itself, is
+        // the bug the feature exists to fix.
+        for c in 0u32..0x20 {
+            let ch = char::from_u32(c).unwrap();
+            let pic = control_picture(ch);
+            assert!(!pic.is_empty(), "control 0x{c:02X} has no picture");
+            assert!(
+                pic.chars()
+                    .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit()),
+                "picture for 0x{c:02X} is {pic:?}, expected ASCII letters and digits"
+            );
+            assert!(
+                pic.len() <= 4,
+                "picture for 0x{c:02X} is {pic:?}, too wide for one column"
+            );
+        }
+        assert_eq!(control_picture('\0'), "NUL");
+        assert_eq!(control_picture(0x1bu8 as char), "ESC");
+        assert_eq!(control_picture(0x07u8 as char), "BEL");
     }
 }
