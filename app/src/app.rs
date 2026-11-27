@@ -6560,22 +6560,50 @@ impl MacPadApp {
                             .get(self.active)
                             .map(|v| v.syntax_idx)
                             .unwrap_or(usize::MAX);
-                        egui::ScrollArea::vertical()
-                            .max_height(420.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                for lang in self.engine.languages() {
-                                    let label =
-                                        format!("{}   {}", lang.name, lang.extensions.join(" "));
-                                    if ui.selectable_label(lang.index == current, label).clicked() {
-                                        let name = lang.name.clone();
-                                        self.set_syntax(lang.index, &name);
-                                        ui.close();
-                                    }
-                                }
+                        let langs = self.engine.languages();
+                        // Upstream's Language menu is alphabetical: a submenu per
+                        // first letter. A flat list of 63 names is a scroll wheel
+                        // workout; the letters are what people scan for.
+                        let mut letters: Vec<char> = Vec::new();
+                        for l in &langs {
+                            let c = l.name.chars().next().unwrap_or('?').to_ascii_uppercase();
+                            if !letters.contains(&c) {
+                                letters.push(c);
+                            }
+                        }
+                        letters.sort();
+                        for letter in letters {
+                            ui.menu_button(letter.to_string(), |ui| {
+                                egui::ScrollArea::vertical()
+                                    .max_height(420.0)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        for lang in langs.iter().filter(|l| {
+                                            l.name
+                                                .chars()
+                                                .next()
+                                                .unwrap_or('?')
+                                                .to_ascii_uppercase()
+                                                == letter
+                                        }) {
+                                            let label = format!(
+                                                "{}   {}",
+                                                lang.name,
+                                                lang.extensions.join(" ")
+                                            );
+                                            if ui
+                                                .selectable_label(current == lang.index, label)
+                                                .clicked()
+                                            {
+                                                let name = lang.name.clone();
+                                                self.set_syntax(lang.index, &name);
+                                                ui.close();
+                                            }
+                                        }
+                                    });
                             });
+                        }
                     });
-
                     ui.menu_button(i18n::t("menu.encoding"), |ui| {
                         item(
                             ui,

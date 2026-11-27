@@ -1586,6 +1586,26 @@ windows-1252 it reads `Žndra†`; reloaded as OEM 850 it reads **`Ändraå`**, 
 status bar says "Reloaded as cp850", the encoding field reads **cp850**, and the
 document stays **Saved**.
 
+## Languages
+
+The Language menu is **alphabetical, one submenu per letter**, as upstream's is:
+A, B, C, D, E, G, H, J, L, M, N, O, P, R, S, T, W, X, Y. Each entry shows its
+extensions, so `C++   cpp cc cp cxx c++ C h hpp hxx h++ inl ipp`.
+
+There are **63** languages, from syntect's grammar set plus any user-defined
+languages loaded from `userDefineLang.xml`. That is well past the dozen the
+parity list asked for, and it includes the ones people reach for: C, C++, C#,
+Java, JavaScript, Python, Ruby, PHP, Go, Rust, HTML, CSS, XML, YAML, JSON,
+Markdown, LaTeX, SQL, Bash, Perl, Lua, OCaml, Haskell, Erlang, Scala, Tcl,
+Diff, and Plain Text.
+
+The grouping is the change, and it is a usability change rather than a count
+change: a flat list of 63 names is a scroll-wheel workout, and the letter is what
+people scan for. Upstream arrived at the same shape.
+
+Verified live: the Language menu shows the letter submenus, and C opens to
+C, C#, C++, Clojure, CSS with their extension lists.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
