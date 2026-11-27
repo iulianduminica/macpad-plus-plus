@@ -287,6 +287,11 @@ pub enum Command {
     ToggleFullScreen,
     PostIt,
     DistractionFree,
+    /// Notepad++'s Tools > MD5 / SHA-1 / SHA-256 / SHA-512. The payload picks
+    /// the algorithm: 0 = MD5, 1 = SHA-1, 2 = SHA-256, 3 = SHA-512.
+    HashGenerate(u8),
+    HashSelectionClipboard(u8),
+    HashFileClipboard(u8),
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -471,6 +476,24 @@ impl fmt::Display for Command {
             Self::ToggleFullScreen => "Toggle Full Screen Mode",
             Self::PostIt => "Post-It",
             Self::DistractionFree => "Distraction Free Mode",
+            Self::HashGenerate(a) => match a {
+                0 => "MD5 Generate...",
+                1 => "SHA-1 Generate...",
+                2 => "SHA-256 Generate...",
+                _ => "SHA-512 Generate...",
+            },
+            Self::HashSelectionClipboard(a) => match a {
+                0 => "MD5 Generate from selection into clipboard",
+                1 => "SHA-1 Generate from selection into clipboard",
+                2 => "SHA-256 Generate from selection into clipboard",
+                _ => "SHA-512 Generate from selection into clipboard",
+            },
+            Self::HashFileClipboard(a) => match a {
+                0 => "MD5 Generate from files...",
+                1 => "SHA-1 Generate from files...",
+                2 => "SHA-256 Generate from files...",
+                _ => "SHA-512 Generate from files...",
+            },
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

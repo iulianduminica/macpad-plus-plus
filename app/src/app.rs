@@ -28,6 +28,9 @@ pub struct MacPadApp {
     pub full_screen: bool,
     pub show_post_it: bool,
     pub distraction_free: bool,
+    /// Notepad++'s Tools > hash dialog: which algorithm, and the text to hash.
+    pub hash_dialog: Option<u8>,
+    pub hash_input: String,
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
     pub active: usize,
@@ -284,6 +287,8 @@ impl MacPadApp {
             full_screen: false,
             show_post_it: false,
             distraction_free: false,
+            hash_dialog: None,
+            hash_input: String::new(),
             docs: Vec::new(),
             views: Vec::new(),
             active: 0,
@@ -1872,6 +1877,80 @@ impl MacPadApp {
     }
 
     /// Notepad++'s Always on Top.
+    /// The name of a hash algorithm, as upstream's menu spells it.
+    fn hash_name(alg: u8) -> &'static str {
+        match alg {
+            0 => "MD5",
+            1 => "SHA-1",
+            2 => "SHA-256",
+            _ => "SHA-512",
+        }
+    }
+
+    /// Notepad++'s "Generate from selection into clipboard".
+    fn hash_selection_to_clipboard(&mut self, ctx: &egui::Context, alg: u8) {
+        let Some(text) = self.selection_text() else {
+            self.status = i18n::t("hash.need_selection");
+            return;
+        };
+        let digest = macpad_core::hash::hash(alg, text.as_bytes());
+        ctx.copy_text(digest.clone());
+        self.status = i18n::trf("hash.selection_copied", &[("a", Self::hash_name(alg))]);
+    }
+
+    /// Notepad++'s "Generate from files...", against the active document's file.
+    /// Upstream opens a file picker; the active file is the one you are looking
+    /// at, and the digest is of the bytes on disk, not the buffer - which is the
+    /// point of a checksum.
+    fn hash_file_to_clipboard(&mut self, ctx: &egui::Context, alg: u8) {
+        let i = self.active;
+        let Some(path) = self.doc_file(i) else {
+            self.status = i18n::t("hash.need_file");
+            return;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let digest = macpad_core::hash::hash(alg, &bytes);
+                ctx.copy_text(digest.clone());
+                self.status = i18n::trf(
+                    "hash.file_copied",
+                    &[("a", Self::hash_name(alg)), ("n", &digest)],
+                );
+            }
+            Err(e) => self.status = i18n::trf("hash.file_failed", &[("e", &e.to_string())]),
+        }
+    }
+
+    /// The hash dialog: type text, see its digest, copy it.
+    fn hash_dialog(&mut self, ctx: &egui::Context) {
+        let Some(alg) = self.hash_dialog else {
+            return;
+        };
+        let mut open = true;
+        let digest = macpad_core::hash::hash(alg, self.hash_input.as_bytes());
+        egui::Window::new(i18n::trf("hash.title", &[("a", Self::hash_name(alg))]))
+            .id(egui::Id::new("hash_dialog"))
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("hash.text"));
+                    ui.text_edit_multiline(&mut self.hash_input);
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("hash.digest"));
+                    ui.label(egui::RichText::new(&digest).monospace());
+                    if ui.button(i18n::t("hash.copy")).clicked() {
+                        ctx.copy_text(digest.clone());
+                        self.status = i18n::trf("hash.copied", &[("a", Self::hash_name(alg))]);
+                    }
+                });
+            });
+        if !open {
+            self.hash_dialog = None;
+        }
+    }
+
     fn toggle_always_on_top(&mut self, ctx: &egui::Context) {
         self.always_on_top = !self.always_on_top;
         let level = if self.always_on_top {
@@ -1966,6 +2045,14 @@ impl MacPadApp {
     }
 
     /// The file on disk behind a document, if it has one.
+    /// The selected text of the active document, if there is a selection.
+    fn selection_text(&self) -> Option<String> {
+        let i = self.active;
+        let doc = self.docs.get(i)?;
+        let r = doc.selection()?;
+        (r.start != r.end).then(|| doc.rope.slice(r))
+    }
+
     fn doc_file(&self, i: usize) -> Option<PathBuf> {
         self.docs.get(i).and_then(|d| d.path.clone())
     }
@@ -4263,6 +4350,16 @@ impl MacPadApp {
                 });
                 ctx.request_repaint();
             }
+            Command::HashGenerate(a) => {
+                self.hash_dialog = Some(a);
+                // Pre-fill with the selection if there is one, which is the
+                // common case: you selected it because you wanted its hash.
+                if let Some(sel) = self.selection_text() {
+                    self.hash_input = sel;
+                }
+            }
+            Command::HashSelectionClipboard(a) => self.hash_selection_to_clipboard(ctx, a),
+            Command::HashFileClipboard(a) => self.hash_file_to_clipboard(ctx, a),
             Command::AlwaysOnTop => self.toggle_always_on_top(ctx),
             Command::ViewInBrowser => self.view_in_browser(),
             Command::CloneToOtherView => self.clone_to_other_view(),
@@ -5448,6 +5545,42 @@ impl MacPadApp {
                     // short top-level menu keeps them reachable, where a submenu at
                     // the bottom of the long Edit menu is off the screen.
                     ui.menu_button(i18n::t("menu.tools"), |ui| {
+                        // Upstream's Tools > MD5 / SHA-1 / SHA-256 / SHA-512,
+                        // each with Generate, Generate from files, and Generate
+                        // from selection into clipboard.
+                        ui.menu_button(i18n::t("hash.menu"), |ui| {
+                            for (alg, label) in [
+                                (0u8, "MD5"),
+                                (1u8, "SHA-1"),
+                                (2u8, "SHA-256"),
+                                (3u8, "SHA-512"),
+                            ] {
+                                ui.menu_button(label, |ui| {
+                                    item(
+                                        ui,
+                                        i18n::t("hash.generate"),
+                                        "",
+                                        cmds,
+                                        Command::HashGenerate(alg),
+                                    );
+                                    item(
+                                        ui,
+                                        i18n::t("hash.from_file"),
+                                        "",
+                                        cmds,
+                                        Command::HashFileClipboard(alg),
+                                    );
+                                    item(
+                                        ui,
+                                        i18n::t("hash.from_selection"),
+                                        "",
+                                        cmds,
+                                        Command::HashSelectionClipboard(alg),
+                                    );
+                                });
+                            }
+                        });
+                        ui.separator();
                         item(
                             ui,
                             i18n::t("conv.b64_encode"),
@@ -6506,6 +6639,8 @@ impl eframe::App for MacPadApp {
         self.status_bar(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
+        // Notepad++'s Tools > hash dialog.
+        self.hash_dialog(ctx);
         // Declared after the status bar so it stacks above it, as Notepad++'s
         // incremental search box sits above its status bar.
         self.incremental_bar(ctx);

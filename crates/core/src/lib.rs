@@ -22,6 +22,7 @@ pub mod edit;
 pub mod encoding;
 pub mod export;
 pub mod folding;
+pub mod hash;
 pub mod lineops;
 pub mod mark_styles;
 pub mod pdf;

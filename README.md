@@ -1363,6 +1363,48 @@ Verified live: Post-It opened as a floating window showing the document with its
 gutter; Distraction Free removed all three chrome strips; F11 filled the screen
 and the status bar said so.
 
+## Checksums: MD5, SHA-1, SHA-256, SHA-512
+
+Tools ▸ Checksum, with upstream's four algorithms and its three items each:
+**Generate…**, **Generate from files…**, **Generate from selection into clipboard**.
+
+**Generate…** opens a dialog with the text and its digest, updating as you type,
+with a Copy button. It pre-fills from the selection, because that is usually why
+you opened it. **Generate from files…** digests the bytes on disk, not the buffer —
+that is the point of a checksum — and says so in the status bar.
+
+The four algorithms are implemented in `crates/core/src/hash.rs`, not pulled from
+a crate: the crates are not in the offline registry this project builds against,
+and a hash is short, fully specified, and testable against published vectors.
+
+Getting the constants right was the work, and the bugs were quiet:
+
+**MD5's init vector had a typo.** `0x98ba_dcf` is `0x098badcf`, not `0x98badcfe`.
+A Rust `_` separator turned a transcription error into a wrong constant that
+looks plausible at a glance.
+
+**SHA-512's H(0)3 ends in `f1`, not `f0`.** The RFC says `a54ff53a5f1d36f1`. One
+nibble, and every SHA-512 digest was wrong at every input length.
+
+**A self-check derived from the definition caught one bug and was itself
+unreliable.** K[i] is the first 32 (64) bits of the fractional part of the cube
+root of the i-th prime, so the tables can be recomputed. With `f64` that is
+accurate for 32 bits and **not** for 64 — the derived value drifts by ~2^14. The
+check is kept with a 48-bit comparison for SHA-512, which is the strongest claim
+that derivation supports.
+
+**The published vectors are the authority, and an independent implementation is
+better than memory.** A cross-check test compares all four algorithms against
+`System.Security.Cryptography` at 0, 1, 111, 112, 128 and 129 bytes — the sizes
+that straddle a block boundary, where padding bugs live. The first expectations
+for those were written from memory and several were wrong; they are now read from
+the library.
+
+Verified live: SHA-256 of the selection went to the clipboard as
+`1cc0bc3f…`, which is exactly .NET's SHA-256 of `"hash me please\n"` (the
+selection is 15 bytes: 14 characters and the newline). The MD5 dialog showed
+`e355088e…` for the same text, again matching .NET.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
