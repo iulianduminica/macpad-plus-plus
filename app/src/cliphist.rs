@@ -1,3 +1,8 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The paste history: Notepad++'s Clipboard History plugin, built in.
 //!
 //! Every copy, cut and paste the editor puts on the clipboard is remembered, so

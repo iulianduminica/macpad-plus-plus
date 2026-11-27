@@ -499,6 +499,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         SetEol(_) => "set_eol",
         ShowSettings => "show_settings",
         Preferences => "preferences",
+        PrintPreview => "print_preview",
         About => "about",
         LineOp(i) => crate::linecommands::COMMANDS
             .get(i as usize)
@@ -716,6 +717,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ConvertToAnsi,
         ShowSettings,
         Preferences,
+        PrintPreview,
         About,
     ]
     .into_iter()

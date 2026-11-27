@@ -1,3 +1,8 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The macro recorder: Notepad++'s Macro menu.
 //!
 //! A macro is a list of steps. Notepad++ records keystrokes; recording the

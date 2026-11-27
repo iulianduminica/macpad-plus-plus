@@ -17,6 +17,9 @@
 #     wipe the buffer.
 param(
     [string]$Keys = "",
+    # "x,y,notches" — notches is the wheel amount, negative scrolls down. Used to
+    # reach the items at the foot of a long menu.
+    [string]$WheelAt = "",
     [string]$ClickAt = "",
     # "x,y" pairs clicked twice inside the double-click window. Two separate
     # ClickAt entries are ~500 ms apart, which is too slow to register.
@@ -165,6 +168,29 @@ foreach ($pair in $CtrlClickAt.Split("|")) {
     Start-Sleep -Milliseconds 120
     [Win32.Drive]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)       # Ctrl up
     Start-Sleep -Milliseconds 200
+}
+
+function Wheel-At([int]$x, [int]$y, [int]$notches) {
+    # MOUSEEVENTF_WHEEL is 0x0800; the delta is in wheel notches, and one notch
+    # is WHEEL_DELTA = 120. Scrolling down is negative.
+    [Win32.Drive]::SetCursorPos($rect.L + $x, $rect.T + $y) | Out-Null
+    Start-Sleep -Milliseconds 120
+    for ($n = 0; $n -lt [Math]::Abs($notches); $n++) {
+        # mouse_event's delta is declared UInt32. Windows PowerShell cannot cast a
+        # negative number to UInt32, so a down-notch is passed as the unsigned
+        # value whose bit pattern is -120: 2^32 - 120.
+        $delta = if ($notches -lt 0) { [uint32]4294967176 } else { [uint32]120 }
+        [Win32.Drive]::mouse_event(0x0800, 0, 0, $delta, 0) | Out-Null
+        Start-Sleep -Milliseconds 90
+    }
+    Start-Sleep -Milliseconds 200
+}
+
+# Runs after the function definitions above, so the helpers are in scope.
+foreach ($triple in $WheelAt.Split("|")) {
+    if (-not $triple.Trim()) { continue }
+    $xyz = $triple.Split(",")
+    Wheel-At ([int]$xyz[0].Trim()) ([int]$xyz[1].Trim()) ([int]$xyz[2].Trim())
 }
 
 function Double-Click-At([int]$x, [int]$y) {

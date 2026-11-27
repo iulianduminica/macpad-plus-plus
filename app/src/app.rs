@@ -50,6 +50,8 @@ pub struct MacPadApp {
     pub show_summary: bool,
     /// Notepad++'s Settings > Preferences dialog.
     pub show_preferences: bool,
+    /// Notepad++'s Print Preview window.
+    pub show_print_preview: bool,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
@@ -315,6 +317,7 @@ impl MacPadApp {
             projects: macpad_core::projects::ProjectPanels::default(),
             show_preferences: false,
             show_project: [false; 3],
+            show_print_preview: false,
             project_sel: [0; 3],
             project_file_sel: [0; 3],
             docs: Vec::new(),
@@ -2390,6 +2393,139 @@ impl MacPadApp {
             let _ = self.settings.save();
         }
     }
+    /// Notepad++'s Print Preview: the pages the printer will get.
+    ///
+    /// The point of a preview is to catch a bad page break before the paper does,
+    /// so this shows the real margins, the real header and footer, and the real
+    /// page numbers — not a stylised approximation.
+    fn print_preview(&mut self, ctx: &egui::Context) {
+        if !self.show_print_preview {
+            return;
+        }
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            self.show_print_preview = false;
+            return;
+        };
+        let title = doc
+            .path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| i18n::t("file.untitled"));
+        let raw: Vec<(usize, String)> = (0..doc.rope.line_count())
+            .map(|n| {
+                (
+                    n + 1,
+                    doc.rope
+                        .line_str(n)
+                        .map(|s| s.into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        let date = crate::printpreview::today();
+        // Measure, do not guess: the page height is what the window has, minus the
+        // header, the footer and the margins.
+        let line_h = self.opts.font_size * 1.35;
+        let avail = (ctx.screen_rect().height() - 260.0).max(120.0);
+        let per_page = (avail / line_h).floor() as usize;
+        let pages = crate::printpreview::paginate(
+            &raw,
+            per_page.max(1),
+            &title,
+            "$(FILE_NAME)   $(DATE)",
+            "-  $(PAGE_NUMBER) / $(N)  -",
+            &date,
+        );
+        let mut open = true;
+        egui::Window::new(i18n::t("print.preview_title"))
+            .id(egui::Id::new("print_preview"))
+            .open(&mut open)
+            .default_pos([60.0, 60.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("print.preview_print")).clicked() {
+                        self.show_print_preview = false;
+                        self.print_doc();
+                        ui.close();
+                    }
+                    ui.label(i18n::trf(
+                        "print.preview_pages",
+                        &[("n", &pages.len().to_string())],
+                    ));
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(ctx.screen_rect().height() - 220.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if pages.is_empty() {
+                            ui.label(i18n::t("export.empty"));
+                            return;
+                        }
+                        for page in &pages {
+                            // A page of paper: white, with a shadow, on the dark
+                            // background, so the margins are visible as margins.
+                            let frame = egui::Frame::new()
+                                .fill(egui::Color32::WHITE)
+                                .inner_margin(egui::Margin::symmetric(28, 22))
+                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_gray(170)))
+                                .corner_radius(2.0)
+                                .shadow(egui::Shadow {
+                                    offset: [0, 2],
+                                    blur: 12,
+                                    spread: 1,
+                                    color: egui::Color32::from_black_alpha(90),
+                                });
+                            frame.show(ui, |ui| {
+                                ui.set_width(620.0);
+                                ui.label(
+                                    egui::RichText::new(&page.header)
+                                        .color(egui::Color32::DARK_GRAY)
+                                        .size(self.opts.font_size * 0.9),
+                                );
+                                ui.separator();
+                                for (num, text) in &page.lines {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            egui::RichText::new(num.to_string())
+                                                .color(egui::Color32::from_gray(150))
+                                                .monospace()
+                                                .size(self.opts.font_size),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(if text.is_empty() {
+                                                " "
+                                            } else {
+                                                text.as_str()
+                                            })
+                                            .color(egui::Color32::BLACK)
+                                            .monospace()
+                                            .size(self.opts.font_size),
+                                        );
+                                    });
+                                }
+                                ui.separator();
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new(&page.footer)
+                                                .color(egui::Color32::DARK_GRAY)
+                                                .size(self.opts.font_size * 0.9),
+                                        );
+                                    },
+                                );
+                            });
+                            ui.add_space(14.0);
+                        }
+                    });
+            });
+        self.show_print_preview = open;
+    }
+
     fn import_style_theme(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("Style theme", &["xml"])
@@ -5091,6 +5227,7 @@ impl MacPadApp {
             Command::OpenAsCodepage(i) => self.open_as_codepage(i),
             Command::Preferences => self.show_preferences = true,
             Command::ReloadAsCodepage(i) => self.reload_as_codepage(i),
+            Command::PrintPreview => self.show_print_preview = true,
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
                 self.show_project[w] = !self.show_project[w];
@@ -5740,6 +5877,13 @@ impl MacPadApp {
                             ui.separator();
                             item(ui, i18n::t("export.print"), "Ctrl+P", cmds, Command::Print);
                             item(ui, i18n::t("export.print_now"), "", cmds, Command::PrintNow);
+                            item(
+                                ui,
+                                i18n::t("print.preview_menu"),
+                                "",
+                                cmds,
+                                Command::PrintPreview,
+                            );
                             ui.separator();
                             // Ours, not upstream's File menu: the export formats live
                             // outside the .rc menu, so they are grouped here rather than
@@ -7704,6 +7848,7 @@ impl eframe::App for MacPadApp {
         self.project_rename_box(ctx);
         self.char_range_dialog(ctx);
         self.preferences_dialog(ctx);
+        self.print_preview(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.
@@ -7826,10 +7971,18 @@ impl PaneOutcome {
 /// that is left turns that into a scrollable menu, which is what every native
 /// menu bar does.
 fn menu_body<R>(ui: &mut Ui, ctx: &egui::Context, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let _ = ctx;
     let top = ui.cursor().top();
-    let h = (ctx.screen_rect().height() - top - 12.0).max(120.0);
+    // `available_height` is what the popup has actually been given. The screen
+    // rect is the whole display, so on a maximised desktop a 759 px window was
+    // handed room for a ~1350 px menu: the menu ran past the bottom of the window
+    // and its scroll bar landed off-screen, which made the items below the fold
+    // unreachable. Asking the popup for its own height makes it scroll.
+    let h = ui
+        .available_height()
+        .min((ctx.screen_rect().height() - top - 12.0).max(120.0));
     egui::ScrollArea::vertical()
-        .max_height(h)
+        .max_height(h.max(120.0))
         .show(ui, add)
         .inner
 }

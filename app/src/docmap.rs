@@ -1,3 +1,8 @@
+// MacPad++ — a modern text editor, rewritten in Rust.
+// Copyright (C) 2026 MacPad++ contributors
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The Document Map: a miniature of the whole file, with the visible window
 //! marked on it, that you click to scroll.
 //!

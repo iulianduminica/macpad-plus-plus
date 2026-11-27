@@ -1630,6 +1630,38 @@ Verified live: toggled Word wrap, confirmed `word_wrap = true` in settings.toml,
 restarted the app, and the checkbox is still ticked with font size 14.0 and tab
 width 4 intact.
 
+## Print Preview
+
+File ▸ **Print Preview...** shows the pages the printer will get: a white page
+with real margins, the header `macpad-preview.txt  2026-11-27`, the line numbers,
+and the footer `- 3 / 4 -`. A 91-line document reports **4 pages**, and the
+preview scrolls through all of them.
+
+Upstream's `$(FILE_NAME)`, `$(PAGE_NUMBER)`, `$(N)` and `$(DATE)` fields are
+substituted by `fill_fields`. **A field we do not know expands to nothing rather
+than to a guess** — the user sees the gap in the preview, which is their problem
+to notice, instead of a value we invented. An unterminated `$(` is left as literal
+text, because swallowing the rest of the line would silently eat what the user
+typed.
+
+The preview and the print output are built from the **same pagination**, so they
+cannot disagree. If they could, the preview would be a lie.
+
+**`today()` is Howard Hinnant's `civil_from_days`**, so the app does not gain a
+date library for one string. The first version used the wrong epoch constant and
+printed **year 57**. The test that caught it checks fixed days against dates read
+from .NET — the epoch, the day before it, 1970-03-01, 2000-02-29 (a leap year,
+divisible by 400) and 2100-02-28 (not a leap year, divisible by 100).
+
+**A long menu was unreachable, and this item exposed it.** `menu_body` capped the
+menu at the *screen* height, not the window's. On a 3440x1440 display a 759 px
+window was given room for a ~1350 px menu: it ran past the bottom of the window
+and its scroll bar landed off-screen, so every item below the fold — Print
+Preview, Export, Exit — **could not be clicked at all**. The cap now asks the
+popup for its own available height, and the menu scrolls.
+
+Verified live by scrolling the File menu to Print Preview and opening it.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
