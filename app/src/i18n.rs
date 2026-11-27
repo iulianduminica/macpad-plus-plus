@@ -442,6 +442,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ("style.saved", "Style settings saved"),
     ("export.html", "Export to HTML..."),
     ("export.rtf", "Export to RTF..."),
+    ("export.pdf", "Export to PDF..."),
+    ("export.pdf_done", "Wrote {c} bytes of PDF."),
     ("export.print", "Print..."),
     ("export.empty", "There is nothing to export."),
     ("export.done", "Wrote {n} ({c} bytes)"),

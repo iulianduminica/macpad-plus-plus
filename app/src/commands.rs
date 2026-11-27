@@ -82,6 +82,7 @@ pub enum Command {
     ToggleBookmark,
     // ---- Notepad++'s File > Export / Print ----
     ExportHtml,
+    ExportPdf,
     ExportRtf,
     Print,
     /// Notepad++'s clipboard history.
@@ -271,6 +272,7 @@ impl fmt::Display for Command {
             Self::ToggleBookmark => "Toggle Bookmark",
             Self::ExportHtml => "Export to HTML...",
             Self::ExportRtf => "Export to RTF...",
+            Self::ExportPdf => "Export to PDF...",
             Self::Print => "Print...",
             Self::ShowClipboardHistory => "Paste from History...",
             Self::InsertCharacter => "Insert Character...",

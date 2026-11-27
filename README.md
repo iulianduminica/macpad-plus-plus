@@ -991,6 +991,36 @@ reordering it, so the index was already correct. Remapping it jumped the user
 from `Mid.txt` to `alpha.rs` on a sort. The screenshot caught it; the unit tests
 would not have, because it is about the relationship between two containers.
 
+## Export to PDF
+
+**File ▸ Export to PDF…**, next to HTML and RTF. Like Notepad++ it opens only a
+save dialog — the page is built from the current font size and theme, on A4,
+with the syntax colours kept.
+
+The writer is `macpad_core::pdf`, and it is hand-rolled on purpose: a PDF is a
+plain-text object graph with a byte-offset table at the end, and the whole file
+is under 3 KB for a screen of code. The parts that are easy to get wrong:
+
+- **The cross-reference table is computed from the bytes as they are emitted**,
+  not from the string. The header deliberately contains four non-ASCII bytes
+  (the PDF spec asks for them so tools can tell a binary file from text), which
+  makes the file invalid UTF-8 — so any offset measured on a string view of it
+  is wrong. The tests read bytes for exactly this reason.
+- **Text is written in WinAnsi, one byte per character.** The first version
+  wrote UTF-8, so `é` went out as `C3 A9` and every reader showed `Ã©`.
+  Characters outside Latin-1 become `?`, which is what a fixed-pitch code font
+  can show anyway.
+- **`\` must be doubled** inside a literal string: `\d` is an octal escape in
+  PDF, so a lone backslash in source code silently corrupts the text after it.
+- **Bold and italic pick `/F2` and `/F3`** (Courier-Bold, Courier-Oblique);
+  Courier is one of the 14 fonts every reader must have, which is why the
+  export embeds no font file and stays tiny.
+
+Verified live: exporting a Rust file produced a 2,989-byte PDF whose `startxref`
+offset points exactly at the `xref` keyword, with 8 objects, one page, the three
+Courier fonts, and the source text present — split at token boundaries, because
+`fn` and `main` are different colour runs and so are different `Tj` operators.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

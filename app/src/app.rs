@@ -670,6 +670,82 @@ impl MacPadApp {
 
     /// Notepad++'s File ▸ Export to HTML… / Export to RTF…: the file keeps the
     /// colours the editor shows.
+    /// Notepad++'s File > Export to PDF…: the file as it looks, on A4 pages,
+    /// with the syntax colours kept. Like upstream, it opens only a save dialog
+    /// - the page is built from the current font size and theme.
+    fn export_pdf(&mut self) {
+        let i = self.active;
+        let title = self
+            .docs
+            .get(i)
+            .and_then(|d| {
+                d.path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| i18n::t("file.untitled"));
+        let segs = self.styled_segments(i);
+        if segs.is_empty() {
+            self.status = i18n::t("export.empty");
+            return;
+        }
+        // The export segments are one flat run with newlines inside; the PDF
+        // writer wants one vector of segments per line.
+        let base = self.engine.plain_color();
+        let mut lines: Vec<Vec<macpad_core::pdf::Seg>> = Vec::new();
+        let mut cur: Vec<macpad_core::pdf::Seg> = Vec::new();
+        for s in segs {
+            if s.text == "\n" {
+                lines.push(std::mem::take(&mut cur));
+                continue;
+            }
+            // A segment in the plain text colour is left as `None` so the PDF
+            // uses its own ink: the dark theme's light grey, which is what the
+            // reader shows on a white page.
+            let fg = if s.fg == base {
+                None
+            } else {
+                Some((s.fg[0], s.fg[1], s.fg[2]))
+            };
+            cur.push(macpad_core::pdf::Seg {
+                text: s.text,
+                fg,
+                bold: s.bold,
+                italic: s.italic,
+            });
+        }
+        lines.push(cur);
+        // Pixels to points, the unit PDF measures in.
+        let font_size = (self.opts.font_size * 0.75).clamp(6.0, 24.0);
+        let bytes = macpad_core::pdf::document(
+            &title,
+            &lines,
+            font_size,
+            macpad_core::pdf::A4_W,
+            macpad_core::pdf::A4_H,
+            40.0,
+        );
+        let stem = title.rsplit_once('.').map(|(s, _)| s).unwrap_or(&title);
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t("export.pdf"))
+            .set_file_name(format!("{stem}.pdf"))
+            .add_filter("PDF", &["pdf"])
+            .save_file()
+        else {
+            return;
+        };
+        match std::fs::write(&path, bytes) {
+            Ok(()) => {
+                let n = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                self.status = i18n::trf("export.pdf_done", &[("c", &n.to_string())]);
+            }
+            Err(e) => {
+                self.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]);
+            }
+        }
+    }
+
     fn export_doc(&mut self, as_html: bool) {
         let i = self.active;
         let title = self
@@ -2963,6 +3039,7 @@ impl MacPadApp {
             }
             Command::ExportHtml => self.export_doc(true),
             Command::ExportRtf => self.export_doc(false),
+            Command::ExportPdf => self.export_pdf(),
             Command::Print => self.print_doc(),
             Command::StyleConfigurator => {
                 self.style_list = self.engine.styles();
@@ -3752,6 +3829,7 @@ impl MacPadApp {
                     item(ui, i18n::t("export.print"), "Ctrl+P", cmds, Command::Print);
                     item(ui, i18n::t("export.html"), "", cmds, Command::ExportHtml);
                     item(ui, i18n::t("export.rtf"), "", cmds, Command::ExportRtf);
+                    item(ui, i18n::t("export.pdf"), "", cmds, Command::ExportPdf);
                     ui.separator();
                     item(ui, i18n::t("file.save"), "Ctrl+S", cmds, Command::Save);
                     item(
