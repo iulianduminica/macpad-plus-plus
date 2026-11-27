@@ -27,8 +27,8 @@ IDM_EDIT_CLIPBOARDHISTORY_PANEL	impl	ShowClipboardHistory
 IDM_EDIT_COLUMNMODE	impl	ColumnEditor	
 IDM_EDIT_COLUMNMODETIP	impl	ColumnEditor	The menu item with the explanatory tooltip; same command.
 IDM_EDIT_COPY	impl	Copy	
-IDM_EDIT_COPY_ALL_NAMES	gap		Copy the file names of every open document.
-IDM_EDIT_COPY_ALL_PATHS	gap		Copy the full paths of every open document.
+IDM_EDIT_COPY_ALL_NAMES	impl	CopyAllNames	Closed by the parity audit.
+IDM_EDIT_COPY_ALL_PATHS	impl	CopyAllPaths	Closed by the parity audit.
 IDM_EDIT_COPY_BINARY	impl	CopyBinary	
 IDM_EDIT_CURRENTDIRTOCLIP	impl	copy_directory	
 IDM_EDIT_CUT	impl	Cut	

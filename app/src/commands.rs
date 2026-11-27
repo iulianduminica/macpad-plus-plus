@@ -190,6 +190,10 @@ pub enum Command {
     CopyStyledText(usize),
     ClearAllStyles,
     CopyStyledTextAll,
+    /// Notepad++'s "Copy All Filenames" / "Copy All File Paths": every open
+    /// document, one per line, in tab order.
+    CopyAllNames,
+    CopyAllPaths,
     /// Notepad++'s Window menu: the document list, the Windows dialog, the
     /// sort orders, and the most-recently-used list.
     DocList,
@@ -464,6 +468,8 @@ impl fmt::Display for Command {
             Self::CopyStyledText(_) => "Copy Styled Text",
             Self::ClearAllStyles => "Clear all Styles",
             Self::CopyStyledTextAll => "Copy Styled Text, All Styles",
+            Self::CopyAllNames => "Copy All Filenames",
+            Self::CopyAllPaths => "Copy All File Paths",
             Self::DocList => "Document List",
             Self::WindowDialog => "Windows...",
             Self::SortDocs(_) => "Sort By",

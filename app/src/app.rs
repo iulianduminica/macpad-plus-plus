@@ -5244,6 +5244,39 @@ impl MacPadApp {
                     self.status = i18n::t("style.copied");
                 }
             }
+            Command::CopyAllNames | Command::CopyAllPaths => {
+                let names = matches!(cmd, Command::CopyAllNames);
+                // Tab order, not sorted: the point is to paste a list that
+                // matches what the user is looking at. Documents with no path are
+                // skipped, because an unsaved buffer has no name to copy and a
+                // blank line in the middle of the list reads as a missing file.
+                let text: String = self
+                    .docs
+                    .iter()
+                    .filter_map(|d| d.path.as_ref())
+                    .map(|p| {
+                        if names {
+                            p.file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default()
+                        } else {
+                            p.display().to_string()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if text.is_empty() {
+                    self.status = i18n::t("clipboard.no_paths");
+                } else {
+                    let n = text.lines().count();
+                    ctx.copy_text(text.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(text.clone());
+                    }
+                    self.remember_clip(&text);
+                    self.status = i18n::trf("clipboard.copied_paths", &[("n", &n.to_string())]);
+                }
+            }
             Command::DocList => {
                 self.show_doc_list = !self.show_doc_list;
                 ctx.request_repaint();
@@ -6523,6 +6556,27 @@ impl MacPadApp {
                                             accel,
                                             cmds,
                                             Command::LineOp(i as u16),
+                                        );
+                                    }
+                                    // Notepad++'s "Copy All Filenames" and "Copy
+                                    // All File Paths" list every open document,
+                                    // so they are not line operations on this one
+                                    // and cannot come from that table.
+                                    if group == crate::linecommands::Group::Clipboard {
+                                        ui.separator();
+                                        item(
+                                            ui,
+                                            i18n::t("edit.copy_all_names"),
+                                            "",
+                                            cmds,
+                                            Command::CopyAllNames,
+                                        );
+                                        item(
+                                            ui,
+                                            i18n::t("edit.copy_all_paths"),
+                                            "",
+                                            cmds,
+                                            Command::CopyAllPaths,
                                         );
                                     }
                                 });
