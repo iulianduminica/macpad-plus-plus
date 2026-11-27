@@ -1810,6 +1810,36 @@ count the dashes, not assume one, because the glued value is sliced from the
 original argument: assuming one made `--plugin-report C:\plugs` yield the value
 `"t"`. `-L42` and `-FMySecret` keep working at either dash count.
 
+## Reading the .rc file
+
+`crates/core/src/rcfile.rs` parses a Windows `.rc` resource script.
+
+The reason it exists is that **`Notepad_plus.rc` is the authority on parity**. When
+the question is "does Notepad++ have this command, what is it called, and where in
+the menu does it live", the answer is in that file, not in a screenshot. Most of
+the parity work in this repository cited a line number from it.
+
+It reads the top-level statements — `ICON`, `BITMAP`, `CURSOR`, `DIALOG`/`DIALOGEX`,
+`MENU`, `ACCELERATOR`, `VERSIONINFO`, `TOOLBAR`, `RCDATA`, `STRINGTABLE` — with
+their symbolic names and quoted values. It is not a resource compiler: it does not
+evaluate the preprocessor and does not resolve numeric IDs, because the parity
+questions are about names and labels.
+
+Three details are what make it read the real file and not an idea of it:
+
+**Comment stripping tracks quotes.** `IDI_JESUISCHARLIE ICON "..."` is commented
+out in the real file and must not be reported as a resource; and a path containing
+`//` must not be read as a comment.
+
+**BEGIN/END nesting is tracked.** The lines inside a dialog are control definitions.
+Reading them as resources would report a `PUSHBUTTON` as a top-level entry.
+
+**A truncated file must not swallow the rest.** Builds get interrupted.
+
+The test suite parses the **real** `Notepad_plus.rc` and asserts the application
+icon `IDI_M30ICON` is found, at least 10 dialogs, and at least one menu — so the
+reader is checked against the file it is for, not only against a sample I wrote.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

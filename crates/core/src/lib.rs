@@ -31,6 +31,7 @@ pub mod mark_styles;
 pub mod oem;
 pub mod pdf;
 pub mod projects;
+pub mod rcfile;
 pub mod rope;
 pub mod runner;
 pub mod styletheme;
