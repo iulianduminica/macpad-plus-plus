@@ -953,7 +953,18 @@ pub fn show(
                 _ => {}
             }
         }
-        ui.output_mut(|o| o.cursor_icon = CursorIcon::Text);
+        // The text cursor belongs to the editor, not to the window. This used to
+        // be unconditional inside `if focused`, so a focused editor painted the
+        // I-beam over the tab strip, the menus and the status bar - which is why
+        // the tab close box and the "+" did not feel like buttons: the cursor
+        // never changed over them, because the editor had already claimed it for
+        // the whole frame.
+        let over_editor = ui
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| rect.contains(p));
+        if over_editor {
+            ui.output_mut(|o| o.cursor_icon = CursorIcon::Text);
+        }
     }
 
     // ---- caret blink ----------------------------------------------------

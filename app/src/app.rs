@@ -3495,34 +3495,47 @@ impl MacPadApp {
                     ui.painter()
                         .rect_filled(rect, TAB_RADIUS, hover_fill.linear_multiply(0.5));
                 }
-                if body.clicked() {
-                    out.select = Some(*doc);
-                }
+                let body_clicked = body.clicked();
                 body.on_hover_text(if *modified {
                     i18n::t("tip.unsaved")
                 } else {
                     name.clone()
-                });
+                })
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if body_clicked {
+                    out.select = Some(*doc);
+                }
 
                 // --- the label, drawn on top of the background
-                let ty = rect.center().y - galley.size().y / 2.0;
-                // The active label is the strongest text in the strip; the inactive ones sit
-                // back. `galley` takes the colour at paint time, so one layout serves both.
+                // The active label is the strongest text in the strip; the inactive
+                // ones sit back. `galley` takes the colour at paint time, so one
+                // layout serves both.
                 let label_color = if active {
                     ui.visuals().strong_text_color()
                 } else {
                     text_color
                 };
+                let ty = rect.center().y - galley.size().y / 2.0;
+                // The baseline inside the galley, from the first glyph: a Row exposes
+                // no ascent, and glyph positions are already relative to the baseline.
+                let baseline_in = galley
+                    .rows
+                    .first()
+                    .and_then(|r| r.glyphs.first())
+                    .map_or(0.0, |g| g.pos.y);
+                let baseline = ty + baseline_in;
                 ui.painter()
                     .galley(egui::pos2(rect.min.x + TAB_PAD_L, ty), galley, label_color);
 
                 // --- the close glyph, inside the same rect. An unsaved document
                 // shows a dot rather than a cross, so the state is visible at a
                 // glance; clicking it still closes, and the app prompts to save.
-                let close_rect = egui::Rect::from_min_size(
-                    egui::pos2(rect.max.x - TAB_PAD_R - TAB_CLOSE, rect.center().y - 9.0),
-                    egui::vec2(TAB_CLOSE, 18.0),
-                );
+                //
+                // It is painted as text on the label's baseline, not laid out as a
+                // button's contents. A `Button` centres its text in its own box, and
+                // the box is a fixed 18 px tall, so the cross sat at a different
+                // height from the file name it belongs to - the two read as separate
+                // things on the tab. Sharing the baseline makes them one line.
                 let glyph = if *modified { "\u{25cf}" } else { "\u{00d7}" };
                 let glyph_color = if *modified {
                     accent
@@ -3531,14 +3544,35 @@ impl MacPadApp {
                 } else {
                     dim
                 };
+                let glyph_galley =
+                    ui.painter()
+                        .layout_no_wrap(glyph.to_string(), font_id.clone(), glyph_color);
+                let glyph_ascent = glyph_galley
+                    .rows
+                    .first()
+                    .and_then(|r| r.glyphs.first())
+                    .map_or(0.0, |g| g.pos.y);
+                let close_rect = egui::Rect::from_min_size(
+                    egui::pos2(rect.max.x - TAB_PAD_R - TAB_CLOSE, rect.center().y - 9.0),
+                    egui::vec2(TAB_CLOSE, 18.0),
+                );
+                let glyph_pos = egui::pos2(
+                    close_rect.center().x - glyph_galley.size().x / 2.0,
+                    baseline - glyph_ascent,
+                );
+                // The click target is invisible and covers the whole slot, so the
+                // hit area is a comfortable 18 px square and not the glyph's ink.
                 let close = ui.put(
                     close_rect,
-                    egui::Button::new(RichText::new(glyph).size(13.0).color(glyph_color))
+                    egui::Button::new("")
                         .frame(false)
                         .min_size(egui::vec2(TAB_CLOSE, 18.0)),
                 );
+                ui.painter().galley(glyph_pos, glyph_galley, glyph_color);
                 let close_clicked = close.clicked();
-                close.on_hover_text(i18n::t("tip.close_file"));
+                close
+                    .on_hover_text(i18n::t("tip.close_file"))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if close_clicked {
                     out.close = Some(*doc);
                 }
@@ -3556,7 +3590,8 @@ impl MacPadApp {
                     .corner_radius(TAB_RADIUS),
             );
             let plus_clicked = plus.clicked();
-            plus.on_hover_text(i18n::t("tip.new_file"));
+            plus.on_hover_text(i18n::t("tip.new_file"))
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
             if plus_clicked {
                 out.new = true;
             }
