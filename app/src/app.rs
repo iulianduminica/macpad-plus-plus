@@ -4074,6 +4074,27 @@ impl MacPadApp {
                     None => self.status = i18n::t("binary.not_hex"),
                 }
             }
+            Command::FoldLevel(n) => {
+                let i = self.active;
+                self.views[i].fold.fold_to_level(n);
+                self.status = i18n::trf("fold.level", &[("n", &n.to_string())]);
+            }
+            Command::UnfoldLevel(n) => {
+                let i = self.active;
+                self.views[i].fold.unfold_to_level(n);
+                self.status = i18n::trf("unfold.level", &[("n", &n.to_string())]);
+            }
+            Command::FoldCurrentLevel => {
+                let i = self.active;
+                let line = self
+                    .docs
+                    .get(i)
+                    .map(|d| d.rope.offset_to_line_col(d.caret).line)
+                    .unwrap_or(0);
+                let n = self.views[i].fold.fold_level_at(line) + 1;
+                self.views[i].fold.fold_to_level(n);
+                self.status = i18n::trf("fold.current_level", &[("n", &n.to_string())]);
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -5372,6 +5393,31 @@ impl MacPadApp {
                             cmds,
                             Command::UnfoldAll,
                         );
+                        // Upstream's Fold Level 1..8 and Unfold Level 1..8.
+                        item(
+                            ui,
+                            i18n::t("view.fold_current"),
+                            "",
+                            cmds,
+                            Command::FoldCurrentLevel,
+                        );
+                        for (key, mk) in [
+                            (
+                                "view.fold_level",
+                                (|n| Command::FoldLevel(n)) as fn(usize) -> Command,
+                            ),
+                            (
+                                "view.unfold_level",
+                                (|n| Command::UnfoldLevel(n)) as fn(usize) -> Command,
+                            ),
+                        ] {
+                            ui.menu_button(i18n::t(key), |ui| {
+                                for n in 1..=8usize {
+                                    let label = n.to_string();
+                                    item(ui, label, "", cmds, mk(n));
+                                }
+                            });
+                        }
                         ui.separator();
                         let mut wrap = self.opts.wrap;
                         ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));

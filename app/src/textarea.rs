@@ -141,6 +141,40 @@ impl FoldState {
         self.folded.clear();
         self.hidden.clear();
     }
+
+    /// Notepad++'s Fold Level N. Folds every block whose header sits at level
+    /// `n - 1` or deeper, so level 1 folds everything and level 8 leaves the
+    /// shallow structure open. `levels` is 0-based, the menu is 1-based.
+    pub fn fold_to_level(&mut self, n: usize) {
+        let at_least = n.saturating_sub(1);
+        for h in macpad_core::folding::foldable(&self.levels) {
+            if self.level_at(h) >= at_least {
+                self.folded.insert(h);
+            }
+        }
+        self.rebuild();
+    }
+
+    /// Notepad++'s Unfold Level N: the inverse, opening every block at that
+    /// depth or deeper.
+    pub fn unfold_to_level(&mut self, n: usize) {
+        let at_least = n.saturating_sub(1);
+        // A local copy so the retain does not borrow self while mutating it.
+        let levels = self.levels.clone();
+        self.folded
+            .retain(|h| (levels.get(*h).copied().unwrap_or(0) as usize) < at_least);
+        self.rebuild();
+    }
+
+    /// The fold level of one line, as a plain number. `levels` is stored as u8.
+    fn level_at(&self, line: usize) -> usize {
+        self.levels.get(line).copied().unwrap_or(0) as usize
+    }
+
+    /// The deepest header at or above the caret, for Fold Current Level.
+    pub fn fold_level_at(&self, line: usize) -> usize {
+        self.level_at(line)
+    }
 }
 
 /// The bracket pair for the caret, as document offsets.

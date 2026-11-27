@@ -274,6 +274,11 @@ pub enum Command {
     CopyBinary,
     CutBinary,
     PasteBinary,
+    /// Notepad++'s View > Fold Level 1..8 and Unfold Level 1..8.
+    FoldLevel(usize),
+    UnfoldLevel(usize),
+    /// Notepad++'s View > Fold Current Level.
+    FoldCurrentLevel,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -449,6 +454,9 @@ impl fmt::Display for Command {
             Self::CopyBinary => "Copy Binary Content",
             Self::CutBinary => "Cut Binary Content",
             Self::PasteBinary => "Paste Binary Content",
+            Self::FoldLevel(_) => "Fold Level",
+            Self::UnfoldLevel(_) => "Unfold Level",
+            Self::FoldCurrentLevel => "Fold Current Level",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

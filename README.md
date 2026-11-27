@@ -1234,6 +1234,23 @@ Verified live, by state rather than by screenshot:
 - Column mode: the anchor was set, the arrows extended a rectangle across two
   lines, and the status bar said so.
 
+## Fold levels 1 to 8
+
+**View ▸ Fold Level 1–8, Unfold Level 1–8, Fold Current Level**, next to Fold All
+and Unfold All, as upstream lays them out.
+
+A level is the block's depth, so **level 1 folds everything and level 8 leaves
+the shallow structure open**. The menu is 1-based and the level table is 0-based;
+the conversion is one `saturating_sub(1)` in one place, which is the whole
+interface between the two conventions.
+
+Folding is independent of Hide Lines: a line is hidden if either source hides
+it, and each command clears only its own table.
+
+Verified live: on a three-deep nested block, Fold Level 1 collapsed the body,
+drew the fold triangle on the header, kept the surviving lines numbered 1, 6, 7,
+8, and left the file unmodified on disk.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

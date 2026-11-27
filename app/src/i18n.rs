@@ -916,6 +916,12 @@ const ENGLISH: &[(&str, &str)] = &[
     ("binary.copied", "Copied the selection as hex."),
     ("binary.pasted", "Pasted the bytes."),
     ("binary.not_hex", "The clipboard is not a hex dump."),
+    ("view.fold_level", "Fold Level"),
+    ("view.unfold_level", "Unfold Level"),
+    ("fold.level", "Folded to level {n}."),
+    ("unfold.level", "Unfolded to level {n}."),
+    ("view.fold_current", "Fold Current Level"),
+    ("fold.current_level", "Folded the level {n} blocks."),
     ("dlg.close", "Close"),
     (
         "about.tagline",
