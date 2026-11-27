@@ -71,6 +71,103 @@ impl Pane {
         }
         true
     }
+
+    // ---- Tab navigation ----
+    //
+    // Notepad++'s View > Tab menu. These move the active position within this
+    // pane's own tab order, which is what makes them correct in a split: "next
+    // tab" in the left pane must not jump to the right pane's document.
+
+    /// Activate the next tab, wrapping at the end.
+    pub fn activate_next(&mut self) -> bool {
+        if self.docs.len() < 2 {
+            return false;
+        }
+        self.active = (self.active + 1) % self.docs.len();
+        true
+    }
+
+    /// Activate the previous tab, wrapping at the start.
+    pub fn activate_prev(&mut self) -> bool {
+        if self.docs.len() < 2 {
+            return false;
+        }
+        self.active = (self.active + self.docs.len() - 1) % self.docs.len();
+        true
+    }
+
+    /// Activate the first tab.
+    pub fn activate_first(&mut self) -> bool {
+        if self.docs.is_empty() || self.active == 0 {
+            return false;
+        }
+        self.active = 0;
+        true
+    }
+
+    /// Activate the last tab.
+    pub fn activate_last(&mut self) -> bool {
+        let last = self.docs.len().saturating_sub(1);
+        if self.docs.is_empty() || self.active == last {
+            return false;
+        }
+        self.active = last;
+        true
+    }
+
+    /// Activate the tab at position `n` (0-based).
+    pub fn activate_nth(&mut self, n: usize) -> bool {
+        if n >= self.docs.len() || self.active == n {
+            return false;
+        }
+        self.active = n;
+        true
+    }
+
+    /// Swap the active tab one place toward the start, staying active on the
+    /// same document. This is the reorder, not the navigation.
+    pub fn move_backward(&mut self) -> bool {
+        if self.active == 0 || self.active >= self.docs.len() {
+            return false;
+        }
+        self.docs.swap(self.active, self.active - 1);
+        self.active -= 1;
+        true
+    }
+
+    /// Swap the active tab one place toward the end.
+    pub fn move_forward(&mut self) -> bool {
+        let last = self.docs.len().saturating_sub(1);
+        if self.active >= last {
+            return false;
+        }
+        self.docs.swap(self.active, self.active + 1);
+        self.active += 1;
+        true
+    }
+
+    /// Move the active tab to the start of the strip.
+    pub fn move_to_start(&mut self) -> bool {
+        if self.active == 0 || self.active >= self.docs.len() {
+            return false;
+        }
+        let doc = self.docs.remove(self.active);
+        self.docs.insert(0, doc);
+        self.active = 0;
+        true
+    }
+
+    /// Move the active tab to the end of the strip.
+    pub fn move_to_end(&mut self) -> bool {
+        let last = self.docs.len().saturating_sub(1);
+        if self.active >= last {
+            return false;
+        }
+        let doc = self.docs.remove(self.active);
+        self.docs.push(doc);
+        self.active = self.docs.len() - 1;
+        true
+    }
 }
 
 /// The split state. `right` is `None` while the view is not split.
@@ -465,6 +562,70 @@ mod tests {
         // adopting it would orphan every restored document.
         assert!(!Split::default().covers(2));
         assert!(Split::default().covers(0));
+    }
+
+    #[test]
+    fn tab_navigation_walks_the_pane_and_wraps() {
+        let mut p = Pane {
+            docs: vec![10, 11, 12],
+            active: 0,
+        };
+        assert!(p.activate_next());
+        assert_eq!(p.current(), Some(11));
+        assert!(p.activate_next());
+        assert!(p.activate_next(), "the last step wraps to the start");
+        assert_eq!(p.active, 0);
+        assert!(p.activate_prev(), "and back wraps to the end");
+        assert_eq!(p.current(), Some(12));
+        assert!(p.activate_first());
+        assert_eq!(p.current(), Some(10));
+        assert!(p.activate_last());
+        assert_eq!(p.current(), Some(12));
+        assert!(p.activate_nth(1));
+        assert_eq!(p.current(), Some(11));
+    }
+
+    #[test]
+    fn tab_navigation_reports_no_change_when_there_is_nothing_to_do() {
+        // The status line is only written when these return true, so a false
+        // here is "nothing happened", not "it broke".
+        let mut one = Pane {
+            docs: vec![7],
+            active: 0,
+        };
+        assert!(!one.activate_next(), "one tab has no next");
+        assert!(!one.activate_prev());
+        assert!(!one.activate_first(), "already first");
+        assert!(!one.activate_last(), "one tab is also the last");
+        assert!(!one.activate_nth(0), "already that tab");
+        assert!(!one.activate_nth(5), "no such tab");
+        let mut empty: Pane = Pane::default();
+        assert!(!empty.activate_next());
+        assert!(!empty.activate_first());
+        assert!(!empty.move_forward());
+    }
+
+    #[test]
+    fn moving_a_tab_reorders_it_and_stays_on_the_same_document() {
+        // The distinction that matters: navigation changes which tab is active,
+        // moving changes the order. Neither may lose the document you are on.
+        let mut p = Pane {
+            docs: vec![10, 11, 12],
+            active: 1,
+        };
+        assert!(p.move_backward());
+        assert_eq!(p.docs, vec![11, 10, 12], "the order changed");
+        assert_eq!(p.current(), Some(11), "and the same document is active");
+        assert!(p.move_forward());
+        assert_eq!(p.docs, vec![10, 11, 12]);
+        assert_eq!(p.current(), Some(11));
+        assert!(p.move_to_end());
+        assert_eq!(p.docs, vec![10, 12, 11]);
+        assert_eq!(p.current(), Some(11));
+        assert!(p.move_to_start());
+        assert_eq!(p.docs, vec![11, 10, 12]);
+        assert_eq!(p.current(), Some(11));
+        assert!(!p.move_to_start(), "already at the start");
     }
 
     #[test]

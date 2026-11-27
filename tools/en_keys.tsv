@@ -1,0 +1,768 @@
+menu.file	File
+menu.edit	Edit
+menu.view	View
+menu.language	Language
+menu.encoding	Encoding
+menu.search	Search
+menu.settings	Settings
+menu.window	Window
+window.doc_list	Document List
+window.dialog	Windows…
+window.sort_by	Sort By
+window.recent	Recent Window
+window.activate	Activate
+window.sorted	Documents sorted.
+window.sort_name_az	Name A to Z
+window.sort_name_za	Name Z to A
+window.sort_path_az	Path A to Z
+window.sort_path_za	Path Z to A
+window.sort_type_az	Type A to Z
+window.sort_type_za	Type Z to A
+window.sort_size_asc	Content Length Ascending
+window.sort_size_desc	Content Length Descending
+window.sort_date_asc	Modified Time Ascending
+window.sort_date_desc	Modified Time Descending
+menu.help	?
+file.new	New
+file.open	Open...
+file.open_recent	Open Recent
+file.save	Save
+file.save_as	Save As...
+file.save_all	Save All
+file.reload	Reload from Disk
+dlg.disk_title	File changed on disk
+dlg.disk_body	{name} was changed by another program. Reload it and lose your edits?
+dlg.reload	Reload
+dlg.keep	Keep my edits
+msg.reloaded	Reloaded {n} file{n?s} changed on disk
+msg.reload_failed	Could not reload: {error}
+msg.reload_no_path	Nothing to reload: no file yet
+file.close	Close
+file.exit	Exit
+file.untitled	Untitled
+edit.undo	Undo
+edit.join_lines	Join Lines
+edit.split_lines	Split Lines
+edit.transpose_lines	Transpose Lines
+edit.blank_above	Insert Empty Line Above
+edit.blank_below	Insert Empty Line Below
+edit.trim_trailing	Trim Trailing Space
+edit.trim_leading	Trim Leading Space
+edit.trim_both	Trim Leading and Trailing Space
+edit.trim_all	Trim both and EOL to Space
+edit.eol_to_space	EOL to Space
+edit.tab_to_space	TAB to Space
+edit.space_to_tab_all	Space to TAB (All)
+edit.space_to_tab_leading	Space to TAB (Leading)
+edit.remove_empty	Remove Empty Lines
+edit.remove_empty_blank	Remove Empty Lines (Containing Blank Characters)
+edit.sort_lex_asc	Sort Lines Lexicographically Ascending
+edit.sort_lex_desc	Sort Lines Lexicographically Descending
+edit.sort_caseless_asc	Sort Lines Lexicographically Ascending (Case Insensitive)
+edit.sort_locale_asc	Sort Lines by Locale (Natural Order)
+edit.sort_int_asc	Sort Lines by Integer Ascending
+edit.sort_int_desc	Sort Lines by Integer Descending
+edit.sort_dec_dot_asc	Sort Lines by Decimal (Dot) Ascending
+edit.sort_dec_comma_asc	Sort Lines by Decimal (Comma) Ascending
+edit.sort_length_asc	Sort Lines by Length Ascending
+edit.sort_length_desc	Sort Lines by Length Descending
+edit.sort_reverse	Reverse the Order of Lines
+edit.sort_random	Sort Lines Randomly
+edit.remove_consec_dupes	Remove Consecutive Duplicate Lines
+edit.remove_any_dupes	Remove Duplicate Lines
+mark.title	Mark
+mark.bookmark	Bookmark line
+mark.all	Mark All
+mark.inverse	Inverse Marks
+mark.clear	Clear All Marks
+mark.copy	Copy Marked Lines
+mark.cut	Cut Marked Lines
+mark.delete	Delete Marked Lines
+mark.delete_unmarked	Delete Unmarked Lines
+mark.marked_n	{n} line{n?s} marked
+mark.cleared	Marks cleared
+mark.deleted_n	{n} line{n?s} deleted
+mark.copied_n	{n} line{n?s} copied to the clipboard
+mark.cut_n	{n} line{n?s} cut to the clipboard
+mark.none	Nothing is marked
+search.mark	Mark...
+search.next_mark	Go to Next Marker
+search.prev_mark	Go to Previous Marker
+search.clear_marks	Clear All Marks
+search.copy_marked	Copy Marked Lines
+search.cut_marked	Cut Marked Lines
+search.delete_marked	Delete Marked Lines
+search.delete_unmarked	Delete Unmarked Lines
+search.inverse_marks	Inverse Marks
+find.incremental	Incremental search:
+find.incremental_menu	Incremental Search
+find.close	Close
+msg.no_match	No match
+col.title	Column Editor
+col.text	Insert text:
+col.initial	Initial:
+col.step	Step:
+col.digits	Digits:
+col.dec	Decimal
+col.hex	Hexadecimal
+col.octal	Octal
+col.hint	With no text, inserts a number series at the column of the selection.
+col.ok	OK
+col.inserted_n	Inserted on {n} line{n?s}
+edit.column_editor	Column Editor...
+menu.macro	Macro
+macro.start	Start Recording
+macro.stop	Stop Recording
+macro.append	Begin Recording on Current Macro
+macro.run	Run a Macro
+macro.run_multiple	Run a Multiple...
+macro.save	Save Current Recorded Macro...
+macro.load	Load a Macro...
+macro.delete	Remove a Macro...
+macro.list	Saved Macros
+macro.list_empty	No macros saved yet.
+macro.times	Times to run:
+macro.name	Name:
+macro.save_hint	Saved to macros.json next to the settings.
+macro.steps_n	Current macro: {n} step{n?s}
+macro.recording	Recording…
+macro.recorded_n	Macro recorded: {n} step{n?s}
+macro.ran_n	Ran the macro {n} time{n?s}
+macro.nothing	Nothing is recorded yet.
+macro.saved	Saved macro “{n}”
+macro.loaded	Loaded macro “{n}”
+view.toggle_fold	Toggle Current Fold
+view.fold_all	Fold All
+view.unfold_all	Unfold All
+view.function_list	Function List
+view.doc_map	Document Map
+caret.below	Add Caret Below
+caret.above	Add Caret Above
+caret.select_all_matches	Select All That Matches
+caret.added_n	Added {n} caret{n?s}
+caret.no_below	Nothing below to add a caret to.
+caret.no_above	Nothing above to add a caret to.
+caret.matches_n	{n} match{n?es} selected
+caret.no_more_matches	No more matches.
+run.title	Run...
+run.command	Run:
+run.run	Run
+run.silently	Run Silently
+run.save	Save...
+run.saved	Saved runs
+run.delete	Delete
+run.history	Recent
+run.name	Name:
+run.hint	Variables: $(FULL_CURRENT_PATH) $(CURRENT_DIRECTORY) $(NAME_PART) $(EXT_PART) $(CURRENT_WORD) $(NPP_DIRECTORY) $(YEAR) $(MONTH) $(DAY) $(HOUR) $(MINUTE) $(SECOND)
+run.empty	Nothing to run.
+run.started	Started {p}
+run.failed	Could not run {p}: {e}
+run.saved_ok	Saved run “{n}”
+conv.menu	Convert Selection
+menu.tools	Tools
+bracket.goto	Go to Matching Brace
+bracket.guides	Show Indent Guides
+bracket.match	Highlight Matching Bracket
+bracket.jumped	Jumped to the matching brace.
+bracket.none	No matching brace here.
+bracket.guides_on	Indent guides on.
+bracket.guides_off	Indent guides off.
+bracket.match_on	Bracket highlighting on.
+bracket.match_off	Bracket highlighting off.
+style.title	Style Configurator
+style.theme	Theme:
+style.theme_reset	Follow the UI theme
+style.filter	Filter the list…
+style.apply	Apply
+style.revert	Restore this rule
+style.save	Save & Close
+style.use_fg	Give this rule its own colour
+style.fg	Colour:
+style.palette	Pick:
+style.bold	Bold
+style.italic	Italic
+style.underline	Underline
+style.pick	Pick a rule on the left.
+style.applied	Applied to {n}
+style.reverted	Restored {n} to the theme
+style.saved	Style settings saved
+export.html	Export to HTML...
+export.rtf	Export to RTF...
+export.pdf	Export to PDF...
+export.pdf_done	Wrote {c} byte{c?s} of PDF.
+export.print	Print...
+export.empty	There is nothing to export.
+export.done	Wrote {n} ({c} byte{c?s})
+export.failed	Could not write the file: {e}
+print.sent	Sent to the system print handler: {n}
+status.ins	INS
+status.ovr	OVR
+status.mode_hint	Input mode. Click, or press Insert, to switch.
+clip.title	Paste from History
+clip.empty	The history is empty.
+clip.pasted	Pasted from the history
+clip.nothing	Nothing to paste.
+clip.clear	Clear the history
+clip.menu	Paste from History...
+charmap.title	Insert Character
+charmap.block	Block:
+charmap.hint	Hover a character to see its code point, its UTF-8 bytes and its name. Click to insert it at the caret.
+charmap.inserted	Inserted {c}
+msg.settings_path_portable	Settings (portable): {path}
+url.opened	Opened {u}
+url.failed	Could not open {u}: {e}
+url.not_a_link	That is not a link.
+view.sync_scroll	Synchronize Scrolling
+view.sync_on	Scrolling is synchronized.
+view.sync_off	Scrolling is independent.
+edit.complete_word	Complete Word
+edit.call_tip	Call Tip
+edit.call_tip_next	Function Parameters Next Hint
+edit.call_tip_prev	Function Parameters Previous Hint
+complete.none	Nothing to complete here.
+conv.b64_encode	Encode in Base64
+conv.b64_decode	Decode in Base64
+conv.hex_encode	Encode in Hexadecimal
+conv.hex_decode	Decode in Hexadecimal
+conv.bin_encode	Encode in Binary
+conv.bin_decode	Decode in Binary
+conv.paste_html	Paste as HTML
+conv.paste_rtf	Paste as RTF
+conv.done	Converted: {n} character{n?s}
+conv.failed	Decode failed: {e}
+conv.no_clipboard	The clipboard holds no text.
+conv.html_pasted	Pasted as an HTML fragment
+conv.rtf_pasted	Pasted as an RTF fragment
+func.filter	Filter…
+func.clear	Clear
+func.empty	No definitions found.
+func.count_n	{n} definition{n?s}
+edit.uppercase	UPPERCASE
+edit.lowercase	lowercase
+edit.invert_case	Invert Case
+edit.titlecase	Proper Case (Force)
+edit.titlecase_blend	Proper Case (Blend)
+edit.sentencecase	Sentence Case (Force)
+edit.sentencecase_blend	Sentence Case (Blend)
+edit.random_case	Random Case
+edit.block_comment	Add/Remove Block Comment
+edit.stream_comment	Add/Remove Stream Comment
+edit.insert_time	Insert Current Time
+edit.insert_datetime	Insert Current Date/Time
+edit.copy_full_path	Full Path to Clipboard
+edit.copy_file_name	File Name to Clipboard
+edit.copy_directory	Directory to Clipboard
+edit.line_operations	Line Operations
+edit.blank_operations	Blank Operations
+edit.sort_lines	Sort Lines
+edit.convert_case	Convert Case
+edit.insert	Insert
+edit.copy_to_clipboard	Copy to Clipboard
+edit.comment	Comment
+msg.copied	Copied: {text}
+msg.no_path_to_copy	Nothing to copy: no file yet
+edit.redo	Redo
+edit.cut	Cut
+edit.copy	Copy
+edit.paste	Paste
+edit.select_all	Select All
+edit.duplicate_line	Duplicate Line
+edit.delete_line	Delete Line
+edit.move_up	Move Line Up
+edit.move_down	Move Line Down
+edit.indent	Indent
+edit.outdent	Outdent
+edit.find	Find...
+edit.replace	Replace...
+edit.find_in_files	Find in Files...
+edit.find_next	Find next
+edit.find_prev	Find previous
+edit.goto_line	Go to Line...
+edit.toggle_bookmark	Toggle Bookmark
+edit.next_bookmark	Next Bookmark
+edit.prev_bookmark	Previous Bookmark
+bookmark.clear	Clear All Bookmarks
+bookmark.menu	Bookmark
+bookmark.copy	Copy Bookmarked Lines
+bookmark.cut	Cut Bookmarked Lines
+bookmark.paste	Paste to (Replace) Bookmarked Lines
+bookmark.remove	Remove Bookmarked Lines
+bookmark.remove_unmarked	Remove Non-Bookmarked Lines
+bookmark.inverse	Inverse Bookmarks
+bookmark.none	No bookmarks in this document.
+bookmark.copied	Copied the bookmarked lines.
+bookmark.cut_done	Cut the bookmarked lines.
+bookmark.pasted	Pasted into the bookmarked lines.
+bookmark.removed	Removed the bookmarked lines.
+bookmark.removed_unmarked	Removed the non-bookmarked lines.
+bookmark.inverted	Inverted the bookmarks.
+bookmark.cleared	Cleared all bookmarks.
+change.menu	Change History
+change.next	Go to Next Change
+change.prev	Go to Previous Change
+change.clear	Clear Change History
+change.none	No changes recorded in this document.
+change.goto	Jumped to the next change.
+change.cleared	Change history cleared.
+style.menu_all	Style All Occurrences of Token
+style.menu_one	Style One Token
+style.menu_clear	Clear Style
+style.menu_up	Jump Up
+style.menu_down	Jump Down
+style.menu_copy	Copy Styled Text
+style.slot1	1st
+style.slot2	2nd
+style.slot3	3rd
+style.slot4	4th
+style.slot5	5th
+style.all	Clear all Styles
+style.copy_all	All Styles
+style.no_token	Nothing to style here.
+style.nothing	Nothing is styled in that slot.
+style.styled	Styled every occurrence.
+style.styled_one	Styled the token under the caret.
+style.cleared	Style cleared.
+style.cleared_all	All styles cleared.
+style.copied	Copied the styled text.
+style.jumped	Jumped to the next styled token.
+view.word_wrap	Word Wrap
+view.line_numbers	Show Line Numbers
+view.read_only	Read Only
+view.font_increase	Increase Font
+view.font_decrease	Decrease Font
+view.font_reset	Reset Font
+view.split_vertical	Split into Two Views
+view.split_horizontal	Split Stacked
+view.move_to_other	Move to Other View
+view.close_other	Close Other View
+view.switch_pane	Switch Pane
+language.auto_detect	Auto-detect
+encoding.convert_utf8	Convert to UTF-8
+encoding.convert_utf8_bom	Convert to UTF-8 BOM
+encoding.convert_utf16le	Convert to UTF-16 LE
+encoding.convert_utf16be	Convert to UTF-16 BE
+encoding.convert_ansi	Convert to ANSI
+encoding.eol_windows	Convert to Windows (CR LF)
+encoding.eol_unix	Convert to Unix (LF)
+encoding.eol_mac	Convert to Macintosh (CR)
+settings.theme_dark	Dark
+settings.theme_light	Light
+settings.theme_system	Follow system
+settings.confirm_close	Confirm closing unsaved files
+settings.restore_session	Restore previous session on startup
+settings.language	Language
+settings.settings_location	Settings file location
+help.about	About MacPad++
+find.title	Find
+replace.title	Replace
+find.what	Find what:
+find.replace_with	Replace:
+find.mode_normal	Normal
+find.mode_extended	Extended
+find.mode_regex	Regular expression
+find.case	Match case
+find.word	Whole word
+find.wrap	Wrap around
+find.dotall	. matches newline
+find.next	Find next
+find.prev	Find previous
+find.replace	Replace
+find.replace_all	Replace all
+find.count	Count
+find.regex_hint	Regex supports look-ahead and look-behind, $1 groups in the replacement.
+fif.title	Find in Files
+fif.directory	Directory:
+fif.browse	...
+fif.filters	Filters:
+fif.exclude	Exclude:
+fif.recursive	In all sub-folders
+fif.search	Search
+fif.stop	Stop
+fif.clear	Clear results
+fif.results	Search results: {n}
+fif.scanning	scanning {n} file{n?s}...
+fif.hide	Hide
+fif.copy	Copy
+fif.save	Save to file…
+fif.two_lines	2-line display
+fif.saved	Search results saved.
+status.ready	Ready
+status.ln_col	Ln {ln}, Col {col}
+status.sel	Sel {n}
+status.lines	{n} line{n?s}
+status.modified	Modified
+status.saved	Saved
+status.read_only	Read Only
+readonly.current	Read-Only on Current Document
+readonly.group	Read-Only in Notepad++
+readonly.all_on_item	Read-Only for All Documents
+readonly.all_off_item	Clear Read-Only for All Documents
+readonly.attr	Read-Only Attribute in Windows
+readonly.all_on	All documents are read-only.
+readonly.all_off	No document is read-only.
+readonly.no_file	An unsaved buffer has no file attribute to change.
+readonly.attr_on	The file is read-only on disk.
+readonly.attr_off	The file is writable on disk.
+readonly.failed	Could not change the file attribute: {e}
+hide.lines	Hide Lines
+hide.show_all	Show All
+hide.done	{n} line{n?s} hidden.
+hide.none	Those lines cannot be hidden: the first and last line stay visible.
+hide.none_hidden	No lines are hidden.
+hide.shown	{n} line{n?s} shown again.
+tabcolour.menu	Tab Colour
+tabcolour.1	Apply Color 1
+tabcolour.2	Apply Color 2
+tabcolour.3	Apply Color 3
+tabcolour.4	Apply Color 4
+tabcolour.5	Apply Color 5
+tabcolour.none	Remove Color
+tabcolour.applied	Tab colour applied.
+tabcolour.removed	Tab colour removed.
+view.tab_menu	Tab
+view.tab_nth	{n}th Tab
+view.tab_first	First Tab
+view.tab_last	Last Tab
+view.tab_next	Next Tab
+view.tab_prev	Previous Tab
+view.tab_move_start	Move to Start
+view.tab_move_end	Move to End
+view.tab_move_forward	Move Tab Forward
+view.tab_move_backward	Move Tab Backward
+tab.next	Next tab.
+tab.prev	Previous tab.
+tab.first	First tab.
+tab.last	Last tab.
+tab.select	Tab selected.
+tab.move_backward	Tab moved backward.
+tab.move_forward	Tab moved forward.
+tab.move_start	Tab moved to the start.
+tab.move_end	Tab moved to the end.
+status.plain_text	Plain Text
+dlg.exit_title	Unsaved changes
+dlg.exit_body	{n} document{n?s} have unsaved changes. Save before exiting?
+dlg.save_all	Save all
+status.no_highlight	no highlighting: file too large
+msg.not_found	Not found
+msg.replaced	Replaced
+msg.replaced_n	Replaced {n}
+msg.replaced_n_occurrences	Replaced {n} occurrence{n?s}
+msg.matches_n	{n} match{n?es}
+msg.line_n	Line {n}
+msg.searching	Searching...
+msg.empty_pattern	empty search pattern
+msg.no_directory	Choose a directory first
+msg.not_a_directory	Not a directory: {path}
+msg.scan_summary	{matches} match{matches?es} in {files} file{files?s}, {ms} ms
+msg.scan_progress	{files} file{files?s}, {matches} match{matches?es}
+msg.already_open	Already open: {path}
+msg.cannot_open	Cannot open {path}: {error}
+msg.saved	Saved {path}
+msg.save_failed	Save failed: {error}
+msg.opened	Opened {path} ({lang})
+msg.saved_n	Saved {n} document{n?s}
+msg.saved_n_failed	Saved {n}, failed: {errors}
+msg.encoding	Encoding: {name}
+msg.eol	Line endings: {name}
+msg.language	Language: {name}
+msg.editable	Editable
+msg.unsaved_exit	Unsaved documents remain — close the tabs first
+msg.settings_path	Settings: {path}
+msg.session_restored	Restored {n} document{n?s}
+msg.session_skipped	{n} document{n?s} from the last session are missing
+msg.split_opened	Split view: two panes
+msg.split_closed	Single view
+msg.moved_to_other_view	Moved to the other view
+msg.split_needed	Open a second view first (View ▸ Split into Two Views)
+msg.udl_loaded	{n} user-defined language{n?s} loaded
+msg.udl_broken	userDefineLang.xml: {error}
+tray.show_hide	Show / hide MacPad++
+tray.new	New file
+tray.open	Open...
+tray.quit	Quit
+settings.tray_icon	Show tray icon
+settings.close_to_tray	Close button hides to tray
+msg.tray_hidden	Hidden to the tray — use the tray icon to restore
+msg.tray_failed	Tray icon unavailable: {error}
+msg.tray_ready	Tray icon ready
+menu.plugins	Plugins
+settings.load_plugins	Load plugins from the plugins folder
+msg.plugins_restart	Restart MacPad++ to apply the plugin setting
+msg.plugins_loaded	{n} plugin{n?s} loaded, {errors} failed
+msg.plugin_ran	Plugin command ran
+msg.plugin_failed	That plugin command cannot run here
+tip.plugin_scintilla	needs Scintilla
+menu.shortcut_mapper	Shortcut Mapper…
+keymap.title	Shortcut Mapper
+keymap.hint	Click Set, then press the keys you want
+keymap.set	Set
+keymap.clear	Clear
+keymap.none	none
+keymap.reset	Reset all to defaults
+keymap.reset_done	Shortcuts reset to the built-in defaults
+keymap.save	Save
+keymap.saved	Shortcuts saved
+keymap.press_a_key	Press a key… (Escape cancels)
+keymap.cancelled	Capture cancelled
+keymap.bound	{key} is now {cmd}
+keymap.moved	{key} is now {cmd} (was {old})
+keymap.taken	{key} was {cmd}; it has no shortcut now
+keymap.cleared	{key} cleared from {cmd}
+keymap.conflicts	{n} accelerator{n?s} are bound to more than one command
+dlg.goto_title	Go to Line
+dlg.goto_go	Go
+dlg.goto_hint	Line 1–{n}
+dlg.unsaved_title	Unsaved changes
+dlg.unsaved_body	Save changes to {name} before closing?
+dlg.save	Save
+dlg.dont_save	Don't save
+dlg.cancel	Cancel
+dlg.ok	OK
+file.open_containing	Open Containing Folder
+file.open_explorer	Explorer
+file.open_cmd	cmd
+file.open_powershell	PowerShell
+file.open_workspace	Folder as Workspace
+file.open_viewer	Open in Default Viewer
+file.open_folder_workspace	Open Folder as Workspace...
+file.save_copy_as	Save a Copy As...
+file.rename	Rename...
+file.close_all	Close All
+file.close_multiple	Close Multiple Documents
+file.close_but_active	Close All but Active Document
+file.close_but_pinned	Close All but Pinned Documents
+file.close_left	Close All to the Left
+file.close_right	Close All to the Right
+file.close_unchanged	Close All Unchanged
+file.recycle	Move to Recycle Bin
+file.load_session	Load Session...
+file.save_session	Save Session...
+export.menu	Export
+export.print_now	Print Now
+file.need_saved	Save the file first: this works on a file on disk.
+file.folder_opened	Opened the containing folder.
+file.shell_failed	The shell could not open it: {e}
+file.opened_in_viewer	Handed the file to the default viewer.
+file.workspace_opened	Opened {n} file{n?s} as a workspace.
+file.copy_saved	Copy saved. You are still editing the original.
+file.recycled	The file went to the recycle bin.
+file.recycle_failed	Could not recycle the file: {e}
+file.close_none	No documents matched.
+file.closed	{n} document{n?s} closed.
+file.session_saved	Session saved.
+file.session_loaded	Session loaded: {n} document{n?s}.
+file.session_failed	That is not a session file this build can read.
+file.pinned	Document pinned.
+file.unpinned	Document unpinned.
+rename.title	Rename
+rename.hint	New name
+rename.empty	A name is needed.
+rename.same	That is already the name.
+rename.exists	A file with that name is already here.
+rename.done	File renamed.
+rename.failed	Could not rename the file: {e}
+multiselect.all_menu	Multi-select All
+multiselect.next_menu	Multi-select Next
+multiselect.ignore	Ignore Case && Whole Word
+multiselect.case	Match Case Only
+multiselect.word	Match Whole Word Only
+multiselect.case_word	Match Case && Whole Word
+multiselect.undo	Undo the Latest Added Multi-Select
+multiselect.skip	Skip Current && Go to Next Multi-select
+multiselect.no_token	Nothing to select: put the caret on a word.
+multiselect.none	No other occurrence to select.
+multiselect.all	{n} more occurrence{n?s} selected.
+multiselect.next	Selected the next occurrence.
+multiselect.no_more	No more occurrences.
+multiselect.undone	Removed the last added selection.
+multiselect.nothing	No multi-select to undo.
+multiselect.skipped	Skipped to the next occurrence.
+view.wrap_symbol	Show Wrap Symbol
+view.wrap_symbol_on	Wrap symbol shown.
+view.wrap_symbol_off	Wrap symbol hidden.
+search.inbetween	Select All In-between {} [] or ()
+inbetween.none	There are no balanced brackets to select between.
+inbetween.done	{n} region{n?s} selected.
+redact.square	Redact Selection \u{2588}
+redact.round	Redact Selection \u{25cf}
+redact.none	Select the text you want to redact.
+redact.done	{n} character{n?s} redacted.
+column.begin_end	Begin/End Select in Column Mode
+column.begun	Column selection begun: arrow keys extend the rectangle.
+column.ended	Column selection ended.
+edit.paste_special	Paste Special
+edit.on_selection	On Selection
+binary.copy	Copy Binary Content
+binary.cut	Cut Binary Content
+binary.paste	Paste Binary Content
+binary.none	Select the text to copy as hex.
+binary.copied	Copied the selection as hex.
+binary.pasted	Pasted the bytes.
+binary.not_hex	The clipboard is not a hex dump.
+view.fold_level	Fold Level
+view.unfold_level	Unfold Level
+fold.level	Folded to level {n}.
+unfold.level	Unfolded to level {n}.
+view.fold_current	Fold Current Level
+fold.current_level	Folded the level {n} block{n?s}.
+view.summary	Summary...
+view.rtl_item	Text Direction RTL
+view.ltr_item	Text Direction LTR
+view.rtl	Text direction is right to left.
+view.ltr	Text direction is left to right.
+view.monitoring	Monitoring (tail -f)
+monitor.on	Following the file: appended lines will appear.
+monitor.off	Stopped following the file.
+monitor.need_file	Save the file first: there is nothing to follow.
+monitor.appended	The file grew by {n} character{n?s}.
+monitor.gone	Stopped following: {n} is gone.
+print.preview_menu	Print Preview...
+print.preview_title	Print Preview
+print.preview_print	Print
+print.preview_pages	{n} page{n?s}
+complete.path_menu	Path Completion
+complete.function_menu	Function Completion
+complete.path_none	Nothing matches that path.
+complete.shown	Completion: pick with Tab, dismiss with Escape.
+complete.need_file	Save the file first: path completion needs a folder.
+complete.no_tags	No tags file next to this document.
+msg.no_scintilla	This build has no native Scintilla, so plugins that message the editor will not work.
+msg.scintilla_failed	Could not create the native editor surface.
+verdict.menu	Plugin Compatibility...
+verdict.title	Plugin Compatibility
+verdict.pick	Choose a plugin DLL...
+verdict.pick_hint	Pick a plugin DLL to read its imports.
+verdict.loaded_hint	Loaded plugins and any that failed:
+verdict.not_pe	That file is not a Windows DLL I can read.
+verdict.summary	{n} imported DLLs, {m} imported functions.
+verdict.no_flags	Nothing here needs the editor, so nothing is flagged.
+verdict.likely_ok	This plugin does not send Scintilla messages, so it should work.
+verdict.scintilla	This plugin sends {n} Scintilla messages. Those commands will not work in MacPad++.
+prefs.menu	Preferences...
+prefs.title	Preferences
+prefs.appearance	Appearance
+prefs.syntax_theme	Syntax theme
+prefs.ui_theme	Interface theme
+prefs.theme_dark	Dark
+prefs.theme_light	Light
+prefs.theme_system	System
+prefs.editor	Editor
+prefs.font_size	Font size
+prefs.tab_width	Tab width
+prefs.line_numbers	Show line numbers
+prefs.word_wrap	Word wrap
+prefs.current_line	Highlight the current line
+prefs.indent_guides	Show indent guides
+prefs.match_brackets	Match brackets
+prefs.behaviour	Behaviour
+prefs.confirm_close	Confirm closing an unsaved file
+prefs.restore_session	Restore the last session at startup
+prefs.tray	Show the tray icon
+prefs.close_to_tray	Closing the window keeps it in the tray
+prefs.recent_max	Recent files to keep
+prefs.plugins	Plugins
+prefs.load_plugins	Load plugins at startup
+prefs.plugins_restart	Changing this takes effect at the next start.
+prefs.language	Language
+prefs.ui_language	Interface language
+prefs.language_restart	The interface language changes at the next start.
+prefs.path	Settings are saved to {path}
+encoding.reload_as	Reload as code page
+encoding.open_as	Open file as code page
+encoding.reloaded_as	Reloaded as {n}.
+encoding.opened_as	Opened as {n}: {m} character{m?s}.
+encoding.unsupported	This build cannot decode {n}.
+encoding.need_file	Save the file first: there is nothing to re-read.
+encoding.read_failed	Could not read that file.
+theme.import_menu	Import style theme(s)...
+theme.imported	Imported the theme: {a} style rules applied, {u} names had no match.
+theme.no_styles	That file has no styles in it.
+theme.read_failed	Could not read that file.
+charrange.menu	Find characters in range...
+charrange.title	Find characters in range
+charrange.start	Start
+charrange.end	End
+charrange.up	Up
+charrange.down	Down
+charrange.find	Find
+charrange.find_all	Find All
+charrange.hint	Hex, inclusive. A reversed pair is swapped.
+charrange.bad_bounds	Both bounds must be hex code points.
+charrange.found	Found {c} (U+{n}).
+charrange.none	No character in that range.
+charrange.count	{n} character{n?s} in that range.
+project.panel1	Project Panel 1
+project.panel2	Project Panel 2
+project.panel3	Project Panel 3
+project.panel	Project {n}
+project.hide	Hide this panel
+project.new	New
+project.add_files	Add Files
+project.open_all	Open Project
+project.rename	Rename
+project.remove	Remove Project
+project.remove_file	Remove File
+project.empty	No projects. Press New.
+project.no_files	No files. Press Add Files.
+project.created	A project was added to panel {n}.
+project.opened	Opened {n} file{n?s}.
+project.removed	The project was removed.
+project.file_removed	The file was removed from the project.
+project.files_added	Added {n} file{n?s} to the project.
+project.need_project	Create a project first.
+project.rename_title	Rename Project
+project.name	Name
+summary.title	Summary
+summary.file	File
+summary.path	Path
+summary.size	Size on disk
+summary.lines	Lines
+summary.non_empty	Non-empty lines
+summary.words	Words
+summary.chars	Characters
+summary.chars_no_space	Characters (no spaces)
+summary.encoding	Encoding
+summary.eol	End of line
+summary.language	Syntax
+summary.read_only	Read-only
+summary.yes	Yes
+summary.no	No
+summary.unsaved	Unsaved
+hash.menu	Checksum
+hash.generate	Generate...
+hash.from_file	Generate from files...
+hash.from_selection	Generate from selection into clipboard
+hash.title	{a}
+hash.text	Text
+hash.digest	Digest
+hash.copy	Copy
+hash.selection_copied	The {a} of the selection is on the clipboard.
+hash.copied	The {a} digest is on the clipboard.
+hash.need_selection	Select the text to hash first.
+hash.need_file	Save the file first: the digest is of the bytes on disk.
+hash.file_copied	{a} of the file: {n}
+hash.file_failed	Could not read the file: {e}
+view.full_screen	Toggle Full Screen Mode
+view.full_screen_on	Full screen. F11 leaves it.
+view.full_screen_off	Left full screen.
+view.post_it	Post-It
+view.distraction	Distraction Free Mode
+view.distraction_on	Distraction free: the chrome is hidden.
+view.distraction_off	The menu bar, tabs and status bar are back.
+view.always_on_top_item	Always on Top
+view.always_on_top	The window stays on top.
+view.not_always_on_top	The window no longer stays on top.
+view.in_browser	View in Browser
+browser.opened	Opened in the browser.
+browser.failed	Could not write the page to view.
+view.clone_to_other	Clone to Other View
+msg.cloned_to_other_view	The document is shown in both views.
+msg.already_cloned	That document is already in both views.
+dlg.close	Close
+about.tagline	A text editor for developers, rewritten in Rust.
+about.based	Based on the ideas of Notepad++ (GPL v3).
+about.license	Licensed under GPL-3.0-or-later.
+tip.unsaved	Unsaved changes
+tip.close_file	Close this file
+tip.new_file	New file
+tip.read_only	Toggle read-only for this file

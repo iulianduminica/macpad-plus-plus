@@ -428,6 +428,15 @@ pub fn command_id(cmd: Command) -> &'static str {
         AlwaysOnTop => "always_on_top",
         ViewInBrowser => "view_in_browser",
         CloneToOtherView => "clone_to_other_view",
+        NextTab => "next_tab",
+        PrevTab => "prev_tab",
+        FirstTab => "first_tab",
+        LastTab => "last_tab",
+        SelectTab(_) => "select_tab",
+        MoveTabBackward => "move_tab_backward",
+        MoveTabForward => "move_tab_forward",
+        MoveTabToStart => "move_tab_to_start",
+        MoveTabToEnd => "move_tab_to_end",
         ToggleFullScreen => "toggle_full_screen",
         PostIt => "post_it",
         DistractionFree => "distraction_free",
@@ -551,6 +560,14 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         CallTip,
         CallTipNext,
         CallTipPrev,
+        NextTab,
+        PrevTab,
+        FirstTab,
+        LastTab,
+        MoveTabBackward,
+        MoveTabForward,
+        MoveTabToStart,
+        MoveTabToEnd,
         StyleConfigurator,
         GotoMatchingBracket,
         ToggleIndentGuides,
@@ -827,6 +844,15 @@ impl Keymap {
         // Upstream's Function Parameters Next/Previous Hint: Alt+Down and Alt+Up.
         ins(false, true, false, ArrowDown, Command::CallTipNext);
         ins(false, true, false, ArrowUp, Command::CallTipPrev);
+        // Notepad++'s View > Tab navigation.
+        ins(true, false, true, Home, Command::FirstTab);
+        ins(true, false, true, End, Command::LastTab);
+        ins(true, false, false, PageDown, Command::NextTab);
+        ins(true, false, false, PageUp, Command::PrevTab);
+        ins(true, true, false, Home, Command::MoveTabToStart);
+        ins(true, true, false, End, Command::MoveTabToEnd);
+        ins(true, true, false, ArrowRight, Command::MoveTabForward);
+        ins(true, true, false, ArrowLeft, Command::MoveTabBackward);
         // Change history walks the margin marks. F6 sits with F1 (marks) and
         // F2 (bookmarks), so the three navigation chords are neighbours.
         ins(false, false, false, F6, Command::GotoNextChange);
@@ -1319,6 +1345,16 @@ mod tests {
         let n = ids.len();
         ids.sort_unstable();
         ids.dedup();
+        if ids.len() != n {
+            let mut seen = std::collections::HashSet::new();
+            let mut dups = Vec::new();
+            for id in list.iter().map(|(id, _)| *id) {
+                if !seen.insert(id) {
+                    dups.push(id);
+                }
+            }
+            panic!("duplicate command ids: {dups:?}");
+        }
         assert_eq!(ids.len(), n, "command ids are unique");
         for (id, cmd) in &list {
             assert_eq!(&command_id(*cmd), id, "id round trip for {cmd}");

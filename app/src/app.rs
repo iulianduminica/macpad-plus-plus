@@ -5738,6 +5738,55 @@ impl MacPadApp {
             Command::AlwaysOnTop => self.toggle_always_on_top(ctx),
             Command::ViewInBrowser => self.view_in_browser(),
             Command::CloneToOtherView => self.clone_to_other_view(),
+            // View > Tab. These act on the focused pane's own tab order, so
+            // "next tab" in a split never crosses into the other pane.
+            Command::NextTab
+            | Command::PrevTab
+            | Command::FirstTab
+            | Command::LastTab
+            | Command::SelectTab(_)
+            | Command::MoveTabBackward
+            | Command::MoveTabForward
+            | Command::MoveTabToStart
+            | Command::MoveTabToEnd => {
+                let pane = self.split.focused;
+                let mut changed = false;
+                if let Some(p) = self.split.pane_mut(pane) {
+                    changed = match cmd {
+                        Command::NextTab => p.activate_next(),
+                        Command::PrevTab => p.activate_prev(),
+                        Command::FirstTab => p.activate_first(),
+                        Command::LastTab => p.activate_last(),
+                        Command::SelectTab(n) => p.activate_nth(n),
+                        Command::MoveTabBackward => p.move_backward(),
+                        Command::MoveTabForward => p.move_forward(),
+                        Command::MoveTabToStart => p.move_to_start(),
+                        Command::MoveTabToEnd => p.move_to_end(),
+                        _ => false,
+                    };
+                    // The pane already moved its own active slot; follow it.
+                    if changed {
+                        if let Some(d) = p.current() {
+                            self.active = d;
+                        }
+                    }
+                }
+                if changed {
+                    self.status = i18n::t(match cmd {
+                        Command::NextTab => "tab.next",
+                        Command::PrevTab => "tab.prev",
+                        Command::FirstTab => "tab.first",
+                        Command::LastTab => "tab.last",
+                        Command::SelectTab(_) => "tab.select",
+                        Command::MoveTabBackward => "tab.move_backward",
+                        Command::MoveTabForward => "tab.move_forward",
+                        Command::MoveTabToStart => "tab.move_start",
+                        Command::MoveTabToEnd => "tab.move_end",
+                        _ => "tab.next",
+                    });
+                }
+                ctx.request_repaint();
+            }
             Command::FoldCurrentLevel => {
                 let i = self.active;
                 let line = self
@@ -7342,6 +7391,74 @@ impl MacPadApp {
                                 cmds,
                                 Command::FocusOtherPane,
                             );
+                            // Notepad++'s View > Tab: the 1st..9th tab, then
+                            // navigation, then reordering. The tab colours follow.
+                            ui.menu_button(i18n::t("view.tab_menu"), |ui| {
+                                for n in 0..9usize {
+                                    let label =
+                                        i18n::trf("view.tab_nth", &[("n", &(n + 1).to_string())]);
+                                    item(ui, label, "", cmds, Command::SelectTab(n));
+                                }
+                                ui.separator();
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_first"),
+                                    "Ctrl+Shift+Home",
+                                    cmds,
+                                    Command::FirstTab,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_last"),
+                                    "Ctrl+Shift+End",
+                                    cmds,
+                                    Command::LastTab,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_next"),
+                                    "Ctrl+PageDown",
+                                    cmds,
+                                    Command::NextTab,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_prev"),
+                                    "Ctrl+PageUp",
+                                    cmds,
+                                    Command::PrevTab,
+                                );
+                                ui.separator();
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_move_start"),
+                                    "Ctrl+Alt+Home",
+                                    cmds,
+                                    Command::MoveTabToStart,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_move_end"),
+                                    "Ctrl+Alt+End",
+                                    cmds,
+                                    Command::MoveTabToEnd,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_move_forward"),
+                                    "Ctrl+Alt+Right",
+                                    cmds,
+                                    Command::MoveTabForward,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("view.tab_move_backward"),
+                                    "Ctrl+Alt+Left",
+                                    cmds,
+                                    Command::MoveTabBackward,
+                                );
+                                ui.separator();
+                            });
                             // Notepad++'s tab colours, in its View menu.
                             ui.menu_button(i18n::t("tabcolour.menu"), |ui| {
                                 for n in 1..=5u8 {

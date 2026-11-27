@@ -11,6 +11,15 @@ param(
 
 $root = Split-Path -Parent $PSScriptRoot
 $enPath = Join-Path $root "tools\en_keys.tsv"
+if (-not [System.IO.File]::Exists($enPath)) {
+    # The English table is the list of keys. Without it there is nothing to
+    # check the translation against, and the missing-key test below passes
+    # trivially - so the script used to write an empty locale file and report
+    # success. Refuse instead.
+    Write-Host "ERROR: $enPath is missing; refusing to write a locale with no key list to check against."
+    Write-Host "Regenerate it from app/src/i18n.rs before running this."
+    exit 1
+}
 $en = @{}
 $order = @()
 foreach ($line in [System.IO.File]::ReadAllLines($enPath)) {
@@ -22,12 +31,29 @@ foreach ($line in [System.IO.File]::ReadAllLines($enPath)) {
     if (-not $en.ContainsKey($k)) { $en[$k] = $v; $order += $k }
 }
 
+# A key list this short is a truncated extraction, not the real table. The
+# completeness check below can only find gaps relative to what it was given, so
+# a short list turns "every key is translated" into a statement about a handful
+# of keys - which is exactly how a locale that was 90% translated once passed.
+if ($order.Count -lt 100) {
+    Write-Host "ERROR: $enPath has only $($order.Count) keys; refusing to write a locale from it."
+    exit 1
+}
+
 $dict = @{}
+if (-not [System.IO.File]::Exists($DictPath)) {
+    Write-Host "ERROR: dictionary $DictPath is missing."
+    exit 1
+}
 foreach ($line in [System.IO.File]::ReadAllLines($DictPath)) {
     if (-not $line.Trim() -or $line.StartsWith('#')) { continue }
     $i = $line.IndexOf("`t")
     if ($i -lt 0) { continue }
     $dict[$line.Substring(0, $i)] = $line.Substring($i + 1)
+}
+if ($dict.Count -lt 100) {
+    Write-Host "ERROR: dictionary $DictPath has only $($dict.Count) entries; refusing to write a locale from it."
+    exit 1
 }
 
 # Keys in the dictionary that are not in English: a typo in a key name is a

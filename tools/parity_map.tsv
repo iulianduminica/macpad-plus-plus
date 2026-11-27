@@ -276,29 +276,29 @@ IDM_VIEW_NPC	gap		Show non-printing characters.
 IDM_VIEW_NPC_CCUNIEOL	gap		Show control characters and the Unicode end-of-line forms.
 IDM_VIEW_TAB_SPACE	gap		Show spaces and tabs as visible marks.
 IDM_VIEW_WRAP_SYMBOL	impl	ToggleWrapSymbol	
-IDM_VIEW_GOTO_END	gap		Move the active tab to the end of the strip.
-IDM_VIEW_GOTO_START	gap		Move the active tab to the start of the strip.
+IDM_VIEW_GOTO_END	impl	MoveTabToEnd	Closed by the parity audit.
+IDM_VIEW_GOTO_START	impl	MoveTabToStart	Closed by the parity audit.
 IDM_VIEW_TAB_COLOUR_1	impl	TabColour	
 IDM_VIEW_TAB_COLOUR_2	impl	TabColour	
 IDM_VIEW_TAB_COLOUR_3	impl	TabColour	
 IDM_VIEW_TAB_COLOUR_4	impl	TabColour	
 IDM_VIEW_TAB_COLOUR_5	impl	TabColour	
 IDM_VIEW_TAB_COLOUR_NONE	impl	TabColourNone	
-IDM_VIEW_TAB_END	gap		Activate the last tab.
-IDM_VIEW_TAB_MOVEBACKWARD	gap		Move the active tab one place left.
-IDM_VIEW_TAB_MOVEFORWARD	gap		Move the active tab one place right.
-IDM_VIEW_TAB_NEXT	gap		Activate the next tab.
-IDM_VIEW_TAB_PREV	gap		Activate the previous tab.
-IDM_VIEW_TAB_START	gap		Activate the first tab.
-IDM_VIEW_TAB1	gap		Activate the 1st tab.
-IDM_VIEW_TAB2	gap		Activate the 2nd tab.
-IDM_VIEW_TAB3	gap		Activate the 3rd tab.
-IDM_VIEW_TAB4	gap		Activate the 4th tab.
-IDM_VIEW_TAB5	gap		Activate the 5th tab.
-IDM_VIEW_TAB6	gap		Activate the 6th tab.
-IDM_VIEW_TAB7	gap		Activate the 7th tab.
-IDM_VIEW_TAB8	gap		Activate the 8th tab.
-IDM_VIEW_TAB9	gap		Activate the 9th tab.
+IDM_VIEW_TAB_END	impl	LastTab	Closed by the parity audit.
+IDM_VIEW_TAB_MOVEBACKWARD	impl	MoveTabBackward	Closed by the parity audit.
+IDM_VIEW_TAB_MOVEFORWARD	impl	MoveTabForward	Closed by the parity audit.
+IDM_VIEW_TAB_NEXT	impl	NextTab	Closed by the parity audit.
+IDM_VIEW_TAB_PREV	impl	PrevTab	Closed by the parity audit.
+IDM_VIEW_TAB_START	impl	FirstTab	Closed by the parity audit.
+IDM_VIEW_TAB1	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB2	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB3	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB4	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB5	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB6	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB7	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB8	impl	SelectTab	Closed by the parity audit.
+IDM_VIEW_TAB9	impl	SelectTab	Closed by the parity audit.
 IDM_VIEW_UNFOLD_1	impl	UnfoldLevel	
 IDM_VIEW_UNFOLD_2	impl	UnfoldLevel	
 IDM_VIEW_UNFOLD_3	impl	UnfoldLevel	
