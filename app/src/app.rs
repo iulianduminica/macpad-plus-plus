@@ -6257,14 +6257,14 @@ impl MacPadApp {
                             item(
                                 ui,
                                 i18n::t("edit.move_up"),
-                                "Alt+Up",
+                                "Ctrl+Shift+Up",
                                 cmds,
                                 Command::MoveLineUp,
                             );
                             item(
                                 ui,
                                 i18n::t("edit.move_down"),
-                                "Alt+Down",
+                                "Ctrl+Shift+Down",
                                 cmds,
                                 Command::MoveLineDown,
                             );
@@ -6538,7 +6538,7 @@ impl MacPadApp {
                             item(
                                 ui,
                                 i18n::t("run.silently"),
-                                "Ctrl+Shift+F5",
+                                "Ctrl+Alt+F5",
                                 cmds,
                                 Command::RunSilently,
                             );
@@ -7135,31 +7135,35 @@ impl MacPadApp {
                                 Command::ResetFontSize,
                             );
                             ui.separator();
+                            // No chord on these four: upstream's default table
+                            // gives the view commands VK_NULL, and Ctrl+Shift+Down
+                            // is Move Line Down. A label advertising a key the
+                            // keymap never binds is worse than no label.
                             item(
                                 ui,
                                 i18n::t("view.split_vertical"),
-                                "Ctrl+Shift+Right",
+                                "",
                                 cmds,
                                 Command::SplitVertical,
                             );
                             item(
                                 ui,
                                 i18n::t("view.split_horizontal"),
-                                "Ctrl+Shift+Down",
+                                "",
                                 cmds,
                                 Command::SplitHorizontal,
                             );
                             item(
                                 ui,
                                 i18n::t("view.move_to_other"),
-                                "Ctrl+Alt+Right",
+                                "",
                                 cmds,
                                 Command::MoveToOtherView,
                             );
                             item(
                                 ui,
                                 i18n::t("view.clone_to_other"),
-                                "Ctrl+Alt+Left",
+                                "",
                                 cmds,
                                 Command::CloneToOtherView,
                             );

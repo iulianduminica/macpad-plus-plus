@@ -80,9 +80,68 @@ impl Translator {
         }
     }
 
+    /// True when `n` takes the plural form in this language.
+    ///
+    /// The rule is per language, not universal: English and German pluralise on
+    /// anything but 1, French counts 0 as singular ("0 fichiers" is "0 fichier"),
+    /// and Chinese has no plural form at all — a translator there writes no marker
+    /// and this never runs.
+    pub fn is_plural(&self, n: i64) -> bool {
+        let n = n.abs();
+        match self.lang.as_str() {
+            "fr" => n > 1,
+            "zh" | "zh-CN" | "zh-TW" | "ja" | "ko" => false,
+            _ => n != 1,
+        }
+    }
+
+    /// Expand `{name?s}` plural markers against the arguments.
+    ///
+    /// The suffix is written by the translator, not derived, because it cannot be
+    /// derived: English "line"/"lines" is a suffix `s`, "match"/"matches" is `es`,
+    /// German "Zeile"/"Zeilen" is `n` and "Datei"/"Dateien" is `en`, and Chinese
+    /// has no ending at all. Only the string's author knows which word needs what.
+    ///
+    /// A marker is plural-aware only when its argument parses as a number; a
+    /// non-numeric argument leaves the marker untouched, so a typo shows up as the
+    /// literal text rather than silently vanishing.
+    fn expand_plurals(&self, mut out: String, args: &[(&str, &str)]) -> String {
+        for (name, value) in args {
+            let Ok(n) = value.parse::<i64>() else {
+                continue;
+            };
+            let plural = self.is_plural(n);
+            let marker = format!("{{{name}?");
+            let mut result = String::new();
+            // Split on `{name?` and keep the suffix only when the count is plural.
+            while let Some(open) = out.find(&marker) {
+                result.push_str(&out[..open]);
+                match out[open + marker.len()..].find('}') {
+                    Some(j) => {
+                        let close = open + marker.len() + j;
+                        if plural {
+                            result.push_str(&out[open + marker.len()..close]);
+                        }
+                        out = out[close + 1..].to_string();
+                    }
+                    // An unterminated marker is left exactly as written, so a
+                    // broken string shows up on screen instead of vanishing.
+                    None => {
+                        result.push_str(&out[open..]);
+                        out = String::new();
+                    }
+                }
+            }
+            result.push_str(&out);
+            out = result;
+        }
+        out
+    }
+
     /// Look up and substitute `{name}` placeholders.
     pub fn trf(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut out = self.tr(key);
+        out = self.expand_plurals(out, args);
         for (name, value) in args {
             out = out.replace(&format!("{{{name}}}"), value);
         }
@@ -259,7 +318,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("dlg.reload", "Reload"),
     ("dlg.keep", "Keep my edits"),
-    ("msg.reloaded", "Reloaded {n} file(s) changed on disk"),
+    ("msg.reloaded", "Reloaded {n} file{n?s} changed on disk"),
     ("msg.reload_failed", "Could not reload: {error}"),
     ("msg.reload_no_path", "Nothing to reload: no file yet"),
     ("file.close", "Close"),
@@ -324,11 +383,11 @@ const ENGLISH: &[(&str, &str)] = &[
     ("mark.cut", "Cut Marked Lines"),
     ("mark.delete", "Delete Marked Lines"),
     ("mark.delete_unmarked", "Delete Unmarked Lines"),
-    ("mark.marked_n", "{n} line(s) marked"),
+    ("mark.marked_n", "{n} line{n?s} marked"),
     ("mark.cleared", "Marks cleared"),
-    ("mark.deleted_n", "{n} line(s) deleted"),
-    ("mark.copied_n", "{n} line(s) copied to the clipboard"),
-    ("mark.cut_n", "{n} line(s) cut to the clipboard"),
+    ("mark.deleted_n", "{n} line{n?s} deleted"),
+    ("mark.copied_n", "{n} line{n?s} copied to the clipboard"),
+    ("mark.cut_n", "{n} line{n?s} cut to the clipboard"),
     ("mark.none", "Nothing is marked"),
     ("search.mark", "Mark..."),
     ("search.next_mark", "Go to Next Marker"),
@@ -356,7 +415,7 @@ const ENGLISH: &[(&str, &str)] = &[
         "With no text, inserts a number series at the column of the selection.",
     ),
     ("col.ok", "OK"),
-    ("col.inserted_n", "Inserted on {n} line(s)"),
+    ("col.inserted_n", "Inserted on {n} line{n?s}"),
     ("edit.column_editor", "Column Editor..."),
     ("menu.macro", "Macro"),
     ("macro.start", "Start Recording"),
@@ -375,10 +434,10 @@ const ENGLISH: &[(&str, &str)] = &[
         "macro.save_hint",
         "Saved to macros.json next to the settings.",
     ),
-    ("macro.steps_n", "Current macro: {n} step(s)"),
+    ("macro.steps_n", "Current macro: {n} step{n?s}"),
     ("macro.recording", "Recording…"),
-    ("macro.recorded_n", "Macro recorded: {n} step(s)"),
-    ("macro.ran_n", "Ran the macro {n} time(s)"),
+    ("macro.recorded_n", "Macro recorded: {n} step{n?s}"),
+    ("macro.ran_n", "Ran the macro {n} time{n?s}"),
     ("macro.nothing", "Nothing is recorded yet."),
     ("macro.saved", "Saved macro “{n}”"),
     ("macro.loaded", "Loaded macro “{n}”"),
@@ -390,10 +449,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("caret.below", "Add Caret Below"),
     ("caret.above", "Add Caret Above"),
     ("caret.select_all_matches", "Select All That Matches"),
-    ("caret.added_n", "Added {n} caret(s)"),
+    ("caret.added_n", "Added {n} caret{n?s}"),
     ("caret.no_below", "Nothing below to add a caret to."),
     ("caret.no_above", "Nothing above to add a caret to."),
-    ("caret.matches_n", "{n} matches selected"),
+    ("caret.matches_n", "{n} match{n?es} selected"),
     ("caret.no_more_matches", "No more matches."),
     ("run.title", "Run..."),
     ("run.command", "Run:"),
@@ -443,10 +502,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("export.html", "Export to HTML..."),
     ("export.rtf", "Export to RTF..."),
     ("export.pdf", "Export to PDF..."),
-    ("export.pdf_done", "Wrote {c} bytes of PDF."),
+    ("export.pdf_done", "Wrote {c} byte{c?s} of PDF."),
     ("export.print", "Print..."),
     ("export.empty", "There is nothing to export."),
-    ("export.done", "Wrote {n} ({c} bytes)"),
+    ("export.done", "Wrote {n} ({c} byte{c?s})"),
     ("export.failed", "Could not write the file: {e}"),
     ("print.sent", "Sent to the system print handler: {n}"),
     ("status.ins", "INS"),
@@ -486,7 +545,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("conv.bin_decode", "Decode in Binary"),
     ("conv.paste_html", "Paste as HTML"),
     ("conv.paste_rtf", "Paste as RTF"),
-    ("conv.done", "Converted: {n} characters"),
+    ("conv.done", "Converted: {n} character{n?s}"),
     ("conv.failed", "Decode failed: {e}"),
     ("conv.no_clipboard", "The clipboard holds no text."),
     ("conv.html_pasted", "Pasted as an HTML fragment"),
@@ -494,7 +553,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("func.filter", "Filter…"),
     ("func.clear", "Clear"),
     ("func.empty", "No definitions found."),
-    ("func.count_n", "{n} definition(s)"),
+    ("func.count_n", "{n} definition{n?s}"),
     ("edit.uppercase", "UPPERCASE"),
     ("edit.lowercase", "lowercase"),
     ("edit.invert_case", "Invert Case"),
@@ -648,7 +707,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("fif.stop", "Stop"),
     ("fif.clear", "Clear results"),
     ("fif.results", "Search results: {n}"),
-    ("fif.scanning", "scanning {n} files..."),
+    ("fif.scanning", "scanning {n} file{n?s}..."),
     ("fif.hide", "Hide"),
     ("fif.copy", "Copy"),
     ("fif.save", "Save to file…"),
@@ -658,7 +717,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("status.ready", "Ready"),
     ("status.ln_col", "Ln {ln}, Col {col}"),
     ("status.sel", "Sel {n}"),
-    ("status.lines", "{n} lines"),
+    ("status.lines", "{n} line{n?s}"),
     ("status.modified", "Modified"),
     ("status.saved", "Saved"),
     ("status.read_only", "Read Only"),
@@ -681,13 +740,13 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("hide.lines", "Hide Lines"),
     ("hide.show_all", "Show All"),
-    ("hide.done", "{n} lines hidden."),
+    ("hide.done", "{n} line{n?s} hidden."),
     (
         "hide.none",
         "Those lines cannot be hidden: the first and last line stay visible.",
     ),
     ("hide.none_hidden", "No lines are hidden."),
-    ("hide.shown", "{n} lines shown again."),
+    ("hide.shown", "{n} line{n?s} shown again."),
     ("tabcolour.menu", "Tab Colour"),
     ("tabcolour.1", "Apply Color 1"),
     ("tabcolour.2", "Apply Color 2"),
@@ -701,15 +760,15 @@ const ENGLISH: &[(&str, &str)] = &[
     ("dlg.exit_title", "Unsaved changes"),
     (
         "dlg.exit_body",
-        "{n} document(s) have unsaved changes. Save before exiting?",
+        "{n} document{n?s} have unsaved changes. Save before exiting?",
     ),
     ("dlg.save_all", "Save all"),
     ("status.no_highlight", "no highlighting: file too large"),
     ("msg.not_found", "Not found"),
     ("msg.replaced", "Replaced"),
     ("msg.replaced_n", "Replaced {n}"),
-    ("msg.replaced_n_occurrences", "Replaced {n} occurrence(s)"),
-    ("msg.matches_n", "{n} match(es)"),
+    ("msg.replaced_n_occurrences", "Replaced {n} occurrence{n?s}"),
+    ("msg.matches_n", "{n} match{n?es}"),
     ("msg.line_n", "Line {n}"),
     ("msg.searching", "Searching..."),
     ("msg.empty_pattern", "empty search pattern"),
@@ -717,15 +776,18 @@ const ENGLISH: &[(&str, &str)] = &[
     ("msg.not_a_directory", "Not a directory: {path}"),
     (
         "msg.scan_summary",
-        "{matches} match(es) in {files} file(s), {ms} ms",
+        "{matches} match{matches?es} in {files} file{files?s}, {ms} ms",
     ),
-    ("msg.scan_progress", "{files} files, {matches} matches"),
+    (
+        "msg.scan_progress",
+        "{files} file{files?s}, {matches} match{matches?es}",
+    ),
     ("msg.already_open", "Already open: {path}"),
     ("msg.cannot_open", "Cannot open {path}: {error}"),
     ("msg.saved", "Saved {path}"),
     ("msg.save_failed", "Save failed: {error}"),
     ("msg.opened", "Opened {path} ({lang})"),
-    ("msg.saved_n", "Saved {n} document(s)"),
+    ("msg.saved_n", "Saved {n} document{n?s}"),
     ("msg.saved_n_failed", "Saved {n}, failed: {errors}"),
     ("msg.encoding", "Encoding: {name}"),
     ("msg.eol", "Line endings: {name}"),
@@ -736,10 +798,10 @@ const ENGLISH: &[(&str, &str)] = &[
         "Unsaved documents remain — close the tabs first",
     ),
     ("msg.settings_path", "Settings: {path}"),
-    ("msg.session_restored", "Restored {n} document(s)"),
+    ("msg.session_restored", "Restored {n} document{n?s}"),
     (
         "msg.session_skipped",
-        "{n} document(s) from the last session are missing",
+        "{n} document{n?s} from the last session are missing",
     ),
     ("msg.split_opened", "Split view: two panes"),
     ("msg.split_closed", "Single view"),
@@ -748,7 +810,7 @@ const ENGLISH: &[(&str, &str)] = &[
         "msg.split_needed",
         "Open a second view first (View ▸ Split into Two Views)",
     ),
-    ("msg.udl_loaded", "{n} user-defined language(s) loaded"),
+    ("msg.udl_loaded", "{n} user-defined language{n?s} loaded"),
     ("msg.udl_broken", "userDefineLang.xml: {error}"),
     ("tray.show_hide", "Show / hide MacPad++"),
     ("tray.new", "New file"),
@@ -773,7 +835,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "msg.plugins_loaded",
-        "{n} plugin(s) loaded, {errors} failed",
+        "{n} plugin{n?s} loaded, {errors} failed",
     ),
     ("msg.plugin_ran", "Plugin command ran"),
     ("msg.plugin_failed", "That plugin command cannot run here"),
@@ -799,7 +861,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("keymap.cleared", "{key} cleared from {cmd}"),
     (
         "keymap.conflicts",
-        "{n} accelerator(s) are bound to more than one command",
+        "{n} accelerator{n?s} are bound to more than one command",
     ),
     // Dialogs
     ("dlg.goto_title", "Go to Line"),
@@ -842,7 +904,10 @@ const ENGLISH: &[(&str, &str)] = &[
         "file.opened_in_viewer",
         "Handed the file to the default viewer.",
     ),
-    ("file.workspace_opened", "Opened {n} files as a workspace."),
+    (
+        "file.workspace_opened",
+        "Opened {n} file{n?s} as a workspace.",
+    ),
     (
         "file.copy_saved",
         "Copy saved. You are still editing the original.",
@@ -850,9 +915,9 @@ const ENGLISH: &[(&str, &str)] = &[
     ("file.recycled", "The file went to the recycle bin."),
     ("file.recycle_failed", "Could not recycle the file: {e}"),
     ("file.close_none", "No documents matched."),
-    ("file.closed", "{n} documents closed."),
+    ("file.closed", "{n} document{n?s} closed."),
     ("file.session_saved", "Session saved."),
-    ("file.session_loaded", "Session loaded: {n} documents."),
+    ("file.session_loaded", "Session loaded: {n} document{n?s}."),
     (
         "file.session_failed",
         "That is not a session file this build can read.",
@@ -882,7 +947,7 @@ const ENGLISH: &[(&str, &str)] = &[
         "Nothing to select: put the caret on a word.",
     ),
     ("multiselect.none", "No other occurrence to select."),
-    ("multiselect.all", "{n} more occurrences selected."),
+    ("multiselect.all", "{n} more occurrence{n?s} selected."),
     ("multiselect.next", "Selected the next occurrence."),
     ("multiselect.no_more", "No more occurrences."),
     ("multiselect.undone", "Removed the last added selection."),
@@ -896,11 +961,11 @@ const ENGLISH: &[(&str, &str)] = &[
         "inbetween.none",
         "There are no balanced brackets to select between.",
     ),
-    ("inbetween.done", "{n} regions selected."),
+    ("inbetween.done", "{n} region{n?s} selected."),
     ("redact.square", "Redact Selection \u{2588}"),
     ("redact.round", "Redact Selection \u{25cf}"),
     ("redact.none", "Select the text you want to redact."),
-    ("redact.done", "{n} characters redacted."),
+    ("redact.done", "{n} character{n?s} redacted."),
     ("column.begin_end", "Begin/End Select in Column Mode"),
     (
         "column.begun",
@@ -921,7 +986,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("fold.level", "Folded to level {n}."),
     ("unfold.level", "Unfolded to level {n}."),
     ("view.fold_current", "Fold Current Level"),
-    ("fold.current_level", "Folded the level {n} blocks."),
+    ("fold.current_level", "Folded the level {n} block{n?s}."),
     ("view.summary", "Summary..."),
     ("view.rtl_item", "Text Direction RTL"),
     ("view.ltr_item", "Text Direction LTR"),
@@ -937,12 +1002,12 @@ const ENGLISH: &[(&str, &str)] = &[
         "monitor.need_file",
         "Save the file first: there is nothing to follow.",
     ),
-    ("monitor.appended", "The file grew by {n} characters."),
+    ("monitor.appended", "The file grew by {n} character{n?s}."),
     ("monitor.gone", "Stopped following: {n} is gone."),
     ("print.preview_menu", "Print Preview..."),
     ("print.preview_title", "Print Preview"),
     ("print.preview_print", "Print"),
-    ("print.preview_pages", "{n} pages"),
+    ("print.preview_pages", "{n} page{n?s}"),
     ("complete.path_menu", "Path Completion"),
     ("complete.function_menu", "Function Completion"),
     ("complete.path_none", "Nothing matches that path."),
@@ -1035,7 +1100,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("encoding.reload_as", "Reload as code page"),
     ("encoding.open_as", "Open file as code page"),
     ("encoding.reloaded_as", "Reloaded as {n}."),
-    ("encoding.opened_as", "Opened as {n}: {m} characters."),
+    ("encoding.opened_as", "Opened as {n}: {m} character{m?s}."),
     ("encoding.unsupported", "This build cannot decode {n}."),
     (
         "encoding.need_file",
@@ -1067,7 +1132,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("charrange.found", "Found {c} (U+{n})."),
     ("charrange.none", "No character in that range."),
-    ("charrange.count", "{n} characters in that range."),
+    ("charrange.count", "{n} character{n?s} in that range."),
     ("project.panel1", "Project Panel 1"),
     ("project.panel2", "Project Panel 2"),
     ("project.panel3", "Project Panel 3"),
@@ -1082,13 +1147,13 @@ const ENGLISH: &[(&str, &str)] = &[
     ("project.empty", "No projects. Press New."),
     ("project.no_files", "No files. Press Add Files."),
     ("project.created", "A project was added to panel {n}."),
-    ("project.opened", "Opened {n} files."),
+    ("project.opened", "Opened {n} file{n?s}."),
     ("project.removed", "The project was removed."),
     (
         "project.file_removed",
         "The file was removed from the project.",
     ),
-    ("project.files_added", "Added {n} files to the project."),
+    ("project.files_added", "Added {n} file{n?s} to the project."),
     ("project.need_project", "Create a project first."),
     ("project.rename_title", "Rename Project"),
     ("project.name", "Name"),
@@ -1221,6 +1286,121 @@ mod tests {
     }
 
     #[test]
+    fn one_takes_the_singular_form() {
+        // The bug this guards: a status line that said "1 lines hidden".
+        let tr = Translator::english();
+        assert_eq!(tr.trf("hide.done", &[("n", "1")]), "1 line hidden.");
+        assert_eq!(tr.trf("hide.done", &[("n", "2")]), "2 lines hidden.");
+        assert_eq!(tr.trf("hide.done", &[("n", "0")]), "0 lines hidden.");
+        assert_eq!(
+            tr.trf("status.lines", &[("n", "1")]),
+            "1 line",
+            "the status bar, the most visible instance"
+        );
+        assert_eq!(tr.trf("status.lines", &[("n", "40")]), "40 lines");
+    }
+
+    #[test]
+    fn an_irregular_plural_is_written_not_derived() {
+        // "match" -> "matches" needs `es`, and the code cannot know that; the
+        // string says so.
+        let tr = Translator::english();
+        assert_eq!(tr.trf("msg.matches_n", &[("n", "1")]), "1 match");
+        assert_eq!(tr.trf("msg.matches_n", &[("n", "9")]), "9 matches");
+    }
+
+    #[test]
+    fn each_count_in_one_string_pluralises_on_its_own() {
+        // "1 file, 3 matches" is right and no single plural flag can say it, so
+        // every marker reads its own argument.
+        let tr = Translator::english();
+        assert_eq!(
+            tr.trf("msg.scan_progress", &[("files", "1"), ("matches", "3")]),
+            "1 file, 3 matches"
+        );
+        assert_eq!(
+            tr.trf("msg.scan_progress", &[("files", "4"), ("matches", "1")]),
+            "4 files, 1 match"
+        );
+        assert_eq!(
+            tr.trf("msg.scan_progress", &[("files", "1"), ("matches", "1")]),
+            "1 file, 1 match"
+        );
+    }
+
+    #[test]
+    fn the_plural_rule_is_per_language() {
+        let fr = Translator::with_locale(&LocaleFile {
+            lang: "fr".into(),
+            strings: HashMap::new(),
+        });
+        // French counts 0 as singular: "0 fichier", not "0 fichiers".
+        assert!(!fr.is_plural(0), "French 0 is singular");
+        assert!(!fr.is_plural(1));
+        assert!(fr.is_plural(2));
+        assert!(fr.is_plural(-2), "the sign does not change the form");
+
+        let zh = Translator::with_locale(&LocaleFile {
+            lang: "zh-CN".into(),
+            strings: HashMap::new(),
+        });
+        // Chinese has no plural form; a translator there writes no marker at all.
+        assert!(!zh.is_plural(0));
+        assert!(!zh.is_plural(5));
+
+        let en = Translator::english();
+        assert!(!en.is_plural(1));
+        assert!(en.is_plural(0));
+        assert!(en.is_plural(2));
+    }
+
+    #[test]
+    fn a_marker_on_a_non_numeric_argument_is_left_visible() {
+        // The value is still substituted; what stays is the marker, because a
+        // marker naming something that is not a number is a mistake in the string
+        // and showing it beats silently dropping the plural suffix.
+        let tr = Translator::english();
+        assert_eq!(
+            tr.trf("hide.done", &[("n", "abc")]),
+            "abc line{n?s} hidden."
+        );
+        // With no argument at all, both the placeholder and the marker show.
+        assert_eq!(tr.trf("hide.done", &[]), "{n} line{n?s} hidden.");
+    }
+
+    #[test]
+    fn no_count_string_still_uses_the_parenthesised_plural() {
+        // "line(s)" reads badly at 1 and at 2; the marker replaced it everywhere
+        // a count governs a noun. The one survivor is a menu label with no count.
+        let offenders: Vec<&str> = ENGLISH
+            .iter()
+            .filter(|(_, v)| v.contains("(s)") || v.contains("(n)"))
+            .map(|(k, _)| *k)
+            .collect();
+        assert_eq!(
+            offenders,
+            vec!["theme.import_menu"],
+            "only the label 'Import style theme(s)...' may keep the form: it has no count"
+        );
+    }
+
+    #[test]
+    fn every_marker_names_a_placeholder_the_string_also_uses() {
+        // `{files?s}` in a string with no `{files}` is dead text that will show up
+        // as a literal once the count is plural.
+        let re = regex::Regex::new(r"\{([a-z_]+)\?").unwrap();
+        for (key, text) in ENGLISH {
+            for cap in re.captures_iter(text) {
+                let name = &cap[1];
+                assert!(
+                    text.contains(&format!("{{{name}}}")),
+                    "{key}: marker for {name} but the string has no {{{name}}}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_locale_overrides_english_and_inherits_the_rest() {
         let mut strings = HashMap::new();
         strings.insert("menu.file".to_string(), "Datei".to_string());
@@ -1266,6 +1446,62 @@ mod tests {
             count >= 3,
             "expected at least 3 shipped locales, found {count}"
         );
+    }
+
+    #[test]
+    fn every_shipped_locale_covers_the_whole_english_table() {
+        // The direction the test above does not check. A locale that translates
+        // 674 of 743 keys parses, passes that test, and shows 69 strings in
+        // English — which looks like a finished file in a file list. Only
+        // counting in this direction finds it, and it found exactly that.
+        let dir = shipped_dir();
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let locale: LocaleFile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let have: HashSet<&str> = locale.strings.keys().map(|s| s.as_str()).collect();
+            let missing: Vec<&str> = ENGLISH
+                .iter()
+                .map(|(k, _)| *k)
+                .filter(|k| !have.contains(k))
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "{}: {} English keys are untranslated, starting with {:?}",
+                path.display(),
+                missing.len(),
+                &missing[..missing.len().min(8)]
+            );
+        }
+    }
+
+    #[test]
+    fn no_locale_string_is_mojibake() {
+        // German text stored as UTF-8 bytes, read once as Windows-1252 and saved
+        // again, arrives as "Ã–ffnen" for "Öffnen". It parses, its key is known,
+        // and it is unreadable on screen. `Ã` is not a German letter, so its
+        // presence is the signature.
+        let dir = shipped_dir();
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let locale: LocaleFile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            for (k, v) in &locale.strings {
+                assert!(
+                    !v.contains('Ã') && !v.contains('Â') && !v.contains("â€"),
+                    "{}: {k} looks like mojibake: {v}",
+                    path.display()
+                );
+            }
+        }
     }
 
     #[test]

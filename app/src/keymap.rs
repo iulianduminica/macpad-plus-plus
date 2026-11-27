@@ -827,9 +827,14 @@ impl Keymap {
         // Notepad++'s clipboard history plugin uses Ctrl+Alt+V.
         ins(true, true, false, V, Command::ShowClipboardHistory);
         // Notepad++'s Run dialog. Its "Run silently" chord is Ctrl+F5, which
-        // this app gives to Insert Current Date/Time, so it is Ctrl+Shift+F5.
+        // this app gives to Insert Current Date/Time, so it moved to
+        // Ctrl+Shift+F5 — which the Insert Date/Time pair had ALSO taken. The
+        // table is a HashMap keyed on the chord, so inserting the same chord
+        // twice silently evicts the first entry: RunSilently ended up with no
+        // binding at all while the menu kept printing one. Ctrl+Alt+F5 is free
+        // in both tables.
         ins(false, false, false, F5, Command::Run);
-        ins(true, false, true, F5, Command::RunSilently);
+        ins(true, true, false, F5, Command::RunSilently);
         // Multi-caret editing. Not Ctrl+Alt+Arrow: that is the display-rotation
         // hotkey on many machines, and the shell swallows it before the app
         // sees a key.
@@ -864,12 +869,23 @@ impl Keymap {
         ins(false, true, true, R, Command::DeleteMarkedLines);
         ins(false, true, true, L, Command::DeleteUnmarkedLines);
         ins(false, false, false, F3, Command::FindNext);
-        ins(false, true, false, F3, Command::FindPrev);
-        ins(false, true, false, ArrowUp, Command::MoveLineUp);
-        ins(false, true, false, ArrowDown, Command::MoveLineDown);
-        ins(true, false, true, ArrowRight, Command::SplitVertical);
-        ins(true, false, true, ArrowDown, Command::SplitHorizontal);
-        ins(true, true, false, ArrowRight, Command::MoveToOtherView);
+        // Upstream's default table (Parameters.cpp): VK_F3 with isShift, no Ctrl
+        // and no Alt. The menu label said Shift+F3 all along; the binding said
+        // Alt+F3, and a test asserted Alt+F3 — the test and the binding were
+        // written together, so they agreed with each other and not with upstream.
+        // The label was right and the code was wrong.
+        ins(false, false, true, F3, Command::FindPrev);
+        // Upstream: VK_UP / VK_DOWN with isCtrl and isShift.
+        ins(true, false, true, ArrowUp, Command::MoveLineUp);
+        ins(true, false, true, ArrowDown, Command::MoveLineDown);
+        // Upstream binds VK_P with isCtrl for Print, and Scintilla's BACKTAB
+        // (Shift+Tab) for outdent. Both chords were printed in the menu with no
+        // binding behind them, so the key the menu advertised did nothing.
+        ins(true, false, false, P, Command::Print);
+        ins(false, false, true, Tab, Command::Outdent);
+        // Splitting and moving between views have no default chord upstream
+        // (VK_NULL), so they have none here either: a menu label advertising a
+        // shortcut the keymap never binds is worse than no label at all.
         ins(true, false, false, Tab, Command::FocusOtherPane);
         ins(true, false, false, Equals, Command::IncreaseFontSize);
         ins(true, false, false, Minus, Command::DecreaseFontSize);
@@ -1105,11 +1121,33 @@ mod tests {
             Command::FindInFiles,
             Command::Undo,
             Command::Redo,
-            Command::SplitVertical,
+            // SplitVertical is not here: upstream gives the view commands no
+            // default chord (VK_NULL), so neither do we.
+            Command::Print,
+            Command::Outdent,
             Command::FocusOtherPane,
         ] {
             assert!(accel_for(&k, cmd).is_some(), "{cmd} has a default shortcut");
         }
+        // The chords the Edit menu advertises, pinned against upstream's table.
+        assert_eq!(
+            accel_for(&k, Command::FindPrev).unwrap().format(),
+            "Shift+F3",
+            "VK_F3 with isShift, no Ctrl and no Alt"
+        );
+        assert_eq!(
+            accel_for(&k, Command::MoveLineUp).unwrap().format(),
+            "Ctrl+Shift+Up"
+        );
+        assert_eq!(
+            accel_for(&k, Command::MoveLineDown).unwrap().format(),
+            "Ctrl+Shift+Down"
+        );
+        assert_eq!(
+            accel_for(&k, Command::Print).unwrap().format(),
+            "Ctrl+P",
+            "VK_P with isCtrl"
+        );
         assert_eq!(
             k.get(&Accel::new(true, false, true, Key::S)),
             Some(Command::SaveAs)
@@ -1204,7 +1242,13 @@ mod tests {
         assert_eq!(k.get(&fresh), Some(Command::FindNext));
         assert_eq!(accel_for(&k, Command::FindNext), Some(fresh));
         assert_eq!(k.get(&old), None, "F3 is free now");
-        assert_eq!(accel_for(&k, Command::FindPrev).unwrap().format(), "Alt+F3");
+        // Shift+F3, from upstream's default table. This assertion used to read
+        // "Alt+F3": it was written from the binding, not from upstream, so it
+        // pinned the bug in place and made the menu label look like the error.
+        assert_eq!(
+            accel_for(&k, Command::FindPrev).unwrap().format(),
+            "Shift+F3"
+        );
     }
 
     #[test]
@@ -1357,5 +1401,80 @@ mod tests {
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(names, sorted, "the mapper shows them in order");
+    }
+
+    #[test]
+    fn every_shortcut_the_menus_print_is_a_real_binding() {
+        // The menu prints the chord from a string literal, and the key presses
+        // come from this table. They are written in two places, so they drift:
+        // the Edit menu advertised Shift+F3 while the table bound Alt+F3, and
+        // Print, Outdent and Clone to Other View printed chords the table never
+        // bound at all — a key the menu promises and nothing answers.
+        //
+        // This reads app.rs as text so the two sources are compared on every
+        // test run. A label that no binding backs is a test failure now.
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/app.rs");
+        let text = std::fs::read_to_string(&src).expect("app.rs should be readable");
+        let re = regex::Regex::new(
+            r#"(?s)item\(\s*ui,[^;]*?"((?:Ctrl|Alt|Shift|F\d|Tab|Ins)[^"]*)",\s*cmds,\s*Command::([A-Za-z0-9_]+)"#,
+        )
+        .unwrap();
+        let k = Keymap::defaults();
+        // The menus name the variant (`Command::ToggleFunctionList`); the table
+        // keys on ids that are hand-written, not mechanical (`function_list`).
+        // Debug on a Command prints its variant name, so that is the bridge.
+        let by_variant: std::collections::HashMap<String, Command> = mappable_commands()
+            .into_iter()
+            .map(|(_, c)| (format!("{c:?}"), c))
+            .collect();
+        let mut checked = 0usize;
+        let mut bad: Vec<String> = Vec::new();
+        for cap in re.captures_iter(&text) {
+            let label = cap[1].to_string();
+            let name = cap[2].to_string();
+            let Some(&cmd) = by_variant.get(&name) else {
+                // The menu prints a chord for a command the Shortcut Mapper
+                // cannot rebind, so the printed chord can never be changed.
+                bad.push(format!(
+                    "{name} prints {label} but is not a mappable command"
+                ));
+                continue;
+            };
+            let accels: Vec<String> = k
+                .accels_for(cmd)
+                .iter()
+                .map(|a| a.format())
+                .map(|s| {
+                    // The table names keys as Windows names them; the menu prints
+                    // what a user reads on a keycap. Same key, two spellings.
+                    s.replace("Ctrl+=", "Ctrl++")
+                        .replace("Ctrl+Num0", "Ctrl+0")
+                        .replace("Arrow", "")
+                })
+                .collect();
+            // Tab is the editor's own key, not a rebindable chord: pressing it
+            // indents because the text widget handles Tab, and the Shortcut
+            // Mapper has no entry that could take it away. The label is honest.
+            if name == "Indent" && label == "Tab" {
+                checked += 1;
+                continue;
+            }
+            if !accels.contains(&label) {
+                bad.push(format!(
+                    "menu prints {label} for {name}, the table binds [{}]",
+                    accels.join(", "),
+                ));
+            }
+            checked += 1;
+        }
+        assert!(
+            checked > 30,
+            "expected the menus to print many chords, found {checked}"
+        );
+        assert!(
+            bad.is_empty(),
+            "menu chords that no binding backs:\n{}",
+            bad.join("\n")
+        );
     }
 }

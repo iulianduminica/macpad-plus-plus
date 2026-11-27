@@ -1900,6 +1900,79 @@ Ansicht, Kodierung* and *Ze 1, Sp 1 · 1 Zeilen · Gespeichert*; French shows
 Chinese shows *文件 编辑 搜索 工具 视图 编码* and *行 1，列 1 · 已保存*. Accents and
 CJK glyphs survive the round trip through the JSON.
 
+## Plural forms
+
+A status line that says **"1 lines hidden"** is not a typo to fix once; it is a
+shape that recurs everywhere a count is printed. The fix is in the strings.
+
+`i18n` supports a plural marker: `{n?s}` emits `s` only when `n` is plural in the
+current language. The suffix is **written by the translator, not derived**, because
+it cannot be derived — English "line"/"lines" is `s` and "match"/"matches" is `es`;
+German "Zeile"/"Zeilen" is `n` and "Datei"/"Dateien" is `en`; Chinese has no ending
+at all and simply writes no marker.
+
+The rule for *when* is per language: English and German pluralise on anything but 1,
+French counts 0 as singular ("0 fichier"), Chinese never.
+
+Each marker reads **its own** argument, so one string can carry two counts that
+disagree: `{files} file{files?s}, {matches} match{matches?es}` renders
+"1 file, 3 matches" correctly. No single plural flag can say that.
+
+43 strings were converted, replacing the `line(s)` style hack that reads badly at
+1 and at 2 alike. A test asserts the only surviving `(s)` is `theme.import_menu`,
+which has no count.
+
+**The German file was mojibake.** 149 of its strings were UTF-8 bytes that had been
+read once as Windows-1252 and saved again, so `Öffnen…` was stored as `Ã–ffnenâ€¦`.
+It parses, its keys are known, and it is unreadable on screen. `Ã` is not a German
+letter, so a test now fails on its presence.
+
+**And 69 keys were missing from all three locales.** The completeness check I had
+was reading the English table with a regex that only matched single-line entries, so
+it saw 674 of 743 keys and reported the locales as complete. They were not. The
+check now counts in the direction that matters — every English key must be present
+in every locale — and the generator refuses to write a locale when the English
+table reads as empty, which is how three good files got overwritten with nothing.
+
+## Menu chords are checked against the keymap
+
+The Edit menu prints a shortcut from a **string literal**, and the key presses come
+from a **table**. They are written in two places, so they drift, and four of them
+had:
+
+| Menu printed | The keymap bound |
+|---|---|
+| Find Previous `Shift+F3` | `Alt+F3` |
+| Print `Ctrl+P` | nothing |
+| Outdent `Shift+Tab` | nothing |
+| Run Silently `Ctrl+Shift+F5` | nothing |
+
+The first is the instructive one. The menu label was **right** and the binding was
+wrong — and a test asserted `Alt+F3`, because the test and the binding were written
+together. A test written from the implementation pins the bug in place and makes the
+correct label look like the error. The chord is now `Shift+F3`, matching upstream's
+default table (`VK_F3` with `isShift`).
+
+`Run Silently` shows how the silent kind works. The table is a `HashMap` keyed on
+the chord, so inserting a chord twice **evicts the first entry**. `Ctrl+F5` was
+taken by Insert Date/Time, so Run Silently moved to `Ctrl+Shift+F5` — which the
+same table had *also* taken. The second insert destroyed the first, leaving Run
+Silently with no binding while the menu kept advertising one. It is on `Ctrl+Alt+F5`,
+free in both tables.
+
+Move Line Up/Down are on `Ctrl+Shift+Up`/`Ctrl+Shift+Down`, upstream's chords; the
+split-view commands print no chord, because upstream gives them none (`VK_NULL`) and
+a label promising a key nothing answers is worse than no label.
+
+`every_shortcut_the_menus_print_is_a_real_binding` reads `app.rs` as text and
+compares every chord the menus print against the table, so this cannot drift again.
+Two exemptions are written down: `Indent` prints `Tab`, which is the editor's own
+key and not a rebindable chord, and the font-size chords are the same keys under
+two spellings (`Ctrl+=` on the table, `Ctrl++` on a keycap).
+
+Verified live: the Edit menu prints `Ctrl+Shift+Up` for Move Line Up, and pressing
+it moves the line.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
