@@ -1251,6 +1251,27 @@ Verified live: on a three-deep nested block, Fold Level 1 collapsed the body,
 drew the fold triangle on the header, kept the surviving lines numbered 1, 6, 7,
 8, and left the file unmodified on disk.
 
+## Always on Top, View in Browser, Clone to Other View
+
+**View ▸ Always on Top** sets the window's real topmost style
+(`WS_EX_TOPMOST`), not a look-alike. Verified by reading the extended window
+style around the toggle: **0 → 1 → 0**.
+
+**View ▸ View in Browser.** An HTML file opens directly — that is what the
+command means for a web page. Anything else is wrapped in a page that shows the
+text with its highlighting, because a browser will not render a `.rs` file as
+anything but a download prompt.
+
+**View ▸ Clone to Other View** sits beside Move to Other View. Move relocates the
+tab; clone shows the same document in both panes, and splits the window if it is
+not already split. It refuses to clone a document that is already in both,
+because the second press would otherwise look like it did nothing.
+
+One honest limitation: the two panes share one view state, so a cloned document
+has one caret and one scroll position, not two. Upstream keeps per-view state
+for a clone; that needs the view state to be keyed by pane as well as document,
+which is a larger change than the command.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

@@ -22,6 +22,8 @@ use crate::tray;
 
 /// One running MacPad++.
 pub struct MacPadApp {
+    /// Notepad++'s Always on Top.
+    pub always_on_top: bool,
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
     pub active: usize,
@@ -273,6 +275,7 @@ impl MacPadApp {
             match_brackets: settings.match_brackets,
         };
         let mut app = Self {
+            always_on_top: false,
             docs: Vec::new(),
             views: Vec::new(),
             active: 0,
@@ -1733,6 +1736,87 @@ impl MacPadApp {
     fn split_view(&mut self, dir: SplitDir) {
         self.split.split(dir);
         self.status = i18n::t("msg.split_opened");
+    }
+
+    /// Notepad++'s Clone to Other View: the same document in both panes.
+    fn clone_to_other_view(&mut self) {
+        let doc = self.active;
+        if !self.split.is_split() {
+            self.split.split(crate::split::SplitDir::Vertical);
+        }
+        let other = 1 - self.split.focused;
+        let already = self
+            .split
+            .pane(other)
+            .map(|p| p.docs.contains(&doc))
+            .unwrap_or(true);
+        if already {
+            self.status = i18n::t("msg.already_cloned");
+            return;
+        }
+        if let Some(p) = self.split.pane_mut(other) {
+            p.push(doc);
+        }
+        self.split.focused = other;
+        self.status = i18n::t("msg.cloned_to_other_view");
+    }
+
+    /// Notepad++'s View in Browser: the file as the browser sees it. An HTML
+    /// file opens directly; anything else is wrapped in a page that shows the
+    /// text, because a browser will not render a .rs file.
+    fn view_in_browser(&mut self) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        let path = match doc.path.clone() {
+            Some(p)
+                if p.extension()
+                    .map(|e| e.to_string_lossy().to_lowercase())
+                    .is_some_and(|e| e == "html" || e == "htm") =>
+            {
+                p
+            }
+            _ => {
+                // Write the buffer out with its highlighting, to a temp file the
+                // browser can open.
+                let title = doc.display_name();
+                let segs = self.styled_segments(i);
+                let bg = self.engine.plain_bg();
+                let fg = self.engine.plain_color();
+                let html = macpad_core::export::html(&title, &segs, bg, fg);
+                let p = std::env::temp_dir().join("macpad-view.html");
+                if std::fs::write(&p, html).is_err() {
+                    self.status = i18n::t("browser.failed");
+                    return;
+                }
+                p
+            }
+        };
+        let r = std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(&path)
+            .spawn();
+        self.status = match r {
+            Ok(_) => i18n::t("browser.opened"),
+            Err(e) => i18n::trf("file.shell_failed", &[("e", &e.to_string())]),
+        };
+    }
+
+    /// Notepad++'s Always on Top.
+    fn toggle_always_on_top(&mut self, ctx: &egui::Context) {
+        self.always_on_top = !self.always_on_top;
+        let level = if self.always_on_top {
+            egui::WindowLevel::AlwaysOnTop
+        } else {
+            egui::WindowLevel::Normal
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+        self.status = i18n::t(if self.always_on_top {
+            "view.always_on_top"
+        } else {
+            "view.not_always_on_top"
+        });
     }
 
     fn move_to_other_view(&mut self) {
@@ -4084,6 +4168,9 @@ impl MacPadApp {
                 self.views[i].fold.unfold_to_level(n);
                 self.status = i18n::trf("unfold.level", &[("n", &n.to_string())]);
             }
+            Command::AlwaysOnTop => self.toggle_always_on_top(ctx),
+            Command::ViewInBrowser => self.view_in_browser(),
+            Command::CloneToOtherView => self.clone_to_other_view(),
             Command::FoldCurrentLevel => {
                 let i = self.active;
                 let line = self
@@ -5394,6 +5481,21 @@ impl MacPadApp {
                             Command::UnfoldAll,
                         );
                         // Upstream's Fold Level 1..8 and Unfold Level 1..8.
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("view.always_on_top_item"),
+                            "",
+                            cmds,
+                            Command::AlwaysOnTop,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.in_browser"),
+                            "",
+                            cmds,
+                            Command::ViewInBrowser,
+                        );
                         item(
                             ui,
                             i18n::t("view.fold_current"),
@@ -5484,6 +5586,13 @@ impl MacPadApp {
                             "Ctrl+Alt+Right",
                             cmds,
                             Command::MoveToOtherView,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.clone_to_other"),
+                            "Ctrl+Alt+Left",
+                            cmds,
+                            Command::CloneToOtherView,
                         );
                         item(
                             ui,

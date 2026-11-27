@@ -922,6 +922,24 @@ const ENGLISH: &[(&str, &str)] = &[
     ("unfold.level", "Unfolded to level {n}."),
     ("view.fold_current", "Fold Current Level"),
     ("fold.current_level", "Folded the level {n} blocks."),
+    ("view.always_on_top_item", "Always on Top"),
+    ("view.always_on_top", "The window stays on top."),
+    (
+        "view.not_always_on_top",
+        "The window no longer stays on top.",
+    ),
+    ("view.in_browser", "View in Browser"),
+    ("browser.opened", "Opened in the browser."),
+    ("browser.failed", "Could not write the page to view."),
+    ("view.clone_to_other", "Clone to Other View"),
+    (
+        "msg.cloned_to_other_view",
+        "The document is shown in both views.",
+    ),
+    (
+        "msg.already_cloned",
+        "That document is already in both views.",
+    ),
     ("dlg.close", "Close"),
     (
         "about.tagline",

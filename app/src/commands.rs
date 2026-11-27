@@ -279,6 +279,10 @@ pub enum Command {
     UnfoldLevel(usize),
     /// Notepad++'s View > Fold Current Level.
     FoldCurrentLevel,
+    /// Notepad++'s View > Always on Top, View in Browser, and Clone to Other View.
+    AlwaysOnTop,
+    ViewInBrowser,
+    CloneToOtherView,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -457,6 +461,9 @@ impl fmt::Display for Command {
             Self::FoldLevel(_) => "Fold Level",
             Self::UnfoldLevel(_) => "Unfold Level",
             Self::FoldCurrentLevel => "Fold Current Level",
+            Self::AlwaysOnTop => "Always on Top",
+            Self::ViewInBrowser => "View in Browser",
+            Self::CloneToOtherView => "Clone to Other View",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",
