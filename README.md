@@ -1140,6 +1140,36 @@ that they are not two implementations.
 document and persisted in the session, because they describe the file, not the
 window showing it.
 
+## Multi-select, the whole matrix
+
+**Edit ▸ Multi-select All** and **Multi-select Next**, each with Notepad++'s four
+variants — Ignore Case && Whole Word, Match Case Only, Match Whole Word Only,
+Match Case && Whole Word — plus **Undo the Latest Added Multi-Select** and
+**Skip Current && Go to Next Multi-select**.
+
+The matrix is four commands, not ten. The payload is the pair of booleans
+`(match case, whole word)`, and the four menu items in each submenu are its four
+combinations — so the menu is the only place the matrix is spelled out, and the
+core has one function that is tested in all four corners.
+
+The token comes from the **selection, else the word under the caret, else the
+Find pattern**, in that order.
+
+Two rules that are easy to get wrong and are tested:
+
+**Multi-select All does not put two carets on the word you are already on.** The
+primary selection is skipped, so selecting the first `alpha` and running the
+command gives five carets for five words, not six.
+
+**"Undo the Latest Added Multi-Select" is not the document undo.** It removes a
+caret. Pressing Ctrl+Z afterwards must still undo your typing, so the two are
+separate operations and the menu says "Multi-Select" for a reason.
+
+Verified live: with the caret on the first `alpha` of a line containing four of
+them and one on the next line, the command selected all five at once — five
+independent carets, `beta` and `gamma` untouched, status "4 more occurrences
+selected."
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

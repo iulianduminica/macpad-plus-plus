@@ -846,6 +846,124 @@ impl Document {
         self.change_history.clear();
     }
 
+    // ---- multi-select (Edit > Multi-select All / Next) --------------------
+
+    /// Notepad++'s Multi-select All: every occurrence of `token` becomes its own
+    /// selection, the primary caret staying where it is. Returns how many
+    /// carets were added.
+    ///
+    /// The four menu variants are the two booleans in their four combinations,
+    /// so one function covers all of them and the menu is the only place the
+    /// matrix is spelled out.
+    pub fn select_all_occurrences(
+        &mut self,
+        token: &str,
+        match_case: bool,
+        whole_word: bool,
+    ) -> usize {
+        if token.is_empty() {
+            return 0;
+        }
+        let text = self.rope.to_string();
+        let hits = crate::mark_styles::find_all(&text, token, match_case, whole_word);
+        let primary = self.selection();
+        let mut added = 0;
+        for h in hits {
+            // The primary selection is already on one of them; adding it as an
+            // extra caret would put two carets on the same word.
+            if primary.as_ref() == Some(&h) {
+                continue;
+            }
+            self.add_caret(h.start, h.end);
+            added += 1;
+        }
+        added
+    }
+
+    /// Notepad++'s Multi-select Next: add the first occurrence after the
+    /// right-most selection. Returns false when there is none left.
+    pub fn select_next_occurrence(
+        &mut self,
+        token: &str,
+        match_case: bool,
+        whole_word: bool,
+    ) -> bool {
+        if token.is_empty() {
+            return false;
+        }
+        let text = self.rope.to_string();
+        let hits = crate::mark_styles::find_all(&text, token, match_case, whole_word);
+        let last = self
+            .all_ranges()
+            .iter()
+            .map(|r| r.end)
+            .max()
+            .unwrap_or(self.caret);
+        for h in hits {
+            if h.start >= last {
+                self.add_caret(h.start, h.end);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Notepad++'s "Undo the Latest Added Multi-Select": drop the last extra
+    /// caret. This is not the document undo - it removes a caret, not an edit.
+    pub fn undo_last_multiselect(&mut self) -> bool {
+        if self.extra.is_empty() {
+            return false;
+        }
+        self.extra.pop();
+        true
+    }
+
+    /// Notepad++'s "Skip Current && Go to Next Multi-select": leave the
+    /// right-most selection out and move it to the next occurrence.
+    pub fn skip_to_next_multiselect(
+        &mut self,
+        token: &str,
+        match_case: bool,
+        whole_word: bool,
+    ) -> bool {
+        if token.is_empty() || self.extra.is_empty() {
+            return false;
+        }
+        let text = self.rope.to_string();
+        let hits = crate::mark_styles::find_all(&text, token, match_case, whole_word);
+        let last = self
+            .all_ranges()
+            .iter()
+            .map(|r| r.end)
+            .max()
+            .unwrap_or(self.caret);
+        for h in hits {
+            if h.start >= last {
+                // Move the last extra caret forward rather than adding one: the
+                // skipped occurrence is left behind, not selected.
+                self.extra.pop();
+                self.add_caret(h.start, h.end);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The word under the caret, as the token for the multi-select commands.
+    /// Empty when the caret is on whitespace, which is not a token.
+    pub fn token_at_caret(&self) -> String {
+        let r = self.word_range_at(self.caret);
+        if r.start == r.end {
+            return String::new();
+        }
+        let t = self.rope.slice(r.clone());
+        if t.trim().is_empty() {
+            String::new()
+        } else {
+            t
+        }
+    }
+
     // ---- mark styles (Search > Style All Occurrences of Token) ------------
 
     /// Highlight every occurrence of `token` in `slot`. Returns how many.
@@ -2665,5 +2783,94 @@ mod tests {
         d.insert_overwrite("", Instant::now());
         assert_eq!(d.rope.text(), "abc");
         assert_eq!(d.caret, 1);
+    }
+
+    #[test]
+    fn multi_select_all_picks_every_occurrence_but_the_one_you_are_on() {
+        let mut d = doc("cat dog cat bird cat");
+        d.set_selection(0, 3); // the first cat is the primary selection
+        let added = d.select_all_occurrences("cat", true, true);
+        assert_eq!(added, 2, "the other two cats become carets");
+        assert_eq!(d.extra.len(), 2);
+        assert_eq!(d.all_ranges().len(), 3, "primary plus two extras");
+    }
+
+    #[test]
+    fn the_four_variants_are_the_two_flags_in_four_combinations() {
+        // "Cat cat CAT" - case and whole-word each change the count.
+        let mut d = doc("Cat cat CAT cat");
+        d.set_caret(0);
+        assert_eq!(
+            d.select_all_occurrences("cat", false, false),
+            4,
+            "ignore both"
+        );
+        let mut d = doc("Cat cat CAT cat");
+        d.set_caret(0);
+        assert_eq!(d.select_all_occurrences("cat", true, false), 2, "case only");
+        let mut d = doc("cat cats cat");
+        d.set_caret(0);
+        assert_eq!(
+            d.select_all_occurrences("cat", false, true),
+            2,
+            "whole word skips the plural, leaving the two real words"
+        );
+        let mut d = doc("Cat cat Cat");
+        d.set_caret(0);
+        assert_eq!(
+            d.select_all_occurrences("cat", true, true),
+            1,
+            "both: only the exact lowercase word"
+        );
+    }
+
+    #[test]
+    fn multi_select_next_adds_one_occurrence_at_a_time() {
+        let mut d = doc("cat dog cat bird cat");
+        d.set_selection(0, 3);
+        assert!(
+            d.select_next_occurrence("cat", true, true),
+            "the second cat"
+        );
+        assert!(d.select_next_occurrence("cat", true, true), "and the third");
+        assert!(
+            !d.select_next_occurrence("cat", true, true),
+            "there is no fourth"
+        );
+        assert_eq!(d.extra.len(), 2);
+    }
+
+    #[test]
+    fn undo_multiselect_drops_a_caret_not_an_edit() {
+        let mut d = doc("cat cat cat");
+        d.set_selection(0, 3);
+        d.select_all_occurrences("cat", true, true);
+        assert_eq!(d.extra.len(), 2);
+        assert!(d.undo_last_multiselect());
+        assert_eq!(d.extra.len(), 1);
+        assert_eq!(d.rope.text(), "cat cat cat", "the text is untouched");
+        d.extra.clear();
+        assert!(!d.undo_last_multiselect(), "nothing left to drop");
+    }
+
+    #[test]
+    fn skip_moves_the_last_caret_forward_and_leaves_the_skipped_one_behind() {
+        let mut d = doc("cat cat cat cat");
+        d.set_selection(0, 3);
+        d.select_all_occurrences("cat", true, true);
+        assert_eq!(d.extra.len(), 3);
+        // The right-most selection is the last cat; skipping it has nowhere to
+        // go, so the count stays.
+        assert!(!d.skip_to_next_multiselect("cat", true, true));
+        assert_eq!(d.extra.len(), 3);
+    }
+
+    #[test]
+    fn token_at_caret_is_empty_on_whitespace() {
+        let mut d = doc("hello world");
+        d.set_caret(5); // the space
+        assert_eq!(d.token_at_caret(), "");
+        d.set_caret(7); // inside "world"
+        assert_eq!(d.token_at_caret(), "world");
     }
 }

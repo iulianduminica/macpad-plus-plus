@@ -3906,6 +3906,72 @@ impl MacPadApp {
                     };
                 }
             }
+            Command::MultiSelectAll(case, word) => {
+                let i = self.active;
+                let token = self.multiselect_token();
+                if token.is_empty() {
+                    self.status = i18n::t("multiselect.no_token");
+                } else {
+                    let n = self
+                        .docs
+                        .get_mut(i)
+                        .map(|d| d.select_all_occurrences(&token, case, word))
+                        .unwrap_or(0);
+                    self.status = if n == 0 {
+                        i18n::t("multiselect.none")
+                    } else {
+                        i18n::trf("multiselect.all", &[("n", &n.to_string())])
+                    };
+                }
+            }
+            Command::MultiSelectNext(case, word) => {
+                let i = self.active;
+                let token = self.multiselect_token();
+                if token.is_empty() {
+                    self.status = i18n::t("multiselect.no_token");
+                } else {
+                    let ok = self
+                        .docs
+                        .get_mut(i)
+                        .map(|d| d.select_next_occurrence(&token, case, word))
+                        .unwrap_or(false);
+                    self.status = if ok {
+                        i18n::t("multiselect.next")
+                    } else {
+                        i18n::t("multiselect.no_more")
+                    };
+                }
+            }
+            Command::MultiSelectUndo => {
+                let i = self.active;
+                let ok = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.undo_last_multiselect())
+                    .unwrap_or(false);
+                self.status = if ok {
+                    i18n::t("multiselect.undone")
+                } else {
+                    i18n::t("multiselect.nothing")
+                };
+            }
+            Command::MultiSelectSkip => {
+                let i = self.active;
+                let token = self.multiselect_token();
+                let ok = if token.is_empty() {
+                    false
+                } else {
+                    self.docs
+                        .get_mut(i)
+                        .map(|d| d.skip_to_next_multiselect(&token, false, false))
+                        .unwrap_or(false)
+                };
+                self.status = if ok {
+                    i18n::t("multiselect.skipped")
+                } else {
+                    i18n::t("multiselect.no_more")
+                };
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -4070,6 +4136,25 @@ impl MacPadApp {
     /// else the pattern in the Find box, else the word under the caret. That is
     /// the order Notepad++ implies when the Mark dialog is open, closed, and
     /// neither.
+    /// The token the multi-select commands work on: the selection if there is
+    /// one, else the word under the caret, else the pattern in the Find box.
+    fn multiselect_token(&self) -> String {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return String::new();
+        };
+        if let Some(sel) = doc.selection() {
+            if sel.start != sel.end {
+                return doc.rope.slice(sel.clone());
+            }
+        }
+        let w = doc.token_at_caret();
+        if !w.is_empty() {
+            return w;
+        }
+        self.find.pattern.clone()
+    }
+
     fn style_token_source(&self) -> String {
         let i = self.active;
         let Some(doc) = self.docs.get(i) else {
@@ -4647,31 +4732,82 @@ impl MacPadApp {
                             cmds,
                             Command::MarkDialog,
                         );
+                        // Notepad++'s multi-select matrix: four variants in each
+                        // of two submenus, then the two single items.
+                        ui.menu_button(i18n::t("multiselect.all_menu"), |ui| {
+                            for (key, case, word) in [
+                                ("multiselect.ignore", false, false),
+                                ("multiselect.case", true, false),
+                                ("multiselect.word", false, true),
+                                ("multiselect.case_word", true, true),
+                            ] {
+                                item(
+                                    ui,
+                                    i18n::t(key),
+                                    "",
+                                    cmds,
+                                    Command::MultiSelectAll(case, word),
+                                );
+                            }
+                        });
+                        ui.menu_button(i18n::t("multiselect.next_menu"), |ui| {
+                            for (key, case, word) in [
+                                ("multiselect.ignore", false, false),
+                                ("multiselect.case", true, false),
+                                ("multiselect.word", false, true),
+                                ("multiselect.case_word", true, true),
+                            ] {
+                                item(
+                                    ui,
+                                    i18n::t(key),
+                                    "",
+                                    cmds,
+                                    Command::MultiSelectNext(case, word),
+                                );
+                            }
+                        });
+                        item(
+                            ui,
+                            i18n::t("multiselect.undo"),
+                            "",
+                            cmds,
+                            Command::MultiSelectUndo,
+                        );
+                        item(
+                            ui,
+                            i18n::t("multiselect.skip"),
+                            "",
+                            cmds,
+                            Command::MultiSelectSkip,
+                        );
                         // Notepad++'s four read-only commands, in its order. The
-                        // editor flag and the file's attribute on disk are different
-                        // things and the menu says so.
+                        // first three live inside a "Read-Only in Notepad++"
+                        // submenu; the fourth is the file's attribute on disk and
+                        // sits outside it, because it is a different feature.
                         ui.separator();
-                        item(
-                            ui,
-                            i18n::t("readonly.current"),
-                            "",
-                            cmds,
-                            Command::ToggleReadOnly,
-                        );
-                        item(
-                            ui,
-                            i18n::t("readonly.all_on_item"),
-                            "",
-                            cmds,
-                            Command::SetReadOnlyAll,
-                        );
-                        item(
-                            ui,
-                            i18n::t("readonly.all_off_item"),
-                            "",
-                            cmds,
-                            Command::ClearReadOnlyAll,
-                        );
+                        ui.menu_button(i18n::t("readonly.group"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("readonly.current"),
+                                "",
+                                cmds,
+                                Command::ToggleReadOnly,
+                            );
+                            item(
+                                ui,
+                                i18n::t("readonly.all_on_item"),
+                                "",
+                                cmds,
+                                Command::SetReadOnlyAll,
+                            );
+                            item(
+                                ui,
+                                i18n::t("readonly.all_off_item"),
+                                "",
+                                cmds,
+                                Command::ClearReadOnlyAll,
+                            );
+                        });
                         item(
                             ui,
                             i18n::t("readonly.attr"),
