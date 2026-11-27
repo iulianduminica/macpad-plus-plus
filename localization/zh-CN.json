@@ -391,6 +391,8 @@
     "fif.search": "搜索",
     "fif.stop": "停止",
     "fif.clear": "清除结果",
+    "search.volatile_next": "寻找下一个（临时）",
+    "search.volatile_prev": "寻找上一个（临时）",
     "search.next_found": "跳至下一个查找结果",
     "search.prev_found": "跳至上一个查找结果",
     "search.focus_results": "聚焦结果窗口",

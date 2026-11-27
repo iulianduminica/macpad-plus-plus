@@ -289,6 +289,10 @@ pub enum Command {
     SearchOnInternet,
     /// Notepad++'s Search > Goto Next / Goto Previous Found: walk the Find in
     /// Files result list from the keyboard, and focus the results window itself.
+    /// Notepad++'s Volatile Find Next / Previous: search without writing the term
+    /// to the history, so a transient search does not replace the user's query.
+    VolatileFindNext,
+    VolatileFindPrev,
     GotoNextFound,
     GotoPrevFound,
     FocusResultsWindow,
@@ -554,6 +558,8 @@ impl fmt::Display for Command {
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
             Self::SearchOnInternet => "Search on Internet",
+            Self::VolatileFindNext => "Volatile Find Next",
+            Self::VolatileFindPrev => "Volatile Find Previous",
             Self::GotoNextFound => "Goto Next Found",
             Self::GotoPrevFound => "Goto Previous Found",
             Self::FocusResultsWindow => "Focus Results Window",

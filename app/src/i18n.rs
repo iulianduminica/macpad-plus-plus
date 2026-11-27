@@ -721,6 +721,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ("fif.search", "Search"),
     ("fif.stop", "Stop"),
     ("fif.clear", "Clear results"),
+    ("search.volatile_next", "Volatile Find Next"),
+    ("search.volatile_prev", "Volatile Find Previous"),
     ("search.next_found", "Goto Next Found"),
     ("search.prev_found", "Goto Previous Found"),
     ("search.focus_results", "Focus Results Window"),

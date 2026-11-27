@@ -5511,8 +5511,10 @@ impl MacPadApp {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::new("find_results_list")));
                 ctx.request_repaint();
             }
-            Command::FindNext => self.do_find_next(),
-            Command::FindPrev => self.do_find_prev(),
+            Command::FindNext => self.do_find_next(false),
+            Command::VolatileFindNext => self.do_find_next(true),
+            Command::VolatileFindPrev => self.do_find_prev(true),
+            Command::FindPrev => self.do_find_prev(false),
             Command::ToggleWrap => {
                 self.opts.wrap = !self.opts.wrap;
                 self.settings.word_wrap = self.opts.wrap;
@@ -6907,6 +6909,24 @@ impl MacPadApp {
                                 "",
                                 cmds,
                                 Command::FocusResultsWindow,
+                            );
+                            ui.separator();
+                            // Notepad++'s Volatile Find Next / Previous: the search runs
+                            // but the term is not written to the history, so a transient
+                            // search leaves the user's own last query in place for F3.
+                            item(
+                                ui,
+                                i18n::t("search.volatile_next"),
+                                "",
+                                cmds,
+                                Command::VolatileFindNext,
+                            );
+                            item(
+                                ui,
+                                i18n::t("search.volatile_prev"),
+                                "",
+                                cmds,
+                                Command::VolatileFindPrev,
                             );
                             ui.separator();
                             item(

@@ -391,6 +391,8 @@
     "fif.search": "Rechercher",
     "fif.stop": "Arrêter",
     "fif.clear": "Effacer les résultats",
+    "search.volatile_next": "Rechercher suivant (volatil)",
+    "search.volatile_prev": "Rechercher précédent (volatil)",
     "search.next_found": "Aller au résultat suivant",
     "search.prev_found": "Aller au résultat précédent",
     "search.focus_results": "Focaliser la fenêtre des résultats",

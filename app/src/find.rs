@@ -181,7 +181,12 @@ impl MacPadApp {
         }
     }
 
-    pub fn do_find_next(&mut self) {
+    /// Find the next occurrence. `volatile` is Notepad++'s Volatile Find Next:
+    /// the search runs, but the term is not written to the history. A transient
+    /// search - the one a plugin drives, the one that follows the caret as you
+    /// type - must not overwrite the query the user typed, which is the one F3 is
+    /// expected to return to.
+    pub fn do_find_next(&mut self, volatile: bool) {
         let m = match self.find.build_matcher() {
             Ok(m) => m,
             Err(e) => {
@@ -189,7 +194,9 @@ impl MacPadApp {
                 return;
             }
         };
-        self.find.remember();
+        if !volatile {
+            self.find.remember();
+        }
         let wrap = self.find.wrap;
         let i = self.active;
         let from = match self.docs.get(i).and_then(|d| d.selection()) {
@@ -204,7 +211,7 @@ impl MacPadApp {
         }
     }
 
-    pub fn do_find_prev(&mut self) {
+    pub fn do_find_prev(&mut self, volatile: bool) {
         let m = match self.find.build_matcher() {
             Ok(m) => m,
             Err(e) => {
@@ -212,7 +219,9 @@ impl MacPadApp {
                 return;
             }
         };
-        self.find.remember();
+        if !volatile {
+            self.find.remember();
+        }
         let wrap = self.find.wrap;
         let i = self.active;
         let from = match self.docs.get(i).and_then(|d| d.selection()) {
@@ -865,10 +874,10 @@ impl MacPadApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button(i18n::t("find.next")).clicked() || enter {
-                        self.do_find_next();
+                        self.do_find_next(false);
                     }
                     if ui.button(i18n::t("find.prev")).clicked() {
-                        self.do_find_prev();
+                        self.do_find_prev(false);
                     }
                     if replace {
                         if ui.button(i18n::t("find.replace")).clicked() {
@@ -1123,5 +1132,50 @@ mod tests {
     fn a_needle_that_matches_nothing_reports_none() {
         let d = doc();
         assert!(incremental_step(&d, "zebra", 0, true).is_none());
+    }
+}
+
+#[cfg(test)]
+mod volatile_tests {
+    use super::FindState;
+
+    #[test]
+    fn remember_is_the_only_thing_that_writes_the_history() {
+        // Volatile Find Next skips exactly this call and nothing else, so the
+        // history contract lives here: remember records the term, moves an
+        // existing entry to the front, and never records an empty search.
+        let mut s = FindState::default();
+        let search = |s: &mut FindState, term: &str| {
+            s.pattern = term.to_string();
+            s.remember();
+        };
+        search(&mut s, "first");
+        search(&mut s, "second");
+        assert_eq!(s.history[0], "second");
+        assert_eq!(s.history[1], "first");
+        search(&mut s, "first");
+        assert_eq!(s.history[0], "first");
+        assert_eq!(
+            s.history.iter().filter(|h| **h == "first").count(),
+            1,
+            "re-searching must not leave a duplicate"
+        );
+        s.pattern = String::new();
+        s.remember();
+        assert_eq!(s.history.len(), 2, "an empty pattern is not a search");
+    }
+
+    #[test]
+    fn the_history_is_bounded() {
+        // Notepad++ keeps a bounded list; an unbounded one grows for the life of
+        // the process, and a plugin driving volatile searches is the case that
+        // would fill it - which is the path that must not write at all.
+        let mut s = FindState::default();
+        let cap = s.max_history;
+        for i in 0..(cap + 30) {
+            s.pattern = format!("term{i}");
+            s.remember();
+        }
+        assert_eq!(s.history.len(), cap);
     }
 }

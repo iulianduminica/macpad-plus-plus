@@ -391,6 +391,8 @@
     "fif.search": "Suchen",
     "fif.stop": "Stopp",
     "fif.clear": "Ergebnisse löschen",
+    "search.volatile_next": "Flüchtig weitersuchen",
+    "search.volatile_prev": "Flüchtig zurücksuchen",
     "search.next_found": "Zum nächsten Treffer",
     "search.prev_found": "Zum vorherigen Treffer",
     "search.focus_results": "Ergebnisfenster fokussieren",

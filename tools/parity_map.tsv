@@ -177,8 +177,8 @@ IDM_SEARCH_REPLACE	impl	Replace
 IDM_SEARCH_SELECTMATCHINGBRACES	impl	SelectInBetween	
 IDM_SEARCH_SETANDFINDNEXT	impl	FindNext	Selects the found text, which is what MacPad++'s Find Next does.
 IDM_SEARCH_SETANDFINDPREV	impl	FindPrev	
-IDM_SEARCH_VOLATILE_FINDNEXT	gap		Find next without writing the term to the search history, so the history keeps the user's own last query.
-IDM_SEARCH_VOLATILE_FINDPREV	gap		Find previous without writing to the search history.
+IDM_SEARCH_VOLATILE_FINDNEXT	impl	VolatileFindNext	Closed by the parity audit.
+IDM_SEARCH_VOLATILE_FINDPREV	impl	VolatileFindPrev	Closed by the parity audit.
 IDM_SEARCH_CLEAR_BOOKMARKS	impl	ClearBookmarks	
 IDM_SEARCH_COPYMARKEDLINES	impl	CopyBookmarkedLines	
 IDM_SEARCH_CUTMARKEDLINES	impl	CutBookmarkedLines	
