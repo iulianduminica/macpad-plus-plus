@@ -3372,6 +3372,176 @@ impl MacPadApp {
         self.print_doc();
     }
 
+    /// The tab strip.
+    ///
+    /// Each tab is **one** rounded rect holding the label and its close glyph, at a
+    /// fixed height. The previous version used a `selectable_label` for the name and
+    /// a separate `small_button` for the close box, and the two widgets have
+    /// different built-in heights — so the tab and its own close button were
+    /// visibly different sizes, and a literal `ui.label(" ")` between tabs added a
+    /// gap of text width on top of the item spacing. That is the "spacing and sizes
+    /// are off" this replaces.
+    ///
+    /// The background is painted **before** the widgets are added. egui 0.32 has no
+    /// per-shape z-order (it arrives in 0.33) and a `Ui` has one painter, so
+    /// anything painted after the widgets lands on top of them. Painting first is
+    /// the only way the fill sits behind the text, which is what lets the tab
+    /// colour stay readable.
+    fn tab_strip(
+        ui: &mut Ui,
+        entries: &[(usize, String, bool, Option<u8>)],
+        focused: bool,
+        shown: Option<usize>,
+        out: &mut PaneOutcome,
+    ) {
+        const TAB_H: f32 = 26.0;
+        const TAB_PAD_L: f32 = 10.0;
+        const TAB_PAD_R: f32 = 6.0;
+        const TAB_GAP: f32 = 6.0;
+        const TAB_CLOSE: f32 = 18.0;
+        const TAB_SPACING: f32 = 4.0;
+        const TAB_RADIUS: f32 = 6.0;
+
+        let font_id = ui
+            .style()
+            .text_styles
+            .get(&egui::TextStyle::Button)
+            .cloned()
+            .unwrap_or_else(|| egui::FontId::proportional(13.0));
+        let text_color = ui.visuals().text_color();
+        let dim = ui.visuals().weak_text_color();
+        let accent = ui.visuals().selection.stroke.color;
+        let hover_fill = ui.visuals().widgets.hovered.bg_fill;
+        let active_fill = ui.visuals().selection.bg_fill;
+
+        ui.horizontal(|ui| {
+            // The tabs own their spacing; the layout's own gap must be zero or every
+            // tab gets a second, invisible gap on top of TAB_SPACING.
+            ui.spacing_mut().item_spacing.x = 0.0;
+
+            for (doc, name, modified, colour) in entries {
+                let active = focused && shown == Some(*doc);
+                let galley = ui
+                    .painter()
+                    .layout_no_wrap(name.clone(), font_id.clone(), text_color);
+                let width = TAB_PAD_L + galley.size().x + TAB_GAP + TAB_CLOSE + TAB_PAD_R;
+                let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, TAB_H));
+
+                // --- background, painted before anything on top of it
+                let fill = if let Some(c) = colour {
+                    // Notepad++'s tab colour. Translucent so the label stays readable
+                    // over it, which is the whole point of the feature.
+                    let idx = (*c as usize).clamp(1, 5) - 1;
+                    let (r, g, b) = macpad_core::document::TAB_COLOURS[idx];
+                    egui::Color32::from_rgba_unmultiplied(r, g, b, if active { 96 } else { 56 })
+                } else if active {
+                    Self::softened(active_fill)
+                } else {
+                    egui::Color32::TRANSPARENT
+                };
+                if fill != egui::Color32::TRANSPARENT {
+                    ui.painter().rect_filled(rect, TAB_RADIUS, fill);
+                }
+                if active {
+                    // A 2 px accent line along the bottom edge: marks the active tab
+                    // without filling it with a saturated block.
+                    let line = egui::Rect::from_min_max(
+                        egui::pos2(rect.min.x + TAB_PAD_L, rect.max.y - 2.0),
+                        egui::pos2(rect.max.x - TAB_PAD_R, rect.max.y),
+                    );
+                    ui.painter().rect_filled(line, 1.0, accent);
+                }
+
+                // --- the tab body: one click target covering the whole rect
+                let body = ui.put(
+                    rect,
+                    egui::Button::new("")
+                        .frame(false)
+                        .min_size(egui::vec2(width, TAB_H)),
+                );
+                if body.hovered() && !active && colour.is_none() {
+                    ui.painter()
+                        .rect_filled(rect, TAB_RADIUS, hover_fill.linear_multiply(0.5));
+                }
+                if body.clicked() {
+                    out.select = Some(*doc);
+                }
+                body.on_hover_text(if *modified {
+                    i18n::t("tip.unsaved")
+                } else {
+                    name.clone()
+                });
+
+                // --- the label, drawn on top of the background
+                let ty = rect.center().y - galley.size().y / 2.0;
+                // The active label is the strongest text in the strip; the inactive ones sit
+                // back. `galley` takes the colour at paint time, so one layout serves both.
+                let label_color = if active {
+                    ui.visuals().strong_text_color()
+                } else {
+                    text_color
+                };
+                ui.painter()
+                    .galley(egui::pos2(rect.min.x + TAB_PAD_L, ty), galley, label_color);
+
+                // --- the close glyph, inside the same rect. An unsaved document
+                // shows a dot rather than a cross, so the state is visible at a
+                // glance; clicking it still closes, and the app prompts to save.
+                let close_rect = egui::Rect::from_min_size(
+                    egui::pos2(rect.max.x - TAB_PAD_R - TAB_CLOSE, rect.center().y - 9.0),
+                    egui::vec2(TAB_CLOSE, 18.0),
+                );
+                let glyph = if *modified { "\u{25cf}" } else { "\u{00d7}" };
+                let glyph_color = if *modified {
+                    accent
+                } else if active {
+                    text_color
+                } else {
+                    dim
+                };
+                let close = ui.put(
+                    close_rect,
+                    egui::Button::new(RichText::new(glyph).size(13.0).color(glyph_color))
+                        .frame(false)
+                        .min_size(egui::vec2(TAB_CLOSE, 18.0)),
+                );
+                let close_clicked = close.clicked();
+                close.on_hover_text(i18n::t("tip.close_file"));
+                if close_clicked {
+                    out.close = Some(*doc);
+                }
+
+                ui.add_space(TAB_SPACING);
+            }
+
+            // The new-tab button matches the tabs' height, so the row reads as one
+            // band instead of a tall pill next to two short ones.
+            let plus = ui.put(
+                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(TAB_H, TAB_H)),
+                egui::Button::new(RichText::new("+").size(14.0).color(dim))
+                    .frame(false)
+                    .min_size(egui::vec2(TAB_H, TAB_H))
+                    .corner_radius(TAB_RADIUS),
+            );
+            let plus_clicked = plus.clicked();
+            plus.on_hover_text(i18n::t("tip.new_file"));
+            if plus_clicked {
+                out.new = true;
+            }
+        });
+    }
+    /// The background of the active tab, softened.
+    ///
+    /// The selection colour from the theme is a saturated block sized for a
+    /// checkbox; laid behind a whole tab it reads as a banner and fights the
+    /// label for attention. The accent underline and the brighter text already
+    /// mark the active tab, so the fill only has to suggest it.
+    fn softened(c: egui::Color32) -> egui::Color32 {
+        // `linear_multiply` scales alpha along with the channels; Color32 has no
+        // alpha setter in 0.32.
+        c.linear_multiply(0.45)
+    }
+
     /// One pane: its tab strip and its editor. `as_side` makes it the left panel of a split.
     fn pane_ui(
         &mut self,
@@ -3422,55 +3592,7 @@ impl MacPadApp {
             // Distraction Free hides the tab strip along with the rest of the
             // chrome; the text keeps its full height.
             if !*distraction_free {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for (doc, name, modified, colour) in &entries {
-                        let label = format!("{}{}", name, if *modified { " *" } else { "" });
-                        let tab = ui.selectable_label(is_focused && shown == Some(*doc), label);
-                        let clicked = tab.clicked();
-                        // Notepad++'s tab colour paints the tab itself. Painting on
-                        // the background layer puts it under the label's own
-                        // visuals, so the text stays readable and the active tab
-                        // keeps its highlight.
-                        if let Some(c) = colour {
-                            let idx = (*c as usize).clamp(1, 5) - 1;
-                            let (r, g, b) = macpad_core::document::TAB_COLOURS[idx];
-                            let rect = tab.rect;
-                            // A translucent fill laid over the tab: egui 0.32 gives
-                            // a Ui one painter, so this cannot go under the label's
-                            // own visuals. Kept low enough that the tab text stays
-                            // fully readable, which is the point of the feature.
-                            ui.painter().rect_filled(
-                                rect,
-                                3.0,
-                                egui::Color32::from_rgba_unmultiplied(r, g, b, 72),
-                            );
-                        }
-                        tab.on_hover_text(if *modified {
-                            i18n::t("tip.unsaved")
-                        } else {
-                            name.clone()
-                        });
-                        if clicked {
-                            out.select = Some(*doc);
-                        }
-                        if ui
-                            .small_button("x")
-                            .on_hover_text(i18n::t("tip.close_file"))
-                            .clicked()
-                        {
-                            out.close = Some(*doc);
-                        }
-                        ui.label(" ");
-                    }
-                    if ui
-                        .small_button("+")
-                        .on_hover_text(i18n::t("tip.new_file"))
-                        .clicked()
-                    {
-                        out.new = true;
-                    }
-                });
+                Self::tab_strip(ui, &entries, is_focused, shown, &mut out);
                 ui.separator();
             }
 
