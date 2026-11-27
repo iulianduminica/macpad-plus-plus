@@ -3986,6 +3986,94 @@ impl MacPadApp {
                 });
                 ctx.request_repaint();
             }
+            Command::SelectInBetween => {
+                let i = self.active;
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.select_inbetween_all())
+                    .unwrap_or(0);
+                self.status = if n == 0 {
+                    i18n::t("inbetween.none")
+                } else {
+                    i18n::trf("inbetween.done", &[("n", &n.to_string())])
+                };
+            }
+            Command::RedactSelection | Command::RedactSelectionRound => {
+                let round = matches!(cmd, Command::RedactSelectionRound);
+                let i = self.active;
+                let n = self
+                    .docs
+                    .get_mut(i)
+                    .map(|d| d.redact_selection(round, now))
+                    .unwrap_or(0);
+                self.status = if n == 0 {
+                    i18n::t("redact.none")
+                } else {
+                    i18n::trf("redact.done", &[("n", &n.to_string())])
+                };
+            }
+            Command::BeginEndColumnSelect => {
+                let i = self.active;
+                let Some(doc) = self.docs.get_mut(i) else {
+                    return;
+                };
+                if self.views[i].block_anchor.is_some() {
+                    // The second press ends the column selection: the anchor
+                    // goes, the selection stays, so the next keystroke types
+                    // into it the way upstream's does.
+                    self.views[i].block_anchor = None;
+                    self.status = i18n::t("column.ended");
+                } else {
+                    let lc = doc.rope.offset_to_line_col(doc.caret);
+                    self.views[i].block_anchor = Some((lc.line, lc.col));
+                    doc.select_block(lc.line, lc.col, lc.line, lc.col);
+                    self.status = i18n::t("column.begun");
+                }
+            }
+            Command::CopyBinary | Command::CutBinary => {
+                let i = self.active;
+                let text = self
+                    .docs
+                    .get(i)
+                    .and_then(|doc| doc.selection().map(|r| doc.rope.slice(r)))
+                    .unwrap_or_default();
+                if text.is_empty() {
+                    self.status = i18n::t("binary.none");
+                } else {
+                    let hex = macpad_core::chars::to_hex(&text);
+                    ctx.copy_text(hex.clone());
+                    if let Some(clip) = self.clipboard.as_mut() {
+                        let _ = clip.set_text(hex);
+                    }
+                    self.remember_clip(&text);
+                    if matches!(cmd, Command::CutBinary) {
+                        if let Some(d) = self.docs.get_mut(i) {
+                            d.delete_selection(now);
+                        }
+                    }
+                    self.status = i18n::t("binary.copied");
+                }
+            }
+            Command::PasteBinary => {
+                let i = self.active;
+                let text = self
+                    .clipboard
+                    .as_mut()
+                    .and_then(|c| c.get_text().ok())
+                    .or_else(|| self.clip_history.items.first().cloned())
+                    .unwrap_or_default();
+                match macpad_core::chars::from_hex(&text) {
+                    Some(bytes) => {
+                        let decoded = macpad_core::chars::latin1_decode(&bytes);
+                        if let Some(d) = self.docs.get_mut(i) {
+                            d.insert_text(&decoded, now);
+                        }
+                        self.status = i18n::t("binary.pasted");
+                    }
+                    None => self.status = i18n::t("binary.not_hex"),
+                }
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -4590,6 +4678,14 @@ impl MacPadApp {
                             cmds,
                             Command::SelectAll,
                         );
+                        // Upstream puts this immediately after Select All.
+                        item(
+                            ui,
+                            i18n::t("column.begin_end"),
+                            "",
+                            cmds,
+                            Command::BeginEndColumnSelect,
+                        );
                         ui.separator();
                         item(
                             ui,
@@ -4746,6 +4842,28 @@ impl MacPadApp {
                             cmds,
                             Command::MarkDialog,
                         );
+                        // Notepad++'s Paste Special and On Selection submenus.
+                        ui.menu_button(i18n::t("edit.paste_special"), |ui| {
+                            item(ui, i18n::t("binary.copy"), "", cmds, Command::CopyBinary);
+                            item(ui, i18n::t("binary.cut"), "", cmds, Command::CutBinary);
+                            item(ui, i18n::t("binary.paste"), "", cmds, Command::PasteBinary);
+                        });
+                        ui.menu_button(i18n::t("edit.on_selection"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("redact.square"),
+                                "",
+                                cmds,
+                                Command::RedactSelection,
+                            );
+                            item(
+                                ui,
+                                i18n::t("redact.round"),
+                                "",
+                                cmds,
+                                Command::RedactSelectionRound,
+                            );
+                        });
                         // Notepad++'s multi-select matrix: four variants in each
                         // of two submenus, then the two single items.
                         ui.menu_button(i18n::t("multiselect.all_menu"), |ui| {
@@ -4905,6 +5023,16 @@ impl MacPadApp {
                             "Alt+Shift+L",
                             cmds,
                             Command::DeleteUnmarkedLines,
+                        );
+                        ui.separator();
+                        // Upstream's Search menu: Select All In-between sits
+                        // between the Mark group and the Bookmark submenu.
+                        item(
+                            ui,
+                            i18n::t("search.inbetween"),
+                            "",
+                            cmds,
+                            Command::SelectInBetween,
                         );
                         ui.separator();
                         // Notepad++ keeps the bookmark commands in their own

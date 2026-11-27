@@ -1192,6 +1192,48 @@ zooms. Upstream's "Synchronize Across Views" exists because Scintilla keeps a
 zoom per view; here the condition it guards cannot occur. Recorded rather than
 implemented as a no-op toggle that appears to do something.
 
+## Selection tools: in-between, redact, column mode, binary
+
+Four Edit/Search features that share one thing: they are all about **what is
+selected**, so they all live in the core as pure functions and are tested there.
+
+**Search ▸ Select All In-between {} [] or ()** selects the contents of every
+balanced pair. A stack, not a scan for the nearest close: `f(g(x), y)` has two
+pairs and the outer one must not swallow the inner. The primary caret takes the
+**smallest region it is inside**, so the selection you can see is the one you are
+standing in, and the rest become extra carets. Unbalanced brackets contribute
+nothing — a range with no end has no "in-between".
+
+**Edit ▸ On Selection ▸ Redact Selection** replaces the selected text with block
+characters, **one per character**, so the redaction keeps the shape of what it
+hides — you can see that a secret was 12 characters without reading it. The Shift
+variant uses the round block, as upstream's menu labels it. Every selection is
+redacted, so hiding several secrets on one screen is one keystroke.
+
+**Edit ▸ Begin/End Select in Column Mode** (upstream's position, right after
+Select All) sets a column anchor at the caret; the arrow keys then extend a
+rectangle, and pressing again ends it while keeping the selection.
+
+**Edit ▸ Paste Special ▸ Copy / Cut / Paste Binary Content.** Upstream puts the
+selection's raw bytes on the clipboard as `CF_TEXT`, which preserves NULs and
+control characters a normal text copy would lose. Our buffer is text, so those
+bytes cannot live in it and cannot travel as text without being mangled — the
+honest equivalent is **hex**: lossless, and what people open this command to
+*look at*. `from_hex` tolerates whitespace between pairs, so a dump copied out of
+another tool pastes back.
+
+Verified live, by state rather than by screenshot:
+
+- In-between + redact, then **saved and read from disk**: `data = {one, two,
+  three}` became `data = {███████████████}` — 15 characters selected, 15 blocks —
+  and `secret 12345` on the next line was untouched, having no brackets.
+- Copy Binary: selecting `abcd1234` and running it left **`6162636431323334`** on
+  the clipboard, byte for byte.
+- Paste Binary: `48 65 6C 6C 6F` on the clipboard inserted **`Hello`**, written to
+  disk and read back.
+- Column mode: the anchor was set, the arrows extended a rectangle across two
+  lines, and the status bar said so.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

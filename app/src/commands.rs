@@ -263,6 +263,17 @@ pub enum Command {
     MultiSelectSkip,
     /// Notepad++'s View > Show Wrap Symbol.
     ToggleWrapSymbol,
+    /// Notepad++'s Search > Select All In-between {} [] or ().
+    SelectInBetween,
+    /// Notepad++'s Edit > On Selection > Redact Selection (Shift: a round block).
+    RedactSelection,
+    RedactSelectionRound,
+    /// Notepad++'s Edit > Begin/End Select in Column Mode.
+    BeginEndColumnSelect,
+    /// Notepad++'s Paste Special > Copy / Cut / Paste Binary Content.
+    CopyBinary,
+    CutBinary,
+    PasteBinary,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -431,6 +442,13 @@ impl fmt::Display for Command {
             Self::MultiSelectUndo => "Undo the Latest Added Multi-Select",
             Self::MultiSelectSkip => "Skip Current && Go to Next Multi-select",
             Self::ToggleWrapSymbol => "Show Wrap Symbol",
+            Self::SelectInBetween => "Select All In-between {} [] or ()",
+            Self::RedactSelection => "Redact Selection",
+            Self::RedactSelectionRound => "Redact Selection (round)",
+            Self::BeginEndColumnSelect => "Begin/End Select in Column Mode",
+            Self::CopyBinary => "Copy Binary Content",
+            Self::CutBinary => "Cut Binary Content",
+            Self::PasteBinary => "Paste Binary Content",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

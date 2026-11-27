@@ -79,6 +79,34 @@ pub fn pair_at(chars: &[char], off: usize) -> Option<(usize, usize)> {
     }
 }
 
+/// Notepad++'s "Select All In-between {} [] or ()": the text between every
+/// balanced pair, in character offsets, excluding the brackets themselves.
+///
+/// A stack, not a scan for the nearest close: `f(g(x), y)` has two pairs and the
+/// outer one must not swallow the inner. Unbalanced brackets contribute nothing,
+/// because a range with no end has no "in-between".
+pub fn inbetween_ranges(chars: &[char]) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(usize, char)> = Vec::new();
+    for (i, c) in chars.iter().enumerate() {
+        if is_open(*c) {
+            stack.push((i, *c));
+        } else if is_close(*c) {
+            // Match the innermost open bracket, and only if it is the partner.
+            if let Some(&(open, oc)) = stack.last() {
+                if close_of(oc) == Some(*c) {
+                    stack.pop();
+                    if open < i {
+                        out.push((open + 1)..i);
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by_key(|r| (r.start, r.end));
+    out
+}
+
 /// The width, in visual columns, of a line's leading whitespace, with a tab
 /// advancing to the next multiple of `tab_width`. This is what an indent guide
 /// is drawn against.
@@ -172,6 +200,32 @@ mod tests {
         assert_eq!(open_of('['), None);
         assert!(!is_bracket('<'));
         assert!(!is_bracket('"'));
+    }
+
+    #[test]
+    fn inbetween_ranges_covers_every_balanced_pair() {
+        let s = "f(g(x), y)";
+        let r = inbetween_ranges(&s.chars().collect::<Vec<char>>());
+        // f0 (1 g2 (3 x4 )5 ,6 ' '7 y8 )9
+        assert_eq!(
+            r,
+            vec![2..9, 4..5],
+            "in document order: the outer pair opens first, so it comes first"
+        );
+    }
+
+    #[test]
+    fn inbetween_ranges_ignores_unbalanced_brackets() {
+        let r = inbetween_ranges(&"a ( b ] c".chars().collect::<Vec<char>>());
+        assert!(r.is_empty(), "nothing closes, so nothing is in-between");
+        let r = inbetween_ranges(&"[a] [b".chars().collect::<Vec<char>>());
+        assert_eq!(r, vec![1..2], "only the balanced pair counts");
+    }
+
+    #[test]
+    fn inbetween_ranges_of_empty_pairs_is_the_empty_range() {
+        let r = inbetween_ranges(&"{}".chars().collect::<Vec<char>>());
+        assert_eq!(r, vec![1..1]);
     }
 
     #[test]

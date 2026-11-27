@@ -280,6 +280,48 @@ pub fn describe(c: char) -> String {
     }
 }
 
+/// Notepad++'s Copy Binary Content, as hex.
+///
+/// Upstream puts the selection's raw bytes on the clipboard as `CF_TEXT`, one
+/// byte per character, which preserves NULs and control characters that a normal
+/// text copy would lose. Our buffer is text, so those bytes cannot live in it
+/// and cannot travel as text without being mangled. Hex is the honest
+/// equivalent: it is lossless, it is what people open this command to *look at*,
+/// and `from_hex` puts it back.
+pub fn to_hex(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push_str(&format!("{b:02X}"));
+    }
+    out
+}
+
+/// Read back what `to_hex` wrote. Whitespace between pairs is allowed, so a hex
+/// dump copied out of another tool can be pasted back. An odd length or a
+/// non-hex digit returns `None` rather than a partial decode.
+pub fn from_hex(hex: &str) -> Option<Vec<u8>> {
+    let cleaned: Vec<char> = hex.chars().filter(|c| !c.is_whitespace()).collect();
+    if cleaned.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(cleaned.len() / 2);
+    let digits: String = cleaned.into_iter().collect();
+    let mut it = digits.as_bytes().chunks(2);
+    for pair in it.by_ref() {
+        let s = std::str::from_utf8(pair).ok()?;
+        out.push(u8::from_str_radix(s, 16).ok()?);
+    }
+    Some(out)
+}
+
+/// Decode bytes as Latin-1, the one encoding where every byte is a character.
+/// A pasted binary payload has to become characters to enter a text buffer, and
+/// this is the mapping that loses nothing.
+pub fn latin1_decode(bytes: &[u8]) -> String {
+    bytes.iter().map(|&b| b as char).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,5 +411,28 @@ mod tests {
             assert!(b.count > 0 && b.cols > 0, "{}", b.name);
             assert!(char::from_u32(b.start).is_some(), "{} starts badly", b.name);
         }
+    }
+
+    #[test]
+    fn hex_round_trips_every_byte() {
+        let s = "a\0b\u{7}\u{e9}";
+        let h = to_hex(s);
+        assert_eq!(h, "61006207C3A9", "the UTF-8 bytes, upper case, no spaces");
+        assert_eq!(from_hex(&h), Some(s.as_bytes().to_vec()));
+    }
+
+    #[test]
+    fn hex_tolerates_whitespace_and_rejects_nonsense() {
+        assert_eq!(from_hex("41 42\n43"), Some(vec![0x41, 0x42, 0x43]));
+        assert_eq!(from_hex("414"), None, "an odd number of digits");
+        assert_eq!(from_hex("41ZZ"), None, "not a hex digit");
+        assert_eq!(from_hex(""), Some(vec![]), "empty is empty, not an error");
+    }
+
+    #[test]
+    fn latin1_maps_every_byte_to_a_character() {
+        let s = latin1_decode(&[0x00, 0x41, 0xFF]);
+        let chars: Vec<char> = s.chars().collect();
+        assert_eq!(chars, vec!['\0', 'A', '\u{FF}']);
     }
 }

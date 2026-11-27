@@ -964,6 +964,69 @@ impl Document {
         }
     }
 
+    // ---- selection tools (Search / Edit > On Selection) -------------------
+
+    /// Notepad++'s "Select All In-between {} [] or ()": every balanced pair's
+    /// contents becomes a selection. The primary caret takes the smallest region
+    /// it is inside, so the selection you can see is the one you are standing in,
+    /// and the rest become extra carets. Returns how many regions are selected.
+    pub fn select_inbetween_all(&mut self) -> usize {
+        let chars: Vec<char> = self.rope.to_string().chars().collect();
+        let ranges = crate::brackets::inbetween_ranges(&chars);
+        if ranges.is_empty() {
+            return 0;
+        }
+        let mut best: Option<std::ops::Range<usize>> = None;
+        for r in &ranges {
+            if r.start <= self.caret && self.caret <= r.end {
+                let take = match &best {
+                    Some(b) => r.len() < b.len(),
+                    None => true,
+                };
+                if take {
+                    best = Some(r.clone());
+                }
+            }
+        }
+        let primary = best.unwrap_or_else(|| ranges[0].clone());
+        self.set_selection(primary.start, primary.end);
+        let mut n = 1;
+        for r in &ranges {
+            if *r != primary {
+                self.add_caret(r.start, r.end);
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// Notepad++'s Redact Selection: the selected text is replaced by block
+    /// characters, one per character, so the redaction keeps the shape of what it
+    /// hides. `round` is the Shift variant, which uses the round block.
+    ///
+    /// Every selection is redacted, so hiding several secrets on one screen works
+    /// in one keystroke. Returns how many characters were covered.
+    pub fn redact_selection(&mut self, round: bool, now: Instant) -> usize {
+        let block = if round { '\u{25cf}' } else { '\u{2588}' };
+        let mut ranges = self.all_ranges();
+        ranges.retain(|r| r.start != r.end);
+        if ranges.is_empty() {
+            return 0;
+        }
+        // Replace from the back so the earlier offsets stay valid.
+        ranges.sort_by_key(|r| std::cmp::Reverse(r.start));
+        let mut covered = 0;
+        for r in ranges {
+            let n = self.rope.slice(r.clone()).chars().count();
+            covered += n;
+            self.set_selection(r.start, r.end);
+            self.delete_selection(now);
+            let filler: String = std::iter::repeat_n(block, n).collect();
+            self.insert_text(&filler, now);
+        }
+        covered
+    }
+
     // ---- mark styles (Search > Style All Occurrences of Token) ------------
 
     /// Highlight every occurrence of `token` in `slot`. Returns how many.
@@ -2872,5 +2935,62 @@ mod tests {
         assert_eq!(d.token_at_caret(), "");
         d.set_caret(7); // inside "world"
         assert_eq!(d.token_at_caret(), "world");
+    }
+
+    #[test]
+    fn select_inbetween_picks_the_smallest_region_you_are_inside() {
+        let mut d = doc("f(g(x), y)");
+        d.set_caret(4); // on the x, inside both pairs
+        let n = d.select_inbetween_all();
+        assert_eq!(n, 2, "the inner pair and the outer one");
+        assert_eq!(
+            d.selection(),
+            Some(4..5),
+            "the primary is the innermost region, not the outer"
+        );
+        assert_eq!(d.extra.len(), 1);
+    }
+
+    #[test]
+    fn select_inbetween_with_no_brackets_selects_nothing() {
+        let mut d = doc("no brackets here");
+        assert_eq!(d.select_inbetween_all(), 0);
+        assert!(d.selection().is_none_or(|r| r.start == r.end));
+    }
+
+    #[test]
+    fn redact_replaces_one_character_per_character() {
+        let mut d = doc("password=hunter2 done");
+        d.set_selection(9, 16); // hunter2
+        let n = d.redact_selection(false, Instant::now());
+        assert_eq!(n, 7);
+        assert_eq!(d.rope.text(), "password=███████ done");
+    }
+
+    #[test]
+    fn the_shift_variant_uses_the_round_block() {
+        let mut d = doc("secret 12345");
+        d.set_selection(7, 12);
+        d.redact_selection(true, Instant::now());
+        assert_eq!(d.rope.text(), "secret ●●●●●");
+    }
+
+    #[test]
+    fn redact_with_nothing_selected_does_nothing() {
+        let mut d = doc("plain text");
+        d.set_caret(3);
+        assert_eq!(d.redact_selection(false, Instant::now()), 0);
+        assert_eq!(d.rope.text(), "plain text");
+    }
+
+    #[test]
+    fn redact_covers_every_caret_of_a_multi_selection() {
+        let mut d = doc("a=1 b=2 c=3");
+        d.set_selection(2, 3);
+        d.add_caret(6, 7);
+        d.add_caret(10, 11);
+        let n = d.redact_selection(false, Instant::now());
+        assert_eq!(n, 3, "one character per caret");
+        assert_eq!(d.rope.text(), "a=█ b=█ c=█");
     }
 }
