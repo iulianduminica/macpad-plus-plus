@@ -2115,6 +2115,102 @@ impl MacPadApp {
     /// What is **not** claimed: a theme written for a lexer we do not have, or a
     /// style name with no scope counterpart, is counted as unmatched and reported.
     /// Silently dropping it would make the import look more complete than it is.
+    /// The code page a menu index names, if the index is in range.
+    /// The code page groups, in the order the table introduces them.
+    fn codepage_groups() -> Vec<&'static str> {
+        let mut groups: Vec<&'static str> = Vec::new();
+        for (g, _, _) in macpad_core::codepages::CODEPAGES {
+            if !groups.contains(g) {
+                groups.push(g);
+            }
+        }
+        groups
+    }
+
+    fn codepage_label(i: u16) -> Option<&'static str> {
+        macpad_core::codepages::CODEPAGES
+            .get(i as usize)
+            .map(|(_, _, label)| *label)
+    }
+
+    /// Notepad++'s "Open file as code page": pick a file and read it as the
+    /// chosen code page, with no sniffing. The user said what the file is.
+    fn open_as_codepage(&mut self, i: u16) {
+        let Some(label) = Self::codepage_label(i) else {
+            return;
+        };
+        let Some(enc) = TextEncoding::from_label(label) else {
+            self.status = i18n::trf("encoding.unsupported", &[("n", label)]);
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new().pick_file() else {
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.status = i18n::t("encoding.read_failed");
+            return;
+        };
+        let d = macpad_core::encoding::decode_as(&bytes, enc.clone());
+        self.new_doc();
+        let n = self.docs.len() - 1;
+        self.docs[n].set_text(&d.text, Instant::now());
+        self.docs[n].encoding = enc;
+        self.docs[n].eol = d.eol;
+        self.docs[n].path = Some(path);
+        // Opening decodes the file as it stands: nothing to save yet.
+        self.docs[n].mark_saved();
+        self.status = i18n::trf(
+            "encoding.opened_as",
+            &[("n", label), ("m", &d.text.chars().count().to_string())],
+        );
+    }
+
+    /// Notepad++'s "Reload as code page": re-read the active file as the chosen
+    /// code page. The file on disk is untouched; only the decoding changes.
+    fn reload_as_codepage(&mut self, i: u16) {
+        let Some(label) = Self::codepage_label(i) else {
+            return;
+        };
+        let Some(enc) = TextEncoding::from_label(label) else {
+            self.status = i18n::trf("encoding.unsupported", &[("n", label)]);
+            return;
+        };
+        let idx = self.active;
+        let Some(path) = self.docs[idx].path.clone() else {
+            self.status = i18n::t("encoding.need_file");
+            return;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.status = i18n::t("encoding.read_failed");
+            return;
+        };
+        let d = macpad_core::encoding::decode_as(&bytes, enc.clone());
+        self.docs[idx].set_text(&d.text, Instant::now());
+        self.docs[idx].encoding = enc;
+        self.docs[idx].eol = d.eol;
+        // Re-decoding the bytes already on disk changes nothing to save: the
+        // buffer now matches the file, so the document is not modified.
+        self.docs[idx].mark_saved();
+        self.status = i18n::trf("encoding.reloaded_as", &[("n", label)]);
+    }
+
+    /// One group of the Encoding menu's code page submenus, built from the table
+    /// so the groups cannot drift from the list.
+    fn codepage_menu(ui: &mut egui::Ui, cmds: &mut Vec<Command>, group: &str, idx: u8) {
+        ui.menu_button(group, |ui| {
+            for (i, (g, label, _)) in macpad_core::codepages::CODEPAGES.iter().enumerate() {
+                if *g != group {
+                    continue;
+                }
+                let cmd = if idx == 0 {
+                    Command::ReloadAsCodepage(i as u16)
+                } else {
+                    Command::OpenAsCodepage(i as u16)
+                };
+                item(ui, label.to_string(), "", cmds, cmd);
+            }
+        });
+    }
     fn import_style_theme(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("Style theme", &["xml"])
@@ -4813,6 +4909,8 @@ impl MacPadApp {
             Command::Summary => self.show_summary = true,
             Command::FindCharsInRange => self.show_char_range = true,
             Command::ImportStyleTheme => self.import_style_theme(),
+            Command::OpenAsCodepage(i) => self.open_as_codepage(i),
+            Command::ReloadAsCodepage(i) => self.reload_as_codepage(i),
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
                 self.show_project[w] = !self.show_project[w];
@@ -6536,6 +6634,20 @@ impl MacPadApp {
                             cmds,
                             Command::SetEol(Eol::Cr),
                         );
+                    });
+                    ui.separator();
+                    // Notepad++'s code page list, in its groups. The first
+                    // submenu re-reads the active file; the second opens a
+                    // new one.
+                    ui.menu_button(i18n::t("encoding.reload_as"), |ui| {
+                        for g in Self::codepage_groups() {
+                            Self::codepage_menu(ui, cmds, g, 0);
+                        }
+                    });
+                    ui.menu_button(i18n::t("encoding.open_as"), |ui| {
+                        for g in Self::codepage_groups() {
+                            Self::codepage_menu(ui, cmds, g, 1);
+                        }
                     });
 
                     /// One plugin's menu rows: its name, its index in the host, and its commands.

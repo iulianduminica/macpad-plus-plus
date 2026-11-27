@@ -468,6 +468,8 @@ pub fn command_id(cmd: Command) -> &'static str {
         },
         FindCharsInRange => "find_chars_in_range",
         ImportStyleTheme => "import_style_theme",
+        OpenAsCodepage(_) => "open_as_codepage",
+        ReloadAsCodepage(_) => "reload_as_codepage",
         HashGenerate(a) => match a {
             0 => "md5_generate",
             1 => "sha1_generate",
@@ -701,6 +703,8 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ProjectRemoveFile(2),
         FindCharsInRange,
         ImportStyleTheme,
+        OpenAsCodepage(0),
+        ReloadAsCodepage(0),
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,

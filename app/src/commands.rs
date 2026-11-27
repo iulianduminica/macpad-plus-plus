@@ -317,6 +317,10 @@ pub enum Command {
     FindCharsInRange,
     /// Notepad++'s Settings > Import style theme(s)...
     ImportStyleTheme,
+    /// Notepad++'s Encoding > code page list. The payload indexes `CODEPAGES`.
+    OpenAsCodepage(u16),
+    /// Re-read the active document as a code page, without changing the file.
+    ReloadAsCodepage(u16),
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -518,6 +522,8 @@ impl fmt::Display for Command {
             Self::ProjectRemoveFile(_) => "Remove File from Project",
             Self::FindCharsInRange => "Find characters in range...",
             Self::ImportStyleTheme => "Import style theme(s)...",
+            Self::OpenAsCodepage(_) => "Open file as code page",
+            Self::ReloadAsCodepage(_) => "Reload as code page",
             Self::HashGenerate(a) => match a {
                 0 => "MD5 Generate...",
                 1 => "SHA-1 Generate...",

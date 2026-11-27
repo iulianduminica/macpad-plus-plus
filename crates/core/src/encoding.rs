@@ -63,11 +63,26 @@ impl TextEncoding {
                 let label = s.trim().to_ascii_lowercase();
                 if Encoding::for_label(label.as_bytes()).is_some() {
                     Self::Ansi(label)
+                } else if crate::oem::table(Self::oem_number(&label).unwrap_or(0)).is_some() {
+                    // The DOS pages are not in encoding_rs, so a `cpNNN` label is
+                    // accepted here and routed to our tables when it is used.
+                    Self::Ansi(label)
                 } else {
                     return None;
                 }
             }
         })
+    }
+
+    /// The DOS code page number behind a label: `cp850`, `ibm850`, `oem-850`.
+    fn oem_number(label: &str) -> Option<u32> {
+        let l = label.trim().to_ascii_lowercase();
+        let digits = l
+            .strip_prefix("cp")
+            .or_else(|| l.strip_prefix("ibm"))
+            .or_else(|| l.strip_prefix("oem-"))
+            .or_else(|| l.strip_prefix("oem"))?;
+        digits.parse::<u32>().ok()
     }
 
     /// The encoding_rs codec for legacy code pages; `None` for the UTF family,
@@ -248,6 +263,18 @@ pub fn normalize_newlines(text: &str) -> Cow<'_, str> {
 }
 
 /// Decode file bytes into editor text.
+/// The DOS code page number behind an `Ansi` label, when the label is one of the
+/// OEM pages encoding_rs does not implement. `cp850`, `ibm850` and `oem 850` all
+/// name the same page, and the menu spells it the way upstream does.
+fn oem_code_page(encoding: &TextEncoding) -> Option<u32> {
+    let TextEncoding::Ansi(label) = encoding else {
+        return None;
+    };
+    let l = label.to_lowercase();
+    let digits: String = l.chars().filter(|c| c.is_ascii_digit()).collect();
+    let cp: u32 = digits.parse().ok()?;
+    crate::oem::table(cp).map(|_| cp)
+}
 pub fn decode_text(bytes: &[u8]) -> DecodedText {
     let (encoding, had_bom) = sniff(bytes);
     let body = match encoding {
@@ -267,10 +294,19 @@ pub fn decode_text(bytes: &[u8]) -> DecodedText {
         TextEncoding::Utf16Le => utf16_to_string(body, true, &mut lossy),
         TextEncoding::Utf16Be => utf16_to_string(body, false, &mut lossy),
         TextEncoding::Ansi(_) => {
-            let codec = encoding.codec().unwrap_or(WINDOWS_1252);
-            let (cow, had_replacements) = codec.decode_without_bom_handling(body);
-            lossy |= had_replacements;
-            cow.into_owned()
+            // The DOS code pages are not in encoding_rs, so they go through our
+            // own tables. A label like "cp850" carries the number.
+            if let Some(cp) = oem_code_page(&encoding) {
+                crate::oem::decode(cp, body).unwrap_or_else(|| {
+                    lossy = true;
+                    String::from_utf8_lossy(body).into_owned()
+                })
+            } else {
+                let codec = encoding.codec().unwrap_or(WINDOWS_1252);
+                let (cow, had_replacements) = codec.decode_without_bom_handling(body);
+                lossy |= had_replacements;
+                cow.into_owned()
+            }
         }
     };
     let eol = detect_eol(&raw);
@@ -285,6 +321,54 @@ pub fn decode_text(bytes: &[u8]) -> DecodedText {
 }
 
 /// Count terminator styles and return the dominant one.
+/// Decode bytes as one specific encoding, with no sniffing.
+///
+/// `decode_text` guesses, which is right when opening a file. Choosing an
+/// encoding from the Encoding menu is the other case: the user knows what the
+/// file is, and a guess would override them. This is that path.
+pub fn decode_as(bytes: &[u8], encoding: TextEncoding) -> DecodedText {
+    let (body, had_bom) = match encoding {
+        TextEncoding::Utf8Bom if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) => (&bytes[3..], true),
+        TextEncoding::Utf16Le if bytes.starts_with(&[0xFF, 0xFE]) => (&bytes[2..], true),
+        TextEncoding::Utf16Be if bytes.starts_with(&[0xFE, 0xFF]) => (&bytes[2..], true),
+        _ => (bytes, false),
+    };
+    let mut lossy = false;
+    let raw = match encoding {
+        TextEncoding::Utf8 | TextEncoding::Utf8Bom => match std::str::from_utf8(body) {
+            Ok(s) => s.to_string(),
+            Err(_) => {
+                lossy = true;
+                String::from_utf8_lossy(body).into_owned()
+            }
+        },
+        TextEncoding::Utf16Le => utf16_to_string(body, true, &mut lossy),
+        TextEncoding::Utf16Be => utf16_to_string(body, false, &mut lossy),
+        TextEncoding::Ansi(_) => {
+            if let Some(cp) = oem_code_page(&encoding) {
+                crate::oem::decode(cp, body).unwrap_or_else(|| {
+                    lossy = true;
+                    String::from_utf8_lossy(body).into_owned()
+                })
+            } else {
+                let codec = encoding.codec().unwrap_or(WINDOWS_1252);
+                let (cow, had_replacements) = codec.decode_without_bom_handling(body);
+                lossy |= had_replacements;
+                cow.into_owned()
+            }
+        }
+    };
+    let eol = detect_eol(&raw);
+    let text = normalize_newlines(&raw).into_owned();
+    DecodedText {
+        text,
+        encoding,
+        eol,
+        had_bom,
+        lossy,
+    }
+}
+
 pub fn detect_eol(text: &str) -> Eol {
     let bytes = text.as_bytes();
     let mut crlf = 0usize;
@@ -356,6 +440,10 @@ pub fn encode_text(text: &str, encoding: TextEncoding, eol: Eol) -> Vec<u8> {
             }
         }
         TextEncoding::Ansi(_) => {
+            if let Some(cp) = oem_code_page(&encoding) {
+                out.extend_from_slice(&crate::oem::encode(cp, &converted).unwrap_or_default());
+                return out;
+            }
             let codec = encoding.codec().unwrap_or(WINDOWS_1252);
             let (cow, _, _) = codec.encode(&converted);
             out.extend_from_slice(&cow);
@@ -367,6 +455,52 @@ pub fn encode_text(text: &str, encoding: TextEncoding, eol: Eol) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dos_code_page_label_is_accepted_by_from_label() {
+        // The live run caught this: the menu offered OEM 850, the label reached
+        // from_label, encoding_rs did not know it, and the app said "this build
+        // cannot decode cp850" while the table for it sat in the same crate.
+        // Decoding support and label recognition have to agree.
+        for label in ["cp850", "cp437", "ibm866", "windows-1250"] {
+            let enc = TextEncoding::from_label(label);
+            assert!(enc.is_some(), "{label} was rejected by from_label");
+            assert!(
+                matches!(enc.unwrap(), TextEncoding::Ansi(_)),
+                "{label} did not become an Ansi encoding"
+            );
+        }
+        // A number with no table is still refused, not accepted and guessed at.
+        assert!(TextEncoding::from_label("cp99999").is_none());
+    }
+
+    #[test]
+    fn the_dos_label_round_trips_through_the_text_layer() {
+        let enc = TextEncoding::from_label("cp850").expect("cp850 must resolve");
+        let bytes = encode_text("\u{00c4}ndra\u{00e5}\n", enc.clone(), Eol::Lf);
+        assert!(bytes.contains(&0x8E));
+        let d = decode_as(&bytes, enc.clone());
+        assert_eq!(d.text, "\u{00c4}ndra\u{00e5}\n");
+        assert_eq!(d.encoding, enc);
+    }
+
+    #[test]
+    fn a_dos_code_page_round_trips_through_the_text_layer() {
+        // CP850 0x8E is A-diaeresis: the byte on disk is one byte, the character
+        // is two UTF-8 bytes, and the round trip has to land back on 0x8E.
+        let enc = TextEncoding::Ansi("cp850".into());
+        let bytes = encode_text("\u{00c4}ndra\u{00e5}\n", enc.clone(), Eol::Lf);
+        assert!(
+            bytes.contains(&0x8E),
+            "expected the CP850 byte for A-diaeresis"
+        );
+        assert!(!bytes.contains(&0xC3), "must not have written UTF-8");
+        // decode_text sniffs, and a lone 0x8E is not guessable as CP850; the
+        // chosen-encoding path is decode_as, which is what the menu uses.
+        let d = decode_as(&bytes, enc.clone());
+        assert_eq!(d.text, "\u{00c4}ndra\u{00e5}\n");
+        assert_eq!(d.encoding, enc);
+    }
 
     #[test]
     fn utf8_round_trip_has_no_bom() {

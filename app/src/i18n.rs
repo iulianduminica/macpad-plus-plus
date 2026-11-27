@@ -939,6 +939,16 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("monitor.appended", "The file grew by {n} characters."),
     ("monitor.gone", "Stopped following: {n} is gone."),
+    ("encoding.reload_as", "Reload as code page"),
+    ("encoding.open_as", "Open file as code page"),
+    ("encoding.reloaded_as", "Reloaded as {n}."),
+    ("encoding.opened_as", "Opened as {n}: {m} characters."),
+    ("encoding.unsupported", "This build cannot decode {n}."),
+    (
+        "encoding.need_file",
+        "Save the file first: there is nothing to re-read.",
+    ),
+    ("encoding.read_failed", "Could not read that file."),
     ("theme.import_menu", "Import style theme(s)..."),
     (
         "theme.imported",

@@ -1540,6 +1540,52 @@ Verified live: importing a theme with `KEYWORDS`, `COMMENTS`, `STRING` and a
 deliberate `NO_SUCH_STYLE` reported **"9 style rules applied, 1 names had no
 match."**
 
+## Code pages, including the DOS ones
+
+Encoding ▸ **Reload as code page** and **Open file as code page**, with
+Notepad++'s 44 code pages in its 14 groups (Cyrillic, Central European, Chinese,
+Greek, Hebrew, Japanese, Korean, Turkish, Western European, Baltic, Vietnamese,
+and the rest).
+
+encoding_rs implements the Windows and ISO pages and **none of the DOS ones** —
+CP437, 850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 737, 869 are all missing
+from it. Upstream's menu lists them, so the tables live in
+`crates/core/src/oem.rs`.
+
+**The tables were generated, not transcribed.** They were dumped from .NET's
+`System.Text.Encoding::GetEncoding(cp)` into Rust source. Transcribing 13 tables
+of 128 characters by hand is the kind of task where errors are invisible, and the
+round-trip test — every character in every table, encoded and decoded back — is
+what proves the dump is faithful.
+
+Two functions, and the difference between them is the point:
+
+**`decode_text` sniffs.** Right for opening a file, where nothing is known.
+
+**`decode_as` does not sniff.** Right for the menu, where the user has just said
+what the file is. A menu choice that gets overridden by a guess is worse than no
+menu.
+
+Three bugs the live run caught that the tests had missed:
+
+**The menu offered OEM 850 and the app said "this build cannot decode cp850".**
+The OEM routing was in `decode_as`, but `TextEncoding::from_label` asked
+encoding_rs, which does not know the label `cp850`, so the label never became an
+encoding at all. Decoding support and label recognition have to agree, and only a
+test on the label path catches the gap — the decode path was fine.
+
+**A reload marked the document Modified.** Re-decoding the bytes that are already
+on disk changes nothing to save: the buffer now matches the file. Both code page
+paths call `mark_saved`.
+
+**A test asserted `cp125` resolves.** It does not: encoding_rs spells that page
+`windows-1252`. The test was wrong, not the code.
+
+Verified live on a file whose bytes are `8E 6E 64 72 61 86 0A`: opened as
+windows-1252 it reads `Žndra†`; reloaded as OEM 850 it reads **`Ändraå`**, the
+status bar says "Reloaded as cp850", the encoding field reads **cp850**, and the
+document stays **Saved**.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
