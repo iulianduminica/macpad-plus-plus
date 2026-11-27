@@ -77,6 +77,10 @@ pub struct Settings {
     /// Notepad++'s Show Wrap Symbol: a marker at the end of every row that
     /// continues, so a wrapped paragraph reads as one line.
     pub wrap_symbol: bool,
+    /// Notepad++'s "Change Search Engine...": the site "Search on Internet"
+    /// sends the selection to. The query is appended, so the value ends with the
+    /// `?q=` part and nothing else.
+    pub search_engine: String,
     /// Notepad++'s View > Show Symbol. Each is its own switch because the menu
     /// offers them separately, and "Show All Characters" turns all of them on.
     pub show_eol: bool,
@@ -120,6 +124,7 @@ impl Default for Settings {
             highlight_current_line: true,
             indent_guides: true,
             wrap_symbol: false,
+            search_engine: "https://www.google.com/search?q=".to_string(),
             show_eol: false,
             show_space_tab: false,
             show_control: false,

@@ -284,6 +284,12 @@ pub enum Command {
     SelectInBetween,
     /// Notepad++'s Edit > On Selection > Redact Selection (Shift: a round block).
     RedactSelection,
+    /// Notepad++'s Edit > On Selection. Each acts on the selected text as a
+    /// value: a URL to search, a path to open, a path whose folder to reveal.
+    SearchOnInternet,
+    ChangeSearchEngine,
+    OpenSelectedFile,
+    OpenSelectedFolder,
     RedactSelectionRound,
     /// Notepad++'s Edit > Begin/End Select in Column Mode.
     BeginEndColumnSelect,
@@ -542,6 +548,10 @@ impl fmt::Display for Command {
             Self::ShowControlUnicodeEol => "Show Control Characters && Unicode EOL",
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
+            Self::SearchOnInternet => "Search on Internet",
+            Self::ChangeSearchEngine => "Change Search Engine...",
+            Self::OpenSelectedFile => "Open File",
+            Self::OpenSelectedFolder => "Open Containing Folder in Explorer",
             Self::RedactSelectionRound => "Redact Selection (round)",
             Self::BeginEndColumnSelect => "Begin/End Select in Column Mode",
             Self::CopyBinary => "Copy Binary Content",

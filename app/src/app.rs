@@ -36,6 +36,10 @@ pub struct MacPadApp {
     /// Notepad++'s three Project Panels, and which are visible.
     pub projects: macpad_core::projects::ProjectPanels,
     pub show_project: [bool; 3],
+    /// Notepad++'s Edit > On Selection > Change Search Engine...: the engine
+    /// "Search on Internet" uses, and the dialog that edits it.
+    pub search_engine: String,
+    pub search_engine_dialog: bool,
     /// The selected project index in each panel.
     pub project_sel: [usize; 3],
     /// The selected file index in the selected project of each panel.
@@ -353,6 +357,8 @@ impl MacPadApp {
             projects: macpad_core::projects::ProjectPanels::default(),
             show_preferences: false,
             show_project: [false; 3],
+            search_engine: settings.search_engine.clone(),
+            search_engine_dialog: false,
             show_print_preview: false,
             project_sel: [0; 3],
             show_verdict: false,
@@ -5906,6 +5912,82 @@ impl MacPadApp {
             Command::ToggleMonitoring => self.toggle_monitoring(),
             Command::HashFileClipboard(a) => self.hash_file_to_clipboard(ctx, a),
             Command::AlwaysOnTop => self.toggle_always_on_top(ctx),
+            // Notepad++'s Edit > On Selection. The selection is read as a value -
+            // a search query, a path - and acted on.
+            Command::SearchOnInternet => {
+                let Some(text) = self.selected_text() else {
+                    self.status = i18n::t("onselect.need_selection");
+                    return;
+                };
+                let term = text.trim().to_string();
+                if term.is_empty() {
+                    self.status = i18n::t("onselect.need_selection");
+                    return;
+                }
+                let url = format!("{}{}", self.search_engine, url_encode(&term));
+                self.status = match launch_url(&url) {
+                    true => i18n::t("onselect.searched"),
+                    false => i18n::t("url.failed"),
+                };
+            }
+            Command::ChangeSearchEngine => {
+                self.search_engine_dialog = !self.search_engine_dialog;
+                ctx.request_repaint();
+            }
+            Command::OpenSelectedFile | Command::OpenSelectedFolder => {
+                let as_folder = matches!(cmd, Command::OpenSelectedFolder);
+                let Some(text) = self.selected_text() else {
+                    self.status = i18n::t("onselect.need_selection");
+                    return;
+                };
+                let raw = text.trim().trim_matches('"').to_string();
+                if raw.is_empty() {
+                    self.status = i18n::t("onselect.need_selection");
+                    return;
+                }
+                // Relative to the current file's directory: that is what a path
+                // copied out of source code means.
+                let base = self.docs[self.active]
+                    .path
+                    .as_ref()
+                    .and_then(|q| q.parent().map(|d| d.to_path_buf()))
+                    .unwrap_or_default();
+                let cand = if std::path::Path::new(&raw).is_absolute() {
+                    std::path::PathBuf::from(&raw)
+                } else {
+                    base.join(&raw)
+                };
+                let target = if as_folder && !cand.is_dir() {
+                    cand.parent().map(|d| d.to_path_buf()).unwrap_or(cand)
+                } else {
+                    cand
+                };
+                if as_folder {
+                    if !target.is_dir() {
+                        self.status = i18n::trf(
+                            "onselect.no_such_folder",
+                            &[("n", &target.display().to_string())],
+                        );
+                        return;
+                    }
+                    self.status = match std::process::Command::new("explorer")
+                        .arg(format!("{}", target.display()))
+                        .spawn()
+                    {
+                        Ok(_) => i18n::t("onselect.folder_opened"),
+                        Err(_) => i18n::t("url.failed"),
+                    };
+                } else {
+                    if !target.is_file() {
+                        self.status = i18n::trf(
+                            "onselect.no_such_file",
+                            &[("n", &target.display().to_string())],
+                        );
+                        return;
+                    }
+                    self.open_path(&target);
+                }
+            }
             Command::ViewInBrowser => self.view_in_browser(),
             Command::CloneToOtherView => self.clone_to_other_view(),
             // View > Tab. These act on the focused pane's own tab order, so
@@ -6217,6 +6299,35 @@ impl MacPadApp {
 
     /// Notepad++'s View > Document List: every open document, the active one
     /// marked, each row clickable to switch and each with a close button.
+    /// Notepad++'s "Change Search Engine..." dialog. The engine is a URL prefix;
+    /// the selection is appended to it, percent-encoded.
+    fn search_engine_window(&mut self, ctx: &egui::Context) {
+        if !self.search_engine_dialog {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new(i18n::t("onselect.engine"))
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label(i18n::t("onselect.engine_hint"));
+                let mut s = self.search_engine.clone();
+                ui.add(
+                    egui::TextEdit::singleline(&mut s)
+                        .desired_width(360.0)
+                        .hint_text("https://www.google.com/search?q="),
+                );
+                if s != self.search_engine {
+                    self.search_engine = s.clone();
+                    self.settings.search_engine = s;
+                }
+                ui.separator();
+                if ui.button(i18n::t("dlg.ok")).clicked() {
+                    self.search_engine_dialog = false;
+                }
+            });
+        self.search_engine_dialog = open;
+    }
     fn doc_list_panel(&mut self, ctx: &egui::Context) {
         if !self.show_doc_list {
             return;
@@ -6838,6 +6949,37 @@ impl MacPadApp {
                                     "",
                                     cmds,
                                     Command::RedactSelectionRound,
+                                );
+                                ui.separator();
+                                // Notepad++'s other On Selection items: the
+                                // selection is read as a URL query or a path.
+                                item(
+                                    ui,
+                                    i18n::t("onselect.search"),
+                                    "",
+                                    cmds,
+                                    Command::SearchOnInternet,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("onselect.engine"),
+                                    "",
+                                    cmds,
+                                    Command::ChangeSearchEngine,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("onselect.open_file"),
+                                    "",
+                                    cmds,
+                                    Command::OpenSelectedFile,
+                                );
+                                item(
+                                    ui,
+                                    i18n::t("onselect.open_folder"),
+                                    "",
+                                    cmds,
+                                    Command::OpenSelectedFolder,
                                 );
                             });
                             // Notepad++'s multi-select matrix: four variants in each
@@ -8743,6 +8885,7 @@ impl eframe::App for MacPadApp {
         self.sync_function_list();
         self.function_list_panel(ctx);
         self.doc_map_panel(ctx);
+        self.search_engine_window(ctx);
         self.doc_list_panel(ctx);
         self.rename_window(ctx);
         self.window_dialog(ctx);
@@ -9035,4 +9178,65 @@ fn apply_theme(ctx: &egui::Context, theme: Theme) {
     ctx.set_style(style);
     // Last, so the visuals win over whatever `set_style` carried.
     ctx.set_visuals(visuals);
+}
+
+/// Open a URL or path in whatever the shell opens. `start` takes a window-title
+/// argument first, so an empty one keeps a URL that begins with a quote from
+/// being eaten as a title.
+fn launch_url(url: &str) -> bool {
+    #[cfg(windows)]
+    let r = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(url).spawn();
+    r.is_ok()
+}
+
+/// Percent-encode a search query. A query with a space, an `&` or a `+` is
+/// otherwise read by the engine as several queries, and the user sees results for
+/// the first word of their selection.
+fn url_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod onselect_tests {
+    use super::url_encode;
+
+    #[test]
+    fn a_query_with_spaces_is_not_read_as_several_queries() {
+        // A space, an `&` and a `+` all mean something to a search engine's
+        // query string. Left raw, "a & b" searches for "a " and drops the rest,
+        // and "c++" searches for "c".
+        assert_eq!(url_encode("hello world"), "hello%20world");
+        assert_eq!(url_encode("a & b"), "a%20%26%20b");
+        assert_eq!(url_encode("c++"), "c%2B%2B");
+        assert_eq!(url_encode("q=1"), "q%3D1");
+    }
+
+    #[test]
+    fn the_unreserved_set_passes_through_unchanged() {
+        // RFC 3986 unreserved: encoding these is legal but makes the URL hard to
+        // read, and every engine shows it back to the user.
+        let s = "abc-XYZ_019.mn~op";
+        assert_eq!(url_encode(s), s);
+    }
+
+    #[test]
+    fn non_ascii_is_encoded_as_its_utf8_bytes() {
+        // The engine expects UTF-8 bytes; "é" is two of them.
+        assert_eq!(url_encode("\u{e9}"), "%C3%A9");
+    }
 }

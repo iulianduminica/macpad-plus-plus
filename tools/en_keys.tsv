@@ -610,6 +610,16 @@ view.wrap_symbol_off	Wrap symbol hidden.
 search.inbetween	Select All In-between {} [] or ()
 inbetween.none	There are no balanced brackets to select between.
 inbetween.done	{n} region{n?s} selected.
+onselect.search	Search on Internet
+onselect.engine	Change Search Engine...
+onselect.engine_hint	The selection is appended to this URL, percent-encoded.
+onselect.open_file	Open File
+onselect.open_folder	Open Containing Folder in Explorer
+onselect.need_selection	Select the text to act on first.
+onselect.searched	Searching the selection on the Internet.
+onselect.folder_opened	Opened the folder in Explorer.
+onselect.no_such_file	No such file: {n}
+onselect.no_such_folder	No such folder: {n}
 redact.square	Redact Selection \u{2588}
 redact.round	Redact Selection \u{25cf}
 redact.none	Select the text you want to redact.

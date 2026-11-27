@@ -20,7 +20,7 @@ IDM_EDIT_BLANKLINEBELOWCURRENT	impl	blank_line_below
 IDM_EDIT_BLOCK_COMMENT	impl	block_comment	
 IDM_EDIT_BLOCK_COMMENT_SET	impl	block_comment_set	Closed by the parity audit.
 IDM_EDIT_BLOCK_UNCOMMENT	impl	block_uncomment	Closed by the parity audit.
-IDM_EDIT_CHANGESEARCHENGINE	gap		Pick which search engine "Search on Internet" uses.
+IDM_EDIT_CHANGESEARCHENGINE	impl	ChangeSearchEngine	Closed by the parity audit.
 IDM_EDIT_CHAR_PANEL	impl	InsertCharacter	
 IDM_EDIT_CLEARREADONLYFORALLDOCS	impl	ClearReadOnlyAll	
 IDM_EDIT_CLIPBOARDHISTORY_PANEL	impl	ShowClipboardHistory	
@@ -61,8 +61,8 @@ IDM_EDIT_MULTISELECTNEXTMATCHCASEWHOLEWORD	impl	MultiSelectNext	The command take
 IDM_EDIT_MULTISELECTNEXTWHOLEWORD	impl	MultiSelectNext	The command takes (case, whole-word) as parameters and the menu offers all four combinations. An earlier pass called this missing because it searched for a name like MultiSelectAllMatchCase; the reverse check in verify_parity.ps1 caught the misclassification.
 IDM_EDIT_MULTISELECTSSKIP	impl	MultiSelectSkip	
 IDM_EDIT_MULTISELECTUNDO	impl	MultiSelectUndo	
-IDM_EDIT_OPENSELECTEDFILEFOLDERINEXPLORER	gap		Treat the selected text as a path and open its folder.
-IDM_EDIT_OPENSELECTEDFILETOEDIT	gap		Treat the selected text as a path and open the file.
+IDM_EDIT_OPENSELECTEDFILEFOLDERINEXPLORER	impl	OpenSelectedFolder	Closed by the parity audit.
+IDM_EDIT_OPENSELECTEDFILETOEDIT	impl	OpenSelectedFile	Closed by the parity audit.
 IDM_EDIT_PASTE	impl	Paste	
 IDM_EDIT_PASTE_AS_HTML	impl	PasteAsHtml	
 IDM_EDIT_PASTE_AS_RTF	impl	PasteAsRtf	
@@ -78,7 +78,7 @@ IDM_EDIT_REMOVEEMPTYLINES	impl	remove_empty_lines
 IDM_EDIT_REMOVEEMPTYLINESWITHBLANK	impl	remove_empty_lines_with_blank	
 IDM_EDIT_RMV_TAB	impl	Outdent	
 IDM_EDIT_RTL	impl	TextDirectionRtl	
-IDM_EDIT_SEARCHONINTERNET	gap		Send the selection to a search engine in the browser.
+IDM_EDIT_SEARCHONINTERNET	impl	SearchOnInternet	Closed by the parity audit.
 IDM_EDIT_SELECTALL	impl	SelectAll	
 IDM_EDIT_SENTENCECASE_BLEND	impl	sentencecase_blend	
 IDM_EDIT_SENTENCECASE_FORCE	impl	sentencecase	
