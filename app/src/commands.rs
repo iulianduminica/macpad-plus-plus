@@ -315,6 +315,8 @@ pub enum Command {
     ProjectRemoveFile(u8),
     /// Notepad++'s Search > Find characters in range...
     FindCharsInRange,
+    /// Notepad++'s Settings > Import style theme(s)...
+    ImportStyleTheme,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -515,6 +517,7 @@ impl fmt::Display for Command {
             Self::ProjectRename(_) => "Rename Project",
             Self::ProjectRemoveFile(_) => "Remove File from Project",
             Self::FindCharsInRange => "Find characters in range...",
+            Self::ImportStyleTheme => "Import style theme(s)...",
             Self::HashGenerate(a) => match a {
                 0 => "MD5 Generate...",
                 1 => "SHA-1 Generate...",

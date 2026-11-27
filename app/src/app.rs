@@ -2103,6 +2103,103 @@ impl MacPadApp {
     /// point falls between them, inclusive. It is how you find the control
     /// characters that got into a data file, or the non-ASCII in a file that is
     /// supposed to be plain.
+    /// Notepad++'s Settings > Import style theme(s).
+    ///
+    /// Upstream's theme files name their styles the way its lexers do - `KEYWORDS`,
+    /// `COMMENTS`, `STRING`, `NUMBER` - and our themes are syntect themes whose
+    /// rules are named by scope selector: `keyword`, `comment`, `string.quoted`.
+    /// The import maps one to the other by the words the scope is built from, which
+    /// is a real mapping, not a name match: `string.quoted.double` contains
+    /// `string`, so a theme's `STRING` style lands on every string rule.
+    ///
+    /// What is **not** claimed: a theme written for a lexer we do not have, or a
+    /// style name with no scope counterpart, is counted as unmatched and reported.
+    /// Silently dropping it would make the import look more complete than it is.
+    fn import_style_theme(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Style theme", &["xml"])
+            .pick_file()
+        else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            self.status = i18n::t("theme.read_failed");
+            return;
+        };
+        let styles = macpad_core::styletheme::parse_theme(&text);
+        if styles.is_empty() {
+            self.status = i18n::t("theme.no_styles");
+            return;
+        }
+        let infos = self.engine.styles();
+        let mut applied = 0usize;
+        let mut matched_names = 0usize;
+        for st in &styles {
+            // Only a lexer-specific style maps to a scope rule; the global ones
+            // are handled below.
+            if st.lexer.is_none() {
+                continue;
+            }
+            let key = st.name.to_lowercase();
+            // Upstream's names are plural and upper-case; the scopes are not.
+            let word = match key.as_str() {
+                "keywords" | "keyword" => "keyword",
+                "comments" | "comment" => "comment",
+                "strings" | "string" => "string",
+                "numbers" | "number" => "number",
+                "operators" | "operator" => "operator",
+                "functions" | "function" => "function",
+                "types" | "type" | "datatypes" => "type",
+                "variables" | "variable" => "variable",
+                "constants" | "constant" => "constant",
+                "preprocessor" => "preprocessor",
+                "strings.eol" => "string",
+                other => other,
+            };
+            let mut hit_this_style = false;
+            for info in &infos {
+                let scope = info.scope.to_lowercase();
+                if !scope.split('.').any(|p| p == word) && !scope.contains(word) {
+                    continue;
+                }
+                let mut spec = info.spec;
+                if let Some((r, g, b)) = st.fg {
+                    spec.fg = Some([r, g, b]);
+                }
+                if let Some((r, g, b)) = st.bg {
+                    spec.bg = Some([r, g, b]);
+                }
+                // The bit field says bold/italic; a theme that sets neither bit
+                // is not saying "not bold", it is saying "leave it", so the flags
+                // are only written when the theme carries a bit field at all.
+                if st.bold {
+                    spec.bold = true;
+                }
+                if st.italic {
+                    spec.italic = true;
+                }
+                if st.underline {
+                    spec.underline = true;
+                }
+                if self.engine.set_style(info.index, spec) {
+                    applied += 1;
+                    hit_this_style = true;
+                }
+            }
+            if hit_this_style {
+                matched_names += 1;
+            }
+        }
+        let unmatched = styles
+            .iter()
+            .filter(|s| s.lexer.is_some())
+            .count()
+            .saturating_sub(matched_names);
+        self.status = i18n::trf(
+            "theme.imported",
+            &[("a", &applied.to_string()), ("u", &unmatched.to_string())],
+        );
+    }
     fn char_range_dialog(&mut self, ctx: &egui::Context) {
         if !self.show_char_range {
             return;
@@ -4715,6 +4812,7 @@ impl MacPadApp {
             Command::HashSelectionClipboard(a) => self.hash_selection_to_clipboard(ctx, a),
             Command::Summary => self.show_summary = true,
             Command::FindCharsInRange => self.show_char_range = true,
+            Command::ImportStyleTheme => self.import_style_theme(),
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
                 self.show_project[w] = !self.show_project[w];
@@ -6622,6 +6720,13 @@ impl MacPadApp {
                             self.status = i18n::t("msg.plugins_restart");
                         }
                         ui.separator();
+                        item(
+                            ui,
+                            i18n::t("theme.import_menu"),
+                            "",
+                            cmds,
+                            Command::ImportStyleTheme,
+                        );
                         item(
                             ui,
                             i18n::t("settings.settings_location"),

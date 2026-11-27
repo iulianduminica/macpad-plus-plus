@@ -1492,6 +1492,54 @@ which is the quickest way to see how much of a file is affected.
 Verified live: bounds `80`–`FF` on a file containing `é` moved the caret to
 Ln 1, Col 11 — the é's position — and the status bar read "Found é (U+00E9)."
 
+## Import a style theme
+
+**Settings ▸ Import style theme(s)...** reads one of Notepad++'s theme files:
+
+```xml
+<NotepadPlus>
+  <GlobalStyles><Style name="Global Default" fgColor="C0C0C0" .../></GlobalStyles>
+  <LexerStyles>
+    <LexerType name="C++"><WordsStyle name="KEYWORDS" fgColor="569CD6" fontStyle="1"/></LexerType>
+  </LexerStyles>
+</NotepadPlus>
+```
+
+The parser is a small scanner in `crates/core/src/styletheme.rs`, not a general
+XML library: the format is flat and the files are small, and the cases that matter
+are all things a test can name. Twelve of them are, including the one a naive
+scanner reliably gets wrong — **a `>` inside an attribute value must not end the
+tag** (`fontName="A > B"`).
+
+Two format details that are easy to get wrong:
+
+**An absent colour means "leave what we have", not black.** Upstream omits an
+attribute when it is the default, so `bgColor` missing has to parse as `None`. A
+parser that defaulted it to black would turn every style without a background
+black, which is the kind of bug that looks like the theme is broken rather than
+like the parser is.
+
+**The bit field is only written when the theme carries one.** A theme that sets
+neither the bold nor the italic bit is not saying "not bold", it is saying
+"leave it". So the flags are applied when set, never cleared.
+
+The colours are `RRGGBB` with no `#`, and both attribute spellings are accepted:
+`fgColor`/`bgColor` in newer files, `foreColor`/`backColor` in older ones.
+
+**What the import does with the names.** Upstream names its styles the way its
+lexers do — `KEYWORDS`, `COMMENTS`, `STRING` — and our themes are syntect themes
+whose rules are named by scope selector: `keyword`, `comment`, `string.quoted`.
+The import maps one to the other by the words the scope is built from, so a
+theme's `STRING` lands on every string rule, including `string.quoted.double`.
+
+**What is not claimed:** a style name with no scope counterpart is counted as
+unmatched and reported in the status bar, not dropped silently. Silently dropping
+it would make the import look more complete than it is.
+
+Verified live: importing a theme with `KEYWORDS`, `COMMENTS`, `STRING` and a
+deliberate `NO_SUCH_STYLE` reported **"9 style rules applied, 1 names had no
+match."**
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

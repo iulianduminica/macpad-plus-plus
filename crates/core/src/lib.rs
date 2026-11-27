@@ -30,6 +30,7 @@ pub mod pdf;
 pub mod projects;
 pub mod rope;
 pub mod runner;
+pub mod styletheme;
 pub mod summary;
 pub mod symbols;
 pub mod url;

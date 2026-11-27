@@ -939,6 +939,13 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("monitor.appended", "The file grew by {n} characters."),
     ("monitor.gone", "Stopped following: {n} is gone."),
+    ("theme.import_menu", "Import style theme(s)..."),
+    (
+        "theme.imported",
+        "Imported the theme: {a} style rules applied, {u} names had no match.",
+    ),
+    ("theme.no_styles", "That file has no styles in it."),
+    ("theme.read_failed", "Could not read that file."),
     ("charrange.menu", "Find characters in range..."),
     ("charrange.title", "Find characters in range"),
     ("charrange.start", "Start"),
