@@ -313,6 +313,8 @@ pub enum Command {
     ProjectRename(u8),
     /// Remove the selected file from the selected project.
     ProjectRemoveFile(u8),
+    /// Notepad++'s Search > Find characters in range...
+    FindCharsInRange,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -512,6 +514,7 @@ impl fmt::Display for Command {
             Self::ProjectRemove(_) => "Remove Project",
             Self::ProjectRename(_) => "Rename Project",
             Self::ProjectRemoveFile(_) => "Remove File from Project",
+            Self::FindCharsInRange => "Find characters in range...",
             Self::HashGenerate(a) => match a {
                 0 => "MD5 Generate...",
                 1 => "SHA-1 Generate...",

@@ -42,6 +42,11 @@ pub struct MacPadApp {
     pub project_file_sel: [usize; 3],
     /// Which panel is showing its rename box.
     pub project_rename: [bool; 3],
+    /// Notepad++'s Search > Find characters in range dialog.
+    pub show_char_range: bool,
+    pub char_range_start: String,
+    pub char_range_end: String,
+    pub char_range_up: bool,
     pub show_summary: bool,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
@@ -312,6 +317,10 @@ impl MacPadApp {
             docs: Vec::new(),
             project_rename: [false; 3],
             views: Vec::new(),
+            show_char_range: false,
+            char_range_start: String::new(),
+            char_range_end: String::new(),
+            char_range_up: false,
             active: 0,
             settings,
             opts,
@@ -2087,6 +2096,119 @@ impl MacPadApp {
                 self.project_rename[w] = false;
             }
         }
+    }
+    /// Notepad++'s Search > Find characters in range.
+    ///
+    /// The dialog takes two hex bounds and finds the next character whose code
+    /// point falls between them, inclusive. It is how you find the control
+    /// characters that got into a data file, or the non-ASCII in a file that is
+    /// supposed to be plain.
+    fn char_range_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_char_range {
+            return;
+        }
+        let mut open = true;
+        let mut find = false;
+        let mut find_all = false;
+        egui::Window::new(i18n::t("charrange.title"))
+            .id(egui::Id::new("char_range"))
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("charrange.start"));
+                    ui.text_edit_singleline(&mut self.char_range_start);
+                    ui.label(i18n::t("charrange.end"));
+                    ui.text_edit_singleline(&mut self.char_range_end);
+                });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.char_range_up, false, i18n::t("charrange.down"));
+                    ui.radio_value(&mut self.char_range_up, true, i18n::t("charrange.up"));
+                });
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("charrange.find")).clicked() {
+                        find = true;
+                    }
+                    if ui.button(i18n::t("charrange.find_all")).clicked() {
+                        find_all = true;
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(i18n::t("charrange.hint"))
+                        .weak()
+                        .small(),
+                );
+            });
+        if !open {
+            self.show_char_range = false;
+        }
+        if find {
+            self.find_char_range();
+        }
+        if find_all {
+            self.find_all_char_range();
+        }
+    }
+
+    /// One step of the range search, forward or back from the caret.
+    fn find_char_range(&mut self) {
+        let (Some(lo), Some(hi)) = (
+            macpad_core::charrange::CharRange::parse_bound(&self.char_range_start),
+            macpad_core::charrange::CharRange::parse_bound(&self.char_range_end),
+        ) else {
+            self.status = i18n::t("charrange.bad_bounds");
+            return;
+        };
+        let Some(range) = macpad_core::charrange::CharRange::new(lo, hi) else {
+            self.status = i18n::t("charrange.bad_bounds");
+            return;
+        };
+        let i = self.active;
+        let text = self.docs[i].rope.to_string();
+        let from = self.docs[i].caret;
+        let hit = if self.char_range_up {
+            macpad_core::charrange::find_in_range_prev(&text, range, from)
+        } else {
+            // Start one past the caret, so pressing Find again moves forward.
+            macpad_core::charrange::find_in_range(&text, range, from + 1)
+                .or_else(|| macpad_core::charrange::find_in_range(&text, range, 0))
+        };
+        match hit {
+            Some((off, c)) => {
+                self.docs[i].set_caret(off);
+                if let Some(v) = self.views.get_mut(i) {
+                    v.wants_focus = true;
+                }
+                self.status = i18n::trf(
+                    "charrange.found",
+                    &[("c", &c.to_string()), ("n", &format!("{:04X}", c as u32))],
+                );
+            }
+            None => self.status = i18n::t("charrange.none"),
+        }
+    }
+
+    /// Select every character in the range, so the count is visible at once.
+    fn find_all_char_range(&mut self) {
+        let (Some(lo), Some(hi)) = (
+            macpad_core::charrange::CharRange::parse_bound(&self.char_range_start),
+            macpad_core::charrange::CharRange::parse_bound(&self.char_range_end),
+        ) else {
+            self.status = i18n::t("charrange.bad_bounds");
+            return;
+        };
+        let Some(range) = macpad_core::charrange::CharRange::new(lo, hi) else {
+            self.status = i18n::t("charrange.bad_bounds");
+            return;
+        };
+        let i = self.active;
+        let text = self.docs[i].rope.to_string();
+        let hits = macpad_core::charrange::find_all_in_range(&text, range);
+        let n = hits.len();
+        if let (Some(&first), Some(&last)) = (hits.first(), hits.last()) {
+            self.docs[i].set_selection(first, last + 1);
+        }
+        self.status = i18n::trf("charrange.count", &[("n", &n.to_string())]);
     }
     fn project_panel(&mut self, ctx: &egui::Context, which: usize, cmds: &mut Vec<Command>) {
         let title = i18n::trf("project.panel", &[("n", &(which + 1).to_string())]);
@@ -4592,6 +4714,7 @@ impl MacPadApp {
             }
             Command::HashSelectionClipboard(a) => self.hash_selection_to_clipboard(ctx, a),
             Command::Summary => self.show_summary = true,
+            Command::FindCharsInRange => self.show_char_range = true,
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
                 self.show_project[w] = !self.show_project[w];
@@ -5358,6 +5481,13 @@ impl MacPadApp {
                                 "Ctrl+Shift+F",
                                 cmds,
                                 Command::FindInFiles,
+                            );
+                            item(
+                                ui,
+                                i18n::t("charrange.menu"),
+                                "",
+                                cmds,
+                                Command::FindCharsInRange,
                             );
                             item(ui, i18n::t("edit.find_next"), "F3", cmds, Command::FindNext);
                             item(
@@ -7146,6 +7276,7 @@ impl eframe::App for MacPadApp {
         self.poll_monitors(ctx);
         self.summary_dialog(ctx);
         self.project_rename_box(ctx);
+        self.char_range_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.

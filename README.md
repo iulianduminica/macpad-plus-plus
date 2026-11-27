@@ -1466,6 +1466,32 @@ Verified live: the panel opened as a side panel, the editor pane shrank to make
 room, a new project appeared selected with "No files. Press Add Files.", the
 status bar confirmed, and `projects.toml` on disk contained the panel structure.
 
+## Find characters in range
+
+**Search ▸ Find characters in range...** takes two hex bounds and finds the next
+character whose code point falls between them, inclusive — upstream's way of
+hunting the control characters that got into a data file, or the non-ASCII in a
+file that is supposed to be plain.
+
+The search is by **code point**, not by appearance, and the offsets are character
+offsets into the rope, not byte offsets. That distinction is the whole test suite:
+`"abc\u{e9}def"` puts the match at character 3, and a byte-indexed search would
+say 4.
+
+Two decisions in the parser:
+
+**A reversed pair is swapped, not rejected.** Typing `7f 20` to mean "between 0x20
+and 0x7f" is an obvious thing to do, and refusing it would be pedantry.
+
+**A bound parses as hex with or without the `0x` prefix** (`41`, `0x41`, `0041`),
+and bounds above the last valid code point are rejected rather than clamped.
+
+Find All selects the span from the first match to the last and reports the count,
+which is the quickest way to see how much of a file is affected.
+
+Verified live: bounds `80`–`FF` on a file containing `é` moved the caret to
+Ln 1, Col 11 — the é's position — and the status bar read "Found é (U+00E9)."
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

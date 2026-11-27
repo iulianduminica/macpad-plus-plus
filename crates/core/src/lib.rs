@@ -13,6 +13,7 @@
 pub mod bookmarks;
 pub mod brackets;
 pub mod change_history;
+pub mod charrange;
 pub mod chars;
 pub mod close;
 pub mod complete;

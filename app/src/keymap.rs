@@ -466,6 +466,7 @@ pub fn command_id(cmd: Command) -> &'static str {
             1 => "project_remove_file_2",
             _ => "project_remove_file_3",
         },
+        FindCharsInRange => "find_chars_in_range",
         HashGenerate(a) => match a {
             0 => "md5_generate",
             1 => "sha1_generate",
@@ -697,6 +698,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ProjectRemoveFile(0),
         ProjectRemoveFile(1),
         ProjectRemoveFile(2),
+        FindCharsInRange,
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,
