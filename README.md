@@ -1091,6 +1091,55 @@ to read clearly on a dark tab strip and against each other. egui 0.32 gives a
 under the label's own visuals; the tab text stays fully readable, which is the
 point of the feature.
 
+## The File menu, matched to upstream
+
+The File menu is now Notepad++'s, in its order: New, Open…, Open Containing
+Folder ▸ (Explorer / cmd / PowerShell / Folder as Workspace), Open in Default
+Viewer, Open Folder as Workspace…, Reload from Disk, Save, Save As…, **Save a
+Copy As…**, Save All, **Rename…**, Close, Close All, **Close Multiple
+Documents ▸** (the five variants), **Move to Recycle Bin**, ─, **Load
+Session…**, **Save Session…**, ─, Print…, **Print Now**, ─, Export ▸ (HTML / RTF
+/ PDF), ─, Exit.
+
+Four of these are worth explaining rather than listing.
+
+**Move to Recycle Bin is a shell operation, not a delete.** `SHFileOperationW`
+with `FOF_ALLOWUNDO` is what puts a file in the recycle bin;
+`std::fs::remove_file` would destroy the user's data while the menu said
+something else. On a platform without the shell call the command **refuses**
+rather than quietly doing the lesser thing. Verified live: the file left the
+disk, the tab closed, and the recycle bin was queried through the shell
+namespace — `macpad-recycle-me.txt` was **in the bin**, recoverable.
+
+**Save a Copy As does not adopt the path.** The buffer goes to the new file and
+you keep editing the original, with its modified flag intact. That is the whole
+difference between this and Save As, and it is easy to get wrong in a way that
+silently loses the user's place.
+
+**Rename moves the file and every tab that points at it.** The buffer is not
+written; the file on disk is renamed, and any document with the old path follows
+it, so a file open in two panes does not leave one tab stranded. It refuses a
+name that is already taken and a name that is empty.
+
+**Close Multiple is a rule about position, so it lives in the core.** The five
+variants — all but active, all but pinned, to the left, to the right, unchanged
+— are `close_targets(which, pinned, modified, active)`, a pure function over
+plain data with seven tests. The interesting cases are all edges: the active
+document at position 0, nothing to the right of the last tab, a document that is
+both pinned and unchanged. That last one is why the rules are independent:
+"Close All but Pinned" respects the pin, "Close All Unchanged" does not, and a
+saved pinned document is kept by one command and closed by the other.
+
+**Print Now and Print… are the same path here, and the menu says so.** There is
+no print dialog in the toolkit, so both render the document to HTML with its
+colours and hand it to the operating system's print verb. Upstream separates
+them; keeping both items keeps the layout, and the comment in the code records
+that they are not two implementations.
+
+**Pinned tabs and tab colours travel with the file.** Both are stored on the
+document and persisted in the session, because they describe the file, not the
+window showing it.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

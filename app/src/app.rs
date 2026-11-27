@@ -60,6 +60,11 @@ pub struct MacPadApp {
     /// Notepad++'s View > Document List panel, and the Window > Windows dialog.
     pub show_doc_list: bool,
     pub show_window_dialog: bool,
+    /// Notepad++'s File > Rename... dialog: the file being renamed and the name
+    /// the user is typing.
+    pub show_rename: bool,
+    pub rename_from: Option<PathBuf>,
+    pub rename_buffer: String,
     /// The Run dialog (F5): the command line, the saved runs, and the history.
     pub show_run: bool,
     /// Notepad++'s Style Configurator.
@@ -190,6 +195,53 @@ fn is_macro_command(cmd: Command) -> bool {
     )
 }
 
+/// Notepad++'s three "Open Containing Folder" shells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellKind {
+    Explorer,
+    Cmd,
+    PowerShell,
+}
+
+/// Send a file to the Windows recycle bin.
+///
+/// This is a shell operation, not a delete. `FOF_ALLOWUNDO` is what makes the file
+/// recoverable; std::fs::remove_file would destroy the user's data and the menu
+/// item says something else, so on any platform without the shell call this refuses
+/// rather than quietly doing the wrong thing.
+#[cfg(windows)]
+fn recycle_file(path: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Error;
+    use std::os::windows::ffi::OsStrExt;
+    // SHFileOperationW wants pFrom as a double-null-terminated list.
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.push(0);
+    from.push(0);
+    const FO_DELETE: u32 = 3;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    let mut op: winapi::um::shellapi::SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
+    op.wFunc = FO_DELETE;
+    op.pFrom = from.as_ptr() as *mut u16;
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
+    let rc = unsafe { winapi::um::shellapi::SHFileOperationW(&mut op) };
+    if rc == 0 && op.fAnyOperationsAborted == 0 {
+        Ok(())
+    } else {
+        Err(Error::other(format!("the shell reported code {rc}")))
+    }
+}
+
+#[cfg(not(windows))]
+fn recycle_file(_path: &std::path::Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    Err(Error::new(
+        ErrorKind::Unsupported,
+        "no recycle bin API on this platform",
+    ))
+}
+
 impl MacPadApp {
     pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
@@ -247,6 +299,9 @@ impl MacPadApp {
             show_doc_map: false,
             show_doc_list: false,
             show_window_dialog: false,
+            show_rename: false,
+            rename_from: None,
+            rename_buffer: String::new(),
             show_run: false,
             show_style_config: false,
             show_char_map: false,
@@ -1754,8 +1809,154 @@ impl MacPadApp {
         }
     }
 
-    /// One pane: its tab strip and its editor. `as_side` makes it the left
-    /// panel of a split.
+    /// The file on disk behind a document, if it has one.
+    fn doc_file(&self, i: usize) -> Option<PathBuf> {
+        self.docs.get(i).and_then(|d| d.path.clone())
+    }
+
+    /// Notepad++'s Open Containing Folder submenu: Explorer with the file
+    /// selected, or a shell sitting in the folder.
+    fn open_containing(&mut self, kind: ShellKind) {
+        let i = self.active;
+        let Some(path) = self.doc_file(i) else {
+            self.status = i18n::t("file.need_saved");
+            return;
+        };
+        let dir = path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or(path.clone());
+        let spawned = match kind {
+            // /select, opens the folder with the file highlighted. Explorer
+            // exits non-zero for this even when it works, so the result is not
+            // checked.
+            ShellKind::Explorer => std::process::Command::new("explorer")
+                .arg(format!("/select,{}", path.display()))
+                .spawn(),
+            ShellKind::Cmd => std::process::Command::new("cmd")
+                .args(["/K", "cd", "/D"])
+                .arg(&dir)
+                .spawn(),
+            ShellKind::PowerShell => std::process::Command::new("powershell")
+                .args(["-NoExit", "-Command", "Set-Location"])
+                .arg(&dir)
+                .spawn(),
+        };
+        self.status = match spawned {
+            Ok(_) => i18n::t("file.folder_opened"),
+            Err(e) => i18n::trf("file.shell_failed", &[("e", &e.to_string())]),
+        };
+    }
+
+    /// Notepad++'s "Open in Default Viewer": hand the file to the shell.
+    fn open_in_default_viewer(&mut self) {
+        let i = self.active;
+        let Some(path) = self.doc_file(i) else {
+            self.status = i18n::t("file.need_saved");
+            return;
+        };
+        let r = std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(&path)
+            .spawn();
+        self.status = match r {
+            Ok(_) => i18n::t("file.opened_in_viewer"),
+            Err(e) => i18n::trf("file.shell_failed", &[("e", &e.to_string())]),
+        };
+    }
+
+    /// Notepad++'s "Open Folder as Workspace...": every file in a chosen folder
+    /// becomes a tab.
+    fn open_folder_as_workspace(&mut self) {
+        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+            return;
+        };
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok())
+                    .filter_map(|e| e.path().is_file().then_some(e.path()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        let n = files.len();
+        for f in files {
+            self.open_path(&f);
+        }
+        self.status = i18n::trf("file.workspace_opened", &[("n", &n.to_string())]);
+    }
+
+    /// Notepad++'s "Save a Copy As...": write the buffer somewhere else and keep
+    /// editing the original. The distinction is the whole feature - the document
+    /// does not adopt the new path, and its modified flag does not clear.
+    fn save_copy_as(&mut self) {
+        let i = self.active;
+        let Some(doc) = self.docs.get(i) else {
+            return;
+        };
+        let title = doc.display_name();
+        let stem = title.rsplit_once('.').map(|(s, _)| s).unwrap_or(&title);
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t("file.save_copy_as"))
+            .set_file_name(stem)
+            .save_file()
+        else {
+            return;
+        };
+        let text = doc.rope.to_string();
+        match std::fs::write(&path, text) {
+            Ok(()) => self.status = i18n::t("file.copy_saved"),
+            Err(e) => {
+                self.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]);
+            }
+        }
+    }
+
+    /// Notepad++'s "Move to Recycle Bin": the file goes to the recycle bin, not
+    /// the bin, and the tab closes.
+    fn move_to_recycle_bin(&mut self) {
+        let i = self.active;
+        let Some(path) = self.doc_file(i) else {
+            self.status = i18n::t("file.need_saved");
+            return;
+        };
+        match recycle_file(&path) {
+            Ok(()) => {
+                self.request_close(i);
+                self.status = i18n::t("file.recycled");
+            }
+            Err(e) => self.status = i18n::trf("file.recycle_failed", &[("e", &e.to_string())]),
+        }
+    }
+
+    /// Notepad++'s Close Multiple Documents. The indices come from the core
+    /// rule and are closed from the back, because closing one renumbers the
+    /// rest.
+    fn close_multiple(&mut self, which: macpad_core::close::CloseWhich) {
+        let pinned: Vec<bool> = self.docs.iter().map(|d| d.pinned).collect();
+        let modified: Vec<bool> = self.docs.iter().map(|d| d.is_modified()).collect();
+        let mut targets = macpad_core::close::close_targets(which, &pinned, &modified, self.active);
+        targets.sort_unstable();
+        targets.reverse();
+        let n = targets.len();
+        for i in targets {
+            self.request_close(i);
+        }
+        self.status = if n == 0 {
+            i18n::t("file.close_none")
+        } else {
+            i18n::trf("file.closed", &[("n", &n.to_string())])
+        };
+    }
+
+    fn print_now(&mut self) {
+        // Notepad++ separates Print… (with a dialog) from Print Now (without).
+        // There is no print dialog in the toolkit, so both take the same path
+        // here; the menu keeps both items so the layout matches upstream.
+        self.print_doc();
+    }
+
+    /// One pane: its tab strip and its editor. `as_side` makes it the left panel of a split.
     fn pane_ui(
         &mut self,
         ctx: &egui::Context,
@@ -1899,6 +2100,8 @@ impl MacPadApp {
                 encoding: doc.encoding.clone(),
                 eol: doc.eol,
                 read_only: doc.read_only,
+                pinned: doc.pinned,
+                tab_colour: doc.tab_colour,
                 bookmarks: doc.bookmarks.iter().copied().collect(),
                 syntax_name: view.map(|v| v.syntax_name.clone()).unwrap_or_default(),
             });
@@ -1947,6 +2150,8 @@ impl MacPadApp {
             d.encoding = doc.encoding.clone();
             d.eol = doc.eol;
             d.read_only = doc.read_only;
+            d.pinned = doc.pinned;
+            d.tab_colour = doc.tab_colour;
             d.bookmarks = doc.bookmarks.iter().copied().collect();
             let len = d.rope.len();
             d.caret = doc.caret.min(len);
@@ -1984,6 +2189,134 @@ impl MacPadApp {
         if session::due(self.last_session_save, now, every) {
             self.last_session_save = Some(now);
             let _ = self.capture_session().save();
+        }
+    }
+
+    /// Notepad++'s File > Save Session...: write the current tabs to a file the
+    /// user picks, not to the autosave. That is the point of the command - a
+    /// named session you can come back to, kept beside the project.
+    fn save_session_dialog(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t("file.save_session"))
+            .set_file_name("session.toml")
+            .add_filter("Session", &["toml"])
+            .save_file()
+        else {
+            return;
+        };
+        let s = self.capture_session();
+        let text = toml::to_string_pretty(&s).unwrap_or_default();
+        match std::fs::write(&path, text) {
+            Ok(()) => self.status = i18n::t("file.session_saved"),
+            Err(e) => {
+                self.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]);
+            }
+        }
+    }
+
+    /// Notepad++'s File > Load Session...: replace the tabs with a saved set.
+    fn load_session_dialog(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t("file.load_session"))
+            .add_filter("Session", &["toml"])
+            .pick_file()
+        else {
+            return;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            self.status = i18n::t("file.session_failed");
+            return;
+        };
+        match toml::from_str::<Session>(&text) {
+            Ok(s) => {
+                let n = self.restore_session(s);
+                self.status = i18n::trf("file.session_loaded", &[("n", &n.to_string())]);
+            }
+            Err(_) => self.status = i18n::t("file.session_failed"),
+        }
+    }
+
+    /// Notepad++'s Rename...: the file on disk gets a new name and the tab
+    /// follows it. The buffer is not written - this moves the file.
+    fn apply_rename(&mut self) {
+        let Some(from) = self.rename_from.clone() else {
+            self.show_rename = false;
+            return;
+        };
+        let name = self.rename_buffer.trim().to_string();
+        self.show_rename = false;
+        self.rename_from = None;
+        if name.is_empty() {
+            self.status = i18n::t("rename.empty");
+            return;
+        }
+        let dir = from.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let to = dir.join(&name);
+        if to == from {
+            self.status = i18n::t("rename.same");
+            return;
+        }
+        if to.exists() {
+            self.status = i18n::t("rename.exists");
+            return;
+        }
+        match std::fs::rename(&from, &to) {
+            Ok(()) => {
+                // Every document pointing at the old path follows the rename,
+                // so a file open in two panes does not leave one tab stranded.
+                for d in self.docs.iter_mut() {
+                    if d.path.as_deref() == Some(from.as_path()) {
+                        d.path = Some(to.clone());
+                    }
+                }
+                self.status = i18n::t("rename.done");
+            }
+            Err(e) => self.status = i18n::trf("rename.failed", &[("e", &e.to_string())]),
+        }
+    }
+
+    fn rename_window(&mut self, ctx: &egui::Context) {
+        if !self.show_rename {
+            return;
+        }
+        let mut apply = false;
+        let mut cancel = false;
+        egui::Window::new(i18n::t("rename.title"))
+            .open(&mut self.show_rename)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, (0.0, 0.0))
+            .show(ctx, |ui| {
+                if let Some(from) = &self.rename_from {
+                    ui.label(RichText::new(from.display().to_string()).weak());
+                }
+                ui.add_space(6.0);
+                let re = ui.add(
+                    egui::TextEdit::singleline(&mut self.rename_buffer)
+                        .desired_width(360.0)
+                        .hint_text(i18n::t("rename.hint")),
+                );
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("dlg.ok")).clicked() {
+                        apply = true;
+                    }
+                    if ui.button(i18n::t("dlg.cancel")).clicked() {
+                        cancel = true;
+                    }
+                });
+                if re.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    apply = true;
+                }
+                if !re.has_focus() {
+                    re.request_focus();
+                }
+            });
+        if apply {
+            self.apply_rename();
+        } else if cancel {
+            self.show_rename = false;
+            self.rename_from = None;
         }
     }
 
@@ -3517,6 +3850,62 @@ impl MacPadApp {
                 }
                 self.status = i18n::t("tabcolour.removed");
             }
+            Command::OpenFolderExplorer => self.open_containing(ShellKind::Explorer),
+            Command::OpenFolderCmd => self.open_containing(ShellKind::Cmd),
+            Command::OpenFolderPowerShell => self.open_containing(ShellKind::PowerShell),
+            Command::OpenFolderAsWorkspace => self.open_folder_as_workspace(),
+            Command::OpenDefaultViewer => self.open_in_default_viewer(),
+            Command::SaveCopyAs => self.save_copy_as(),
+            Command::RenameFile => {
+                let i = self.active;
+                let Some(doc) = self.docs.get(i) else { return };
+                let Some(path) = doc.path.clone() else {
+                    self.status = i18n::t("file.need_saved");
+                    return;
+                };
+                self.rename_from = Some(path);
+                self.rename_buffer = self
+                    .docs
+                    .get(i)
+                    .map(|d| {
+                        d.path
+                            .as_ref()
+                            .and_then(|p| p.file_name())
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    })
+                    .unwrap_or_default();
+                self.show_rename = true;
+                ctx.request_repaint();
+            }
+            Command::MoveToRecycleBin => self.move_to_recycle_bin(),
+            Command::CloseAllDocs => self.close_multiple(macpad_core::close::CloseWhich::All),
+            Command::CloseAllButActive => {
+                self.close_multiple(macpad_core::close::CloseWhich::AllButActive)
+            }
+            Command::CloseAllButPinned => {
+                self.close_multiple(macpad_core::close::CloseWhich::AllButPinned)
+            }
+            Command::CloseAllToLeft => self.close_multiple(macpad_core::close::CloseWhich::ToLeft),
+            Command::CloseAllToRight => {
+                self.close_multiple(macpad_core::close::CloseWhich::ToRight)
+            }
+            Command::CloseAllUnchanged => {
+                self.close_multiple(macpad_core::close::CloseWhich::Unchanged)
+            }
+            Command::LoadSession => self.load_session_dialog(),
+            Command::SaveSession => self.save_session_dialog(),
+            Command::PrintNow => self.print_now(),
+            Command::TogglePin => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.pinned = !doc.pinned;
+                    self.status = if doc.pinned {
+                        i18n::t("file.pinned")
+                    } else {
+                        i18n::t("file.unpinned")
+                    };
+                }
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -3925,38 +4314,166 @@ impl MacPadApp {
         egui::TopBottomPanel::top("menubar").show(ctx, |ui| {
             egui::containers::menu::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button(i18n::t("menu.file"), |ui| {
-                    item(ui, i18n::t("file.new"), "Ctrl+N", cmds, Command::New);
-                    item(ui, i18n::t("file.open"), "Ctrl+O", cmds, Command::Open);
-                    if !recent.is_empty() {
-                        ui.menu_button(i18n::t("file.open_recent"), |ui| {
-                            for (n, p) in recent.iter().enumerate() {
-                                let label = p.display().to_string();
-                                if ui.button(label).clicked() {
-                                    cmds.push(Command::OpenRecent(n));
-                                    ui.close();
+                    menu_body(ui, ctx, |ui| {
+                        item(ui, i18n::t("file.new"), "Ctrl+N", cmds, Command::New);
+                        item(ui, i18n::t("file.open"), "Ctrl+O", cmds, Command::Open);
+                        if !recent.is_empty() {
+                            ui.menu_button(i18n::t("file.open_recent"), |ui| {
+                                for (n, p) in recent.iter().enumerate() {
+                                    let label = p.display().to_string();
+                                    if ui.button(label).clicked() {
+                                        cmds.push(Command::OpenRecent(n));
+                                        ui.close();
+                                    }
                                 }
-                            }
+                            });
+                        }
+                        // Notepad++'s Open Containing Folder submenu, in its order.
+                        ui.menu_button(i18n::t("file.open_containing"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("file.open_explorer"),
+                                "",
+                                cmds,
+                                Command::OpenFolderExplorer,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.open_cmd"),
+                                "",
+                                cmds,
+                                Command::OpenFolderCmd,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.open_powershell"),
+                                "",
+                                cmds,
+                                Command::OpenFolderPowerShell,
+                            );
+                            ui.separator();
+                            item(
+                                ui,
+                                i18n::t("file.open_workspace"),
+                                "",
+                                cmds,
+                                Command::OpenFolderAsWorkspace,
+                            );
                         });
-                    }
-                    ui.separator();
-                    item(ui, i18n::t("export.print"), "Ctrl+P", cmds, Command::Print);
-                    item(ui, i18n::t("export.html"), "", cmds, Command::ExportHtml);
-                    item(ui, i18n::t("export.rtf"), "", cmds, Command::ExportRtf);
-                    item(ui, i18n::t("export.pdf"), "", cmds, Command::ExportPdf);
-                    ui.separator();
-                    item(ui, i18n::t("file.save"), "Ctrl+S", cmds, Command::Save);
-                    item(
-                        ui,
-                        i18n::t("file.save_as"),
-                        "Ctrl+Shift+S",
-                        cmds,
-                        Command::SaveAs,
-                    );
-                    item(ui, i18n::t("file.save_all"), "", cmds, Command::SaveAll);
-                    item(ui, i18n::t("file.reload"), "", cmds, Command::Reload);
-                    ui.separator();
-                    item(ui, i18n::t("file.close"), "Ctrl+W", cmds, Command::Close);
-                    item(ui, i18n::t("file.exit"), "", cmds, Command::Exit);
+                        item(
+                            ui,
+                            i18n::t("file.open_viewer"),
+                            "",
+                            cmds,
+                            Command::OpenDefaultViewer,
+                        );
+                        item(
+                            ui,
+                            i18n::t("file.open_folder_workspace"),
+                            "",
+                            cmds,
+                            Command::OpenFolderAsWorkspace,
+                        );
+                        item(ui, i18n::t("file.reload"), "", cmds, Command::Reload);
+                        item(ui, i18n::t("file.save"), "Ctrl+S", cmds, Command::Save);
+                        item(
+                            ui,
+                            i18n::t("file.save_as"),
+                            "Ctrl+Shift+S",
+                            cmds,
+                            Command::SaveAs,
+                        );
+                        item(
+                            ui,
+                            i18n::t("file.save_copy_as"),
+                            "",
+                            cmds,
+                            Command::SaveCopyAs,
+                        );
+                        item(ui, i18n::t("file.save_all"), "", cmds, Command::SaveAll);
+                        item(ui, i18n::t("file.rename"), "", cmds, Command::RenameFile);
+                        item(ui, i18n::t("file.close"), "Ctrl+W", cmds, Command::Close);
+                        item(
+                            ui,
+                            i18n::t("file.close_all"),
+                            "",
+                            cmds,
+                            Command::CloseAllDocs,
+                        );
+                        ui.menu_button(i18n::t("file.close_multiple"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("file.close_but_active"),
+                                "",
+                                cmds,
+                                Command::CloseAllButActive,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.close_but_pinned"),
+                                "",
+                                cmds,
+                                Command::CloseAllButPinned,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.close_left"),
+                                "",
+                                cmds,
+                                Command::CloseAllToLeft,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.close_right"),
+                                "",
+                                cmds,
+                                Command::CloseAllToRight,
+                            );
+                            item(
+                                ui,
+                                i18n::t("file.close_unchanged"),
+                                "",
+                                cmds,
+                                Command::CloseAllUnchanged,
+                            );
+                        });
+                        item(
+                            ui,
+                            i18n::t("file.recycle"),
+                            "",
+                            cmds,
+                            Command::MoveToRecycleBin,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("file.load_session"),
+                            "",
+                            cmds,
+                            Command::LoadSession,
+                        );
+                        item(
+                            ui,
+                            i18n::t("file.save_session"),
+                            "",
+                            cmds,
+                            Command::SaveSession,
+                        );
+                        ui.separator();
+                        item(ui, i18n::t("export.print"), "Ctrl+P", cmds, Command::Print);
+                        item(ui, i18n::t("export.print_now"), "", cmds, Command::PrintNow);
+                        ui.separator();
+                        // Ours, not upstream's File menu: the export formats live
+                        // outside the .rc menu, so they are grouped here rather than
+                        // scattered.
+                        ui.menu_button(i18n::t("export.menu"), |ui| {
+                            item(ui, i18n::t("export.html"), "", cmds, Command::ExportHtml);
+                            item(ui, i18n::t("export.rtf"), "", cmds, Command::ExportRtf);
+                            item(ui, i18n::t("export.pdf"), "", cmds, Command::ExportPdf);
+                        });
+                        ui.separator();
+                        item(ui, i18n::t("file.exit"), "", cmds, Command::Exit);
+                    });
                 });
 
                 ui.menu_button(i18n::t("menu.edit"), |ui| {
@@ -5395,6 +5912,7 @@ impl eframe::App for MacPadApp {
         self.function_list_panel(ctx);
         self.doc_map_panel(ctx);
         self.doc_list_panel(ctx);
+        self.rename_window(ctx);
         self.window_dialog(ctx);
         self.editor_panes(ctx, &mut cmds);
         let global = self.global_accelerators(ctx, &mut cmds);

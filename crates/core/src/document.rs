@@ -138,6 +138,9 @@ pub struct Document {
     /// Notepad++'s tab colour: 1 to 5, or `None` for the default tab. Stored on
     /// the document because the colour travels with the file, not the view.
     pub tab_colour: Option<u8>,
+    /// Notepad++'s pinned tab: it survives "Close All but Pinned" and stays put
+    /// when tabs are dragged.
+    pub pinned: bool,
     /// When this document was opened. Notepad++'s Window menu sorts by modified
     /// time; for a file on disk that is the file's own timestamp, and for an
     /// unsaved buffer this is the fallback.
@@ -194,6 +197,7 @@ impl Document {
             rope: Rope::new(),
             path: None,
             tab_colour: None,
+            pinned: false,
             opened_at: Instant::now(),
             encoding: TextEncoding::Utf8,
             eol: Eol::default(),

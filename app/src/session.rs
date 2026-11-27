@@ -35,6 +35,11 @@ pub struct SessionDoc {
     pub encoding: TextEncoding,
     pub eol: Eol,
     pub read_only: bool,
+    /// Notepad++'s pinned tab and tab colour, both of which belong to the file.
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub tab_colour: Option<u8>,
     pub bookmarks: Vec<usize>,
     /// Grammar name, resolved against the syntax set at restore. Names are
     /// stable across syntect versions; indexes are not.
