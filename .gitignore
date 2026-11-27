@@ -12,3 +12,7 @@ tools/*.png
 # Editor and OS noise.
 *.log
 .DS_Store
+
+# Intermediate locale dictionaries: regenerated from the JSON each round.
+/tools/*_base.tsv
+/tools/*_v[0-9]*.tsv
