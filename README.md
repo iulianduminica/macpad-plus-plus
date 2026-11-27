@@ -1340,6 +1340,29 @@ Verified live: right-click opened the menu at the cursor with Cut and Copy
 greyed out (no selection), and clicking Select All selected all 47 bytes.
 Driving it needed a right button in the harness, which it did not have.
 
+## Full screen, Post-It, Distraction Free
+
+The three window states from upstream's View menu:
+
+**Toggle Full Screen Mode (F11)** sends the real viewport full-screen command.
+Verified by the window rectangle: **3440×1440 at 0,0**, the whole screen, with no
+title bar.
+
+**Post-It** puts the current document in a small floating window — resizable,
+closable, titled with the file name. It is a window, not a second document, so
+editing in it edits the same buffer the tab shows. That also means the two views
+share one caret and one scroll position, which is a real difference from
+upstream: making them independent needs view state keyed by window as well as by
+document.
+
+**Distraction Free Mode** hides the chrome and keeps the text: menu bar, tab
+strip and status bar all go, and the text takes the full height. It composes with
+full screen, which upstream treats the same way.
+
+Verified live: Post-It opened as a floating window showing the document with its
+gutter; Distraction Free removed all three chrome strips; F11 filled the screen
+and the status bar said so.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

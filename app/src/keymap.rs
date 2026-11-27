@@ -424,6 +424,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         AlwaysOnTop => "always_on_top",
         ViewInBrowser => "view_in_browser",
         CloneToOtherView => "clone_to_other_view",
+        ToggleFullScreen => "toggle_full_screen",
+        PostIt => "post_it",
+        DistractionFree => "distraction_free",
         IncreaseFontSize => "increase_font_size",
         DecreaseFontSize => "decrease_font_size",
         ResetFontSize => "reset_font_size",
@@ -597,6 +600,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         AlwaysOnTop,
         ViewInBrowser,
         CloneToOtherView,
+        ToggleFullScreen,
+        PostIt,
+        DistractionFree,
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,
@@ -665,6 +671,8 @@ impl Keymap {
         // Notepad++'s Hide Lines chord: Alt+H, from its own default table
         // (VK_H with _isAlt set).
         ins(false, true, false, H, Command::HideLines);
+        // Full screen is F11, as it is everywhere.
+        ins(false, false, false, F11, Command::ToggleFullScreen);
         ins(true, false, false, N, Command::New);
         ins(true, false, false, O, Command::Open);
         ins(true, false, false, S, Command::Save);

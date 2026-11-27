@@ -922,6 +922,19 @@ const ENGLISH: &[(&str, &str)] = &[
     ("unfold.level", "Unfolded to level {n}."),
     ("view.fold_current", "Fold Current Level"),
     ("fold.current_level", "Folded the level {n} blocks."),
+    ("view.full_screen", "Toggle Full Screen Mode"),
+    ("view.full_screen_on", "Full screen. F11 leaves it."),
+    ("view.full_screen_off", "Left full screen."),
+    ("view.post_it", "Post-It"),
+    ("view.distraction", "Distraction Free Mode"),
+    (
+        "view.distraction_on",
+        "Distraction free: the chrome is hidden.",
+    ),
+    (
+        "view.distraction_off",
+        "The menu bar, tabs and status bar are back.",
+    ),
     ("view.always_on_top_item", "Always on Top"),
     ("view.always_on_top", "The window stays on top."),
     (
