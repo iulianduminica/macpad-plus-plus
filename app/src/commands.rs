@@ -333,6 +333,8 @@ pub enum Command {
     SetEol(macpad_core::Eol),
 
     ShowSettings,
+    /// Notepad++'s Settings > Preferences...: a real dialog, not a path.
+    Preferences,
     About,
 }
 
@@ -552,6 +554,7 @@ impl fmt::Display for Command {
             Self::ConvertToAnsi => "Convert to ANSI",
             Self::SetEol(_) => "Convert EOL",
             Self::ShowSettings => "Settings",
+            Self::Preferences => "Preferences...",
             Self::About => "About",
         };
         f.write_str(name)

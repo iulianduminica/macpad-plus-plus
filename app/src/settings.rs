@@ -63,7 +63,7 @@ pub fn portable_dir_for(exe_dir: &std::path::Path, force: bool) -> Option<PathBu
     None
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub font_size: f32,

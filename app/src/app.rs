@@ -48,6 +48,8 @@ pub struct MacPadApp {
     pub char_range_end: String,
     pub char_range_up: bool,
     pub show_summary: bool,
+    /// Notepad++'s Settings > Preferences dialog.
+    pub show_preferences: bool,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
@@ -311,6 +313,7 @@ impl MacPadApp {
             monitor_lines: std::collections::HashMap::new(),
             show_summary: false,
             projects: macpad_core::projects::ProjectPanels::default(),
+            show_preferences: false,
             show_project: [false; 3],
             project_sel: [0; 3],
             project_file_sel: [0; 3],
@@ -2210,6 +2213,182 @@ impl MacPadApp {
                 item(ui, label.to_string(), "", cmds, cmd);
             }
         });
+    }
+    /// Notepad++'s Settings > Preferences.
+    ///
+    /// Every control here writes a setting that already exists and already does
+    /// something. A preferences dialog with rows that go nowhere is worse than no
+    /// dialog, because it teaches people that the settings do not matter — so the
+    /// list is exactly the settings the app reads, and nothing is added to it
+    /// that the app ignores.
+    fn preferences_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_preferences {
+            return;
+        }
+        let mut open = true;
+        // Snapshot the settings and compare at the end. Setting a flag in every
+        // control works until a control is added and forgets to set it — which is
+        // exactly what happened here, and the dialog silently stopped saving.
+        // Comparing covers every control, present and future.
+        let before = self.settings.clone();
+        egui::Window::new(i18n::t("prefs.title"))
+            .id(egui::Id::new("preferences"))
+            .open(&mut open)
+            .resizable(true)
+            .default_width(460.0)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(ctx.screen_rect().height() - 200.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.collapsing(i18n::t("prefs.appearance"), |ui| {
+                            let names: Vec<String> = self.engine.theme_names();
+                            let mut current = self.settings.syntax_theme.clone();
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.syntax_theme"));
+                                egui::ComboBox::from_id_salt("prefs_theme")
+                                    .selected_text(current.clone())
+                                    .show_ui(ui, |ui| {
+                                        for n in &names {
+                                            if ui
+                                                .selectable_value(&mut current, n.clone(), n)
+                                                .clicked()
+                                            {
+                                            }
+                                        }
+                                    });
+                            });
+                            if current != self.settings.syntax_theme {
+                                self.settings.syntax_theme = current.clone();
+                                self.engine.set_theme(&current);
+                                self.apply_syntax_theme(is_dark(self.settings.theme, ui.ctx()));
+                            }
+                            let mut theme = self.settings.theme;
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.ui_theme"));
+                                for (label, t) in [
+                                    (i18n::t("prefs.theme_dark"), Theme::Dark),
+                                    (i18n::t("prefs.theme_light"), Theme::Light),
+                                    (i18n::t("prefs.theme_system"), Theme::System),
+                                ] {
+                                    if ui.radio_value(&mut theme, t, label).changed() {
+                                        self.settings.theme = theme;
+                                        apply_theme(ui.ctx(), theme);
+                                        self.apply_syntax_theme(is_dark(theme, ui.ctx()));
+                                    }
+                                }
+                            });
+                        });
+                        ui.collapsing(i18n::t("prefs.editor"), |ui| {
+                            let mut size = self.opts.font_size;
+                            if ui
+                                .add(egui::DragValue::new(&mut size).range(6.0..=72.0).speed(0.5))
+                                .on_hover_text(i18n::t("prefs.font_size"))
+                                .changed()
+                            {
+                                self.opts.font_size = size;
+                                self.settings.font_size = size;
+                            }
+                            let mut tw = self.settings.tab_width as i64;
+                            ui.label(i18n::t("prefs.tab_width"));
+                            if ui
+                                .add(egui::DragValue::new(&mut tw).range(1..=64))
+                                .changed()
+                            {
+                                self.settings.tab_width = tw.max(1) as usize;
+                                self.opts.tab_width = self.settings.tab_width;
+                            }
+                            ui.checkbox(
+                                &mut self.opts.show_line_numbers,
+                                i18n::t("prefs.line_numbers"),
+                            );
+                            ui.checkbox(&mut self.opts.wrap, i18n::t("prefs.word_wrap"));
+                            ui.checkbox(
+                                &mut self.opts.highlight_current_line,
+                                i18n::t("prefs.current_line"),
+                            );
+                            ui.checkbox(
+                                &mut self.opts.indent_guides,
+                                i18n::t("prefs.indent_guides"),
+                            );
+                            ui.checkbox(
+                                &mut self.opts.match_brackets,
+                                i18n::t("prefs.match_brackets"),
+                            );
+                            self.settings.show_line_numbers = self.opts.show_line_numbers;
+                            self.settings.word_wrap = self.opts.wrap;
+                            self.settings.highlight_current_line = self.opts.highlight_current_line;
+                            self.settings.indent_guides = self.opts.indent_guides;
+                            self.settings.match_brackets = self.opts.match_brackets;
+                        });
+                        ui.collapsing(i18n::t("prefs.behaviour"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.confirm_close_unsaved,
+                                i18n::t("prefs.confirm_close"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.restore_session,
+                                i18n::t("prefs.restore_session"),
+                            );
+                            ui.checkbox(&mut self.settings.tray_enabled, i18n::t("prefs.tray"));
+                            ui.checkbox(
+                                &mut self.settings.close_to_tray,
+                                i18n::t("prefs.close_to_tray"),
+                            );
+                            let mut ar = self.settings.max_recent_files as i64;
+                            ui.label(i18n::t("prefs.recent_max"));
+                            if ui
+                                .add(egui::DragValue::new(&mut ar).range(0..=99))
+                                .changed()
+                            {
+                                self.settings.max_recent_files = ar.max(0) as usize;
+                            }
+                        });
+                        ui.collapsing(i18n::t("prefs.plugins"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.load_plugins,
+                                i18n::t("prefs.load_plugins"),
+                            );
+                            ui.label(
+                                egui::RichText::new(i18n::t("prefs.plugins_restart"))
+                                    .weak()
+                                    .small(),
+                            );
+                        });
+                        ui.collapsing(i18n::t("prefs.language"), |ui| {
+                            let mut lang = self.settings.language.clone();
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.ui_language"));
+                                egui::ComboBox::from_id_salt("prefs_lang")
+                                    .selected_text(lang.clone())
+                                    .show_ui(ui, |ui| {
+                                        for code in
+                                            i18n::Translator::available(&i18n::locale_dirs())
+                                        {
+                                            ui.selectable_value(&mut lang, code.to_string(), code);
+                                        }
+                                    });
+                            });
+                            if lang != self.settings.language {
+                                self.settings.language = lang;
+                                self.status = i18n::t("prefs.language_restart");
+                            }
+                        });
+                        ui.separator();
+                        ui.label(
+                            egui::RichText::new(i18n::trf(
+                                "prefs.path",
+                                &[("path", &Settings::file_path().display().to_string())],
+                            ))
+                            .weak()
+                            .small(),
+                        );
+                    });
+            });
+        self.show_preferences = open;
+        if self.settings != before {
+            let _ = self.settings.save();
+        }
     }
     fn import_style_theme(&mut self) {
         let Some(path) = rfd::FileDialog::new()
@@ -4910,6 +5089,7 @@ impl MacPadApp {
             Command::FindCharsInRange => self.show_char_range = true,
             Command::ImportStyleTheme => self.import_style_theme(),
             Command::OpenAsCodepage(i) => self.open_as_codepage(i),
+            Command::Preferences => self.show_preferences = true,
             Command::ReloadAsCodepage(i) => self.reload_as_codepage(i),
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
@@ -6867,6 +7047,7 @@ impl MacPadApp {
                             cmds,
                             Command::ImportStyleTheme,
                         );
+                        item(ui, i18n::t("prefs.menu"), "", cmds, Command::Preferences);
                         item(
                             ui,
                             i18n::t("settings.settings_location"),
@@ -7522,6 +7703,7 @@ impl eframe::App for MacPadApp {
         self.summary_dialog(ctx);
         self.project_rename_box(ctx);
         self.char_range_dialog(ctx);
+        self.preferences_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.

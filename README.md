@@ -1606,6 +1606,30 @@ people scan for. Upstream arrived at the same shape.
 Verified live: the Language menu shows the letter submenus, and C opens to
 C, C#, C++, Clojure, CSS with their extension lists.
 
+## Preferences
+
+Settings ▸ **Preferences...** opens a real dialog: Appearance (syntax theme,
+interface theme), Editor (font size, tab width, line numbers, word wrap, current
+line, indent guides, bracket matching), Behaviour (confirm close, restore session,
+tray, close-to-tray, recent files), Plugins, and Language.
+
+**Every control writes a setting the app already reads.** A preferences dialog
+with rows that go nowhere is worse than no dialog, because it teaches people that
+the settings do not matter — so nothing was added to it that the app ignores.
+
+**The save is a snapshot comparison, not a flag.** The first version set a
+`changed` flag in each control. The checkboxes did not set it, so toggling Word
+wrap changed the editor, updated the screen, and **silently failed to save** —
+settings.toml was never written. The live run caught it; no test did.
+
+The dialog now snapshots the settings at the start of the frame and saves if they
+differ at the end. That covers every control, including ones added later, and it
+cannot be forgotten the way a flag can. `Settings` gained `PartialEq` for it.
+
+Verified live: toggled Word wrap, confirmed `word_wrap = true` in settings.toml,
+restarted the app, and the checkbox is still ticked with font size 14.0 and tab
+width 4 intact.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
