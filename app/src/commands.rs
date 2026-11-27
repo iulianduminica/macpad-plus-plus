@@ -230,6 +230,10 @@ pub enum Command {
     /// Notepad++'s View > Hide Lines and the Show All that undoes it.
     HideLines,
     ShowAllLines,
+    /// Notepad++'s View > Apply Color 1..5 and Remove Color. The payload is the
+    /// colour id, 1 to 5.
+    TabColour(u8),
+    TabColourNone,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -373,6 +377,8 @@ impl fmt::Display for Command {
             Self::ToggleSystemReadOnly => "Read-Only Attribute in Windows",
             Self::HideLines => "Hide Lines",
             Self::ShowAllLines => "Show All",
+            Self::TabColour(_) => "Apply Color",
+            Self::TabColourNone => "Remove Color",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

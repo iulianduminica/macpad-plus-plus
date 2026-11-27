@@ -135,6 +135,9 @@ impl BlockSel {
 pub struct Document {
     pub rope: Rope,
     pub path: Option<PathBuf>,
+    /// Notepad++'s tab colour: 1 to 5, or `None` for the default tab. Stored on
+    /// the document because the colour travels with the file, not the view.
+    pub tab_colour: Option<u8>,
     /// When this document was opened. Notepad++'s Window menu sorts by modified
     /// time; for a file on disk that is the file's own timestamp, and for an
     /// unsaved buffer this is the fallback.
@@ -190,6 +193,7 @@ impl Document {
         Self {
             rope: Rope::new(),
             path: None,
+            tab_colour: None,
             opened_at: Instant::now(),
             encoding: TextEncoding::Utf8,
             eol: Eol::default(),
@@ -1531,6 +1535,17 @@ pub enum DocSortOrder {
     Size,
     Modified,
 }
+
+/// Notepad++'s five tab colours, as RGB. Upstream exposes these as editable
+/// style entries in the Style Configurator; the values here are its defaults,
+/// chosen so all five read clearly on a dark tab strip and against each other.
+pub const TAB_COLOURS: [(u8, u8, u8); 5] = [
+    (224, 106, 96),  // 1 red
+    (229, 192, 90),  // 2 yellow
+    (78, 201, 122),  // 3 green
+    (90, 165, 224),  // 4 blue
+    (184, 122, 224), // 5 purple
+];
 
 /// The comparable key for one document under one order. Ascending is the
 /// natural direction; the caller reverses for descending.

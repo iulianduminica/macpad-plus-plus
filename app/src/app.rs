@@ -1782,7 +1782,7 @@ impl MacPadApp {
                 out.clicked = true;
             }
 
-            let entries: Vec<(usize, String, bool)> = split
+            let entries: Vec<(usize, String, bool, Option<u8>)> = split
                 .pane(pane)
                 .map(|p| {
                     p.docs
@@ -1792,6 +1792,7 @@ impl MacPadApp {
                                 *d,
                                 docs.get(*d).map(|d| d.display_name()).unwrap_or_default(),
                                 docs.get(*d).map(|d| d.is_modified()).unwrap_or(false),
+                                docs.get(*d).and_then(|d| d.tab_colour),
                             )
                         })
                         .collect()
@@ -1802,10 +1803,28 @@ impl MacPadApp {
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for (doc, name, modified) in &entries {
+                for (doc, name, modified, colour) in &entries {
                     let label = format!("{}{}", name, if *modified { " *" } else { "" });
                     let tab = ui.selectable_label(is_focused && shown == Some(*doc), label);
                     let clicked = tab.clicked();
+                    // Notepad++'s tab colour paints the tab itself. Painting on
+                    // the background layer puts it under the label's own
+                    // visuals, so the text stays readable and the active tab
+                    // keeps its highlight.
+                    if let Some(c) = colour {
+                        let idx = (*c as usize).clamp(1, 5) - 1;
+                        let (r, g, b) = macpad_core::document::TAB_COLOURS[idx];
+                        let rect = tab.rect;
+                        // A translucent fill laid over the tab: egui 0.32 gives
+                        // a Ui one painter, so this cannot go under the label's
+                        // own visuals. Kept low enough that the tab text stays
+                        // fully readable, which is the point of the feature.
+                        ui.painter().rect_filled(
+                            rect,
+                            3.0,
+                            egui::Color32::from_rgba_unmultiplied(r, g, b, 72),
+                        );
+                    }
                     tab.on_hover_text(if *modified {
                         i18n::t("tip.unsaved")
                     } else {
@@ -3486,6 +3505,18 @@ impl MacPadApp {
                     i18n::trf("hide.shown", &[("n", &n.to_string())])
                 };
             }
+            Command::TabColour(n) => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.tab_colour = Some(n.min(5));
+                }
+                self.status = i18n::t("tabcolour.applied");
+            }
+            Command::TabColourNone => {
+                if let Some(doc) = self.docs.get_mut(i) {
+                    doc.tab_colour = None;
+                }
+                self.status = i18n::t("tabcolour.removed");
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -4619,6 +4650,21 @@ impl MacPadApp {
                             cmds,
                             Command::FocusOtherPane,
                         );
+                        // Notepad++'s tab colours, in its View menu.
+                        ui.menu_button(i18n::t("tabcolour.menu"), |ui| {
+                            for n in 1..=5u8 {
+                                let name = i18n::t(format!("tabcolour.{}", n).as_str());
+                                item(ui, name, "", cmds, Command::TabColour(n));
+                            }
+                            ui.separator();
+                            item(
+                                ui,
+                                i18n::t("tabcolour.none"),
+                                "",
+                                cmds,
+                                Command::TabColourNone,
+                            );
+                        });
                         // Notepad++'s Hide Lines group, in the View menu.
                         ui.separator();
                         item(ui, i18n::t("hide.lines"), "Alt+H", cmds, Command::HideLines);

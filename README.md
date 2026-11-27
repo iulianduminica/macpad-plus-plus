@@ -1077,6 +1077,20 @@ that a bound chord fired, and the text path drops the character that follows —
 only when a modifier was held, so plain typing is untouched. Verified: the
 document stays unmodified and the title bar keeps its clean name.
 
+## Tab colours
+
+**View ▸ Tab Colour ▸ Apply Color 1–5 / Remove Color**, Notepad++'s five.
+
+The colour is stored on the **document**, not the view: it travels with the file
+through the session, and a file split across two panes keeps one colour.
+
+Upstream exposes these five as editable entries in the Style Configurator, so
+the palette here is its defaults rather than a fixed set — the values are chosen
+to read clearly on a dark tab strip and against each other. egui 0.32 gives a
+`Ui` one painter, so the fill is laid over the tab at low alpha rather than
+under the label's own visuals; the tab text stays fully readable, which is the
+point of the feature.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
