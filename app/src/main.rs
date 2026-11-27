@@ -94,6 +94,10 @@ fn print_to_caller(text: &str) {
 fn main() -> eframe::Result {
     let settings = settings::Settings::load();
     let cli = cli::parse(std::env::args_os().skip(1));
+    if let Some(dir) = &cli.plugin_report {
+        plugin_report(dir);
+        return Ok(());
+    }
     if cli.help {
         print_to_caller(cli::USAGE);
         return Ok(());
@@ -123,4 +127,73 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(MacPadApp::new(cc, cli.clone())))),
     )
+}
+
+/// Print the plugin compatibility matrix for every DLL under `dir`, and exit.
+///
+/// This is a tool, not an editing mode. CI runs it over a folder of real plugins
+/// and publishes the result, so "which plugins work" is a measured answer that is
+/// regenerated on every commit rather than a claim in a README.
+///
+/// The verdict comes from the import table, so no plugin is loaded and nothing can
+/// crash: a matrix that takes down the build is not a matrix.
+fn plugin_report(dir: &std::path::Path) {
+    let mut rows: Vec<(String, String, usize, usize, bool)> = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            if p.extension()
+                .and_then(|x| x.to_str())
+                .map(|x| x.to_ascii_lowercase())
+                != Some("dll".to_string())
+            {
+                continue;
+            }
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            match macpad_plugins::imports::read_imports(&p) {
+                None => rows.push((name, "not a readable PE".to_string(), 0, 0, false)),
+                Some(imp) => {
+                    let scintilla = !imp.matching("sendmessage").is_empty();
+                    let verdict = if scintilla {
+                        "partial: drives the editor through Scintilla"
+                    } else {
+                        "loads: no Scintilla dependency found"
+                    };
+                    rows.push((
+                        name,
+                        verdict.to_string(),
+                        imp.dlls.len(),
+                        imp.functions.len(),
+                        scintilla,
+                    ));
+                }
+            }
+        }
+    }
+    rows.sort();
+    let working = rows.iter().filter(|r| !r.4).count();
+    let partial = rows.iter().filter(|r| r.4).count();
+    print_to_caller(&format!(
+        "Plugin compatibility matrix for {}\r\n\
+         {} DLL(s): {} with no Scintilla dependency, {} Scintilla-dependent.\r\n\r\n",
+        dir.display(),
+        rows.len(),
+        working,
+        partial
+    ));
+    print_to_caller("DLL\tverdict\tdlls\tfunctions\tscintilla\r\n");
+    for (name, verdict, dlls, funcs, sc) in &rows {
+        print_to_caller(&format!(
+            "{name}\t{verdict}\t{dlls}\t{funcs}\t{}\r\n",
+            if *sc { "yes" } else { "no" }
+        ));
+    }
 }

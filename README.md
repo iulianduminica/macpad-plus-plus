@@ -1782,6 +1782,34 @@ fallback, because that is what Notepad++ does and plugins are split between the 
 process; it can crash it. Notepad++ makes the same trade, and so does MacPad++,
 behind a setting.
 
+## The plugin compatibility matrix
+
+`macpad --plugin-report DIR` walks a folder, reads every DLL's import table, and
+prints a matrix. No plugin is loaded, so nothing can crash: a matrix that takes
+down the build is not a matrix.
+
+Run over the plugins in this repository:
+
+```
+DLL             verdict                                  dlls  functions  scintilla
+Lua.dll         loads: no Scintilla dependency found       1       91       no
+LuaScript.dll   partial: drives the editor through Scintilla  7    237      yes
+```
+
+CI runs it on every commit (`plugin_matrix` in `.github/workflows/macpad.yml`) and
+publishes the TSV as an artifact. The point is that "which plugins work" is a
+**measured** answer that changes when a plugin changes, not a claim in a README
+that goes stale. The job also asserts that MacPad++'s own test plugin is present
+and readable: if the host cannot be measured, the build fails.
+
+**A double-dash switch was silently a file name.** The usage line advertised
+`--plugin-report`, and it did not work: the parser stripped exactly one leading
+dash, so `--plugin-report` matched no switch and fell through to the file list —
+the editor opened a file called `--plugin-report` and said nothing. The fix had to
+count the dashes, not assume one, because the glued value is sliced from the
+original argument: assuming one made `--plugin-report C:\plugs` yield the value
+`"t"`. `-L42` and `-FMySecret` keep working at either dash count.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

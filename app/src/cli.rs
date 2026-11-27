@@ -17,6 +17,10 @@ use std::path::PathBuf;
 pub struct Cli {
     /// Files to open, in the order given.
     pub files: Vec<PathBuf>,
+    /// `--plugin-report DIR`: print the plugin compatibility matrix for every DLL
+    /// under DIR and exit. This is a build-time tool, not an editing mode: CI runs
+    /// it to publish which plugins work.
+    pub plugin_report: Option<PathBuf>,
     /// `-n` / `-L`: the line to jump to in the first file, 1-based.
     pub line: Option<usize>,
     /// `-c`: the column, 1-based.
@@ -68,6 +72,7 @@ MacPad++ [options] [files...]
   -notabbar       start without the tab bar
   -systemtray     start hidden in the tray
   -multiInst      force a new instance
+  --plugin-report DIR   print the plugin compatibility matrix for DIR and exit
   -help           show this help
 ";
 
@@ -79,6 +84,7 @@ const SWITCHES: &[&str] = &[
     "multiinst",
     "nosession",
     "noplugin",
+    "plugin-report",
     "notabbar",
     "settingsdir",
     "help",
@@ -136,7 +142,13 @@ where
         // value. Matching by longest prefix is what makes `-ro` read as `ro`
         // and not as `r` with an `o` glued on, `-nosession` not as `n`, and
         // `-FMySecret` not as a switch called `fmysecret`.
-        let body = &lower[1..];
+        // Upstream spells its switches with one dash (`-nosession`), and people
+        // type the GNU-style double dash out of habit. Accept both. The number of
+        // characters consumed off the front is recorded, because the glued value
+        // is sliced from the original: hard-coding one dash makes `--plugin-report`
+        // yield the value "t" — the slice starts one character late.
+        let dashes = if lower.starts_with("--") { 2 } else { 1 };
+        let body = &lower[dashes..];
         let Some((name, len)) = switch_name(body) else {
             // Not a switch we know. Upstream has switches we do not implement
             // (`-settingsDir`); they are ignored rather than opened as a file,
@@ -145,11 +157,14 @@ where
             i += 1;
             continue;
         };
-        let glued_value = a[1 + len..].to_string();
+        let glued_value = a[dashes + len..].to_string();
         // `-L42` (line 42) and `-lRust` (the Rust syntax mode) are different
         // switches that differ only by case, so the case of the first letter is
         // kept while the rest of the name is matched case-insensitively.
-        let first_upper = a[1..2].chars().next().is_some_and(|c| c.is_uppercase());
+        let first_upper = a[dashes..dashes + 1]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_uppercase());
         let mut consumed_next = false;
         let value = if glued_value.trim().is_empty() {
             if i + 1 < raw.len() {
@@ -163,6 +178,7 @@ where
         };
         match name {
             "help" | "?" => out.help = true,
+            "plugin-report" => out.plugin_report = Some(PathBuf::from(value.clone())),
             "n" => out.line = digits(&value),
             // -L is a line, -l is a language.
             "l" if first_upper => out.line = digits(&value),
@@ -186,7 +202,7 @@ where
             _ => {}
         }
         // A value was only consumed for the switches that take one.
-        let takes_value = matches!(name, "n" | "l" | "c" | "p" | "f" | "s");
+        let takes_value = matches!(name, "n" | "l" | "c" | "p" | "f" | "s" | "plugin-report");
         if takes_value && consumed_next && !value.trim().is_empty() {
             i += 1;
         }
@@ -199,6 +215,27 @@ where
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_double_dash_switch_is_the_same_switch_as_a_single_dash() {
+        // Upstream uses one dash; people type two. Accepting only one is a trap,
+        // because the argument is not rejected - it falls through and becomes a
+        // file name to open, so `--plugin-report DIR` opens a file called DIR.
+        for form in ["-plugin-report", "--plugin-report"] {
+            let c = parse([form.to_string(), "C:\\plugs".to_string()]);
+            assert_eq!(
+                c.plugin_report,
+                Some(PathBuf::from("C:\\plugs")),
+                "{form} did not parse as a switch",
+            );
+            assert!(c.files.is_empty(), "{form} leaked into the file list");
+        }
+        // The glued form keeps its value too, at either dash count.
+        assert_eq!(
+            parse(["-n42".to_string()]).line,
+            Some(42),
+            "the single-dash glued value must not shift"
+        );
+    }
     #[test]
     fn plain_arguments_are_files_in_order() {
         let c = parse(["a.txt", "b.txt"]);
