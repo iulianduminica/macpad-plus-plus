@@ -478,6 +478,78 @@ pub struct Metrics {
 
 /// Draw the editor and drive the document from keyboard and mouse input.
 ///
+/// Notepad++'s right-click menu over the editor.
+///
+/// The point of a context menu is to be reachable with one hand while the other
+/// is on the text, so it carries the operations people reach for mid-edit — the
+/// clipboard, the line operations, Find — and not the whole menu bar. Items that
+/// cannot apply right now are shown **disabled rather than hidden**, so the menu
+/// does not change shape under the cursor.
+fn editor_context_menu(
+    ui: &mut egui::Ui,
+    doc: &macpad_core::document::Document,
+    cmds: &mut Vec<crate::commands::Command>,
+) {
+    use crate::commands::Command;
+    use crate::i18n;
+    let has_selection = doc.selection().is_some_and(|r| r.start != r.end);
+    let editable = !doc.read_only;
+    let mut row = |ui: &mut egui::Ui, label: String, enabled: bool, cmd: Command| {
+        let b = ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(label)));
+        if b.clicked() {
+            cmds.push(cmd);
+            ui.close();
+        }
+    };
+    row(
+        ui,
+        i18n::t("edit.cut"),
+        has_selection && editable,
+        Command::Cut,
+    );
+    row(ui, i18n::t("edit.copy"), has_selection, Command::Copy);
+    row(ui, i18n::t("edit.paste"), editable, Command::Paste);
+    ui.separator();
+    row(ui, i18n::t("edit.select_all"), true, Command::SelectAll);
+    ui.separator();
+    row(
+        ui,
+        i18n::t("edit.duplicate_line"),
+        editable,
+        Command::DuplicateLine,
+    );
+    row(
+        ui,
+        i18n::t("edit.delete_line"),
+        editable,
+        Command::DeleteLine,
+    );
+    row(ui, i18n::t("edit.move_up"), editable, Command::MoveLineUp);
+    row(
+        ui,
+        i18n::t("edit.move_down"),
+        editable,
+        Command::MoveLineDown,
+    );
+    ui.separator();
+    row(
+        ui,
+        i18n::t("column.begin_end"),
+        true,
+        Command::BeginEndColumnSelect,
+    );
+    ui.separator();
+    row(ui, i18n::t("find.title"), true, Command::Find);
+    row(ui, i18n::t("replace.title"), true, Command::Replace);
+    ui.separator();
+    row(
+        ui,
+        i18n::t("clip.menu"),
+        editable,
+        Command::ShowClipboardHistory,
+    );
+}
+
 /// Editing happens here; anything that needs the application (files, dialogs,
 /// settings) is pushed onto `cmds`.
 pub fn show(
@@ -515,6 +587,8 @@ pub fn show(
     };
 
     let (rect, resp) = ui.allocate_at_least(avail, Sense::click_and_drag());
+    // Notepad++'s right-click menu over the text.
+    resp.context_menu(|ui| editor_context_menu(ui, doc, cmds));
     if !rect.is_positive() {
         return;
     }

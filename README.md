@@ -1318,6 +1318,28 @@ stdout, 0 on stderr.
 Verified live: `macpad -n3 -c5 file.txt` opened with the caret at **Ln 3, Col 5**;
 `macpad -ro file.txt` showed **Read Only** in the status bar.
 
+## The right-click menu
+
+Right-clicking the editor opens Notepad++'s context menu: Cut, Copy, Paste,
+Select All, Duplicate Line, Delete Line, Move Line Up/Down, Begin/End Select in
+Column Mode, Find, Replace, Paste from History.
+
+Two decisions worth stating:
+
+**Items that cannot apply are shown disabled, not hidden.** With no selection,
+Cut and Copy are greyed rather than absent. A menu that changes shape under the
+cursor makes the items below it move, and the thing you were aiming at is gone.
+The same reasoning is why the menu carries the operations people reach for
+mid-edit and not the whole menu bar.
+
+**The menu is the widget's, not the OS's.** egui's `Response::context_menu` puts
+it in the same layer system as the rest of the app, so it follows the theme, the
+font and the scroll position, and it closes on Escape like every other popup.
+
+Verified live: right-click opened the menu at the cursor with Cut and Copy
+greyed out (no selection), and clicking Select All selected all 47 bytes.
+Driving it needed a right button in the harness, which it did not have.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
