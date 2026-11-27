@@ -501,6 +501,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         SetEol(_) => "set_eol",
         ShowSettings => "show_settings",
         Preferences => "preferences",
+        PluginVerdict => "plugin_verdict",
         PrintPreview => "print_preview",
         About => "about",
         LineOp(i) => crate::linecommands::COMMANDS
@@ -721,6 +722,7 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         ConvertToAnsi,
         ShowSettings,
         Preferences,
+        PluginVerdict,
         PrintPreview,
         About,
     ]

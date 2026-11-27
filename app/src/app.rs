@@ -52,6 +52,10 @@ pub struct MacPadApp {
     pub show_preferences: bool,
     /// Notepad++'s Print Preview window.
     pub show_print_preview: bool,
+    /// The plugin compatibility verdict window.
+    pub show_verdict: bool,
+    /// The plugin DLL the verdict window is describing.
+    pub verdict_path: Option<std::path::PathBuf>,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
@@ -319,6 +323,8 @@ impl MacPadApp {
             show_project: [false; 3],
             show_print_preview: false,
             project_sel: [0; 3],
+            show_verdict: false,
+            verdict_path: None,
             project_file_sel: [0; 3],
             docs: Vec::new(),
             project_rename: [false; 3],
@@ -2530,6 +2536,130 @@ impl MacPadApp {
     ///
     /// Word completion reads the buffer, which is the right source for a word and
     /// the wrong one for a path — the buffer does not know what is on disk.
+    /// The plugin verdict: read a plugin DLL's imports and say what will work.
+    ///
+    /// A plugin that drives the editor through Scintilla messages will load,
+    /// appear in the menu, and then do nothing. Finding that out by clicking is a
+    /// bad experience, and the import table says it before the DLL is ever loaded.
+    /// This screen is the reason the reader exists.
+    fn plugin_verdict_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_verdict {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new(i18n::t("verdict.title"))
+            .id(egui::Id::new("plugin_verdict"))
+            .open(&mut open)
+            .default_pos([80.0, 80.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("verdict.pick")).clicked() {
+                        self.verdict_path = rfd::FileDialog::new()
+                            .add_filter("Plugin", &["dll"])
+                            .pick_file();
+                    }
+                    if let Some(p) = &self.verdict_path {
+                        ui.label(
+                            p.file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default(),
+                        );
+                    }
+                });
+                ui.separator();
+                let Some(path) = self.verdict_path.clone() else {
+                    ui.label(i18n::t("verdict.pick_hint"));
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new(i18n::t("verdict.loaded_hint"))
+                            .weak()
+                            .small(),
+                    );
+                    for (p, e) in &self.plugin_errors {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{}: {}",
+                                p.file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_default(),
+                                e
+                            ))
+                            .color(egui::Color32::from_rgb(200, 120, 120))
+                            .small(),
+                        );
+                    }
+                    return;
+                };
+                match macpad_plugins::imports::read_imports(&path) {
+                    None => {
+                        ui.label(
+                            egui::RichText::new(i18n::t("verdict.not_pe"))
+                                .color(egui::Color32::from_rgb(200, 120, 120)),
+                        );
+                    }
+                    Some(imp) => {
+                        ui.label(i18n::trf(
+                            "verdict.summary",
+                            &[
+                                ("n", &imp.dlls.len().to_string()),
+                                ("m", &imp.functions.len().to_string()),
+                            ],
+                        ));
+                        let caps = macpad_plugins::imports::capabilities(&imp.functions);
+                        if caps.is_empty() {
+                            ui.label(egui::RichText::new(i18n::t("verdict.no_flags")).weak());
+                        }
+                        for (label, cap) in &caps {
+                            let (mark, col) = if cap.present {
+                                ("\u{2713}", egui::Color32::from_rgb(120, 200, 120))
+                            } else {
+                                ("\u{2717}", egui::Color32::from_rgb(220, 120, 120))
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(mark).color(col).strong());
+                                ui.label(label.as_str());
+                            });
+                            if !cap.present {
+                                ui.indent("verdict-why", |ui| {
+                                    ui.label(egui::RichText::new(cap.workaround).weak().small());
+                                });
+                            }
+                        }
+                        ui.separator();
+                        let scintilla = imp.matching("sendmessage");
+                        if scintilla.is_empty() {
+                            ui.label(
+                                egui::RichText::new(i18n::t("verdict.likely_ok"))
+                                    .color(egui::Color32::from_rgb(120, 200, 120)),
+                            );
+                        } else {
+                            ui.label(
+                                egui::RichText::new(i18n::trf(
+                                    "verdict.scintilla",
+                                    &[("n", &scintilla.len().to_string())],
+                                ))
+                                .color(egui::Color32::from_rgb(220, 120, 120)),
+                            );
+                            for f in scintilla.iter().take(6) {
+                                ui.label(egui::RichText::new(f).monospace().small());
+                            }
+                        }
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .max_height(160.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                for f in &imp.functions {
+                                    ui.label(egui::RichText::new(f).monospace().small());
+                                }
+                            });
+                    }
+                }
+            });
+        self.show_verdict = open;
+    }
+
     fn complete_path_here(&mut self) {
         let idx = self.active;
         let Some(path) = self.docs[idx].path.clone() else {
@@ -5308,6 +5438,7 @@ impl MacPadApp {
             Command::PathComplete => self.complete_path_here(),
             Command::FunctionComplete => self.complete_function_here(),
             Command::PrintPreview => self.show_print_preview = true,
+            Command::PluginVerdict => self.show_verdict = true,
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
                 self.show_project[w] = !self.show_project[w];
@@ -7153,6 +7284,16 @@ impl MacPadApp {
                             for line in &plugin_failures {
                                 ui.label(RichText::new(line).weak());
                             }
+                            ui.separator();
+                            // The verdict reads a DLL's imports and says what will
+                            // work, before the DLL is loaded.
+                            item(
+                                ui,
+                                i18n::t("verdict.menu"),
+                                "",
+                                cmds,
+                                Command::PluginVerdict,
+                            );
                         });
                     }
 
@@ -7943,6 +8084,7 @@ impl eframe::App for MacPadApp {
         self.char_range_dialog(ctx);
         self.preferences_dialog(ctx);
         self.print_preview(ctx);
+        self.plugin_verdict_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.

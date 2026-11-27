@@ -955,6 +955,34 @@ const ENGLISH: &[(&str, &str)] = &[
         "Save the file first: path completion needs a folder.",
     ),
     ("complete.no_tags", "No tags file next to this document."),
+    ("verdict.menu", "Plugin Compatibility..."),
+    ("verdict.title", "Plugin Compatibility"),
+    ("verdict.pick", "Choose a plugin DLL..."),
+    (
+        "verdict.pick_hint",
+        "Pick a plugin DLL to read its imports.",
+    ),
+    ("verdict.loaded_hint", "Loaded plugins and any that failed:"),
+    (
+        "verdict.not_pe",
+        "That file is not a Windows DLL I can read.",
+    ),
+    (
+        "verdict.summary",
+        "{n} imported DLLs, {m} imported functions.",
+    ),
+    (
+        "verdict.no_flags",
+        "Nothing here needs the editor, so nothing is flagged.",
+    ),
+    (
+        "verdict.likely_ok",
+        "This plugin does not send Scintilla messages, so it should work.",
+    ),
+    (
+        "verdict.scintilla",
+        "This plugin sends {n} Scintilla messages. Those commands will not work in MacPad++.",
+    ),
     ("prefs.menu", "Preferences..."),
     ("prefs.title", "Preferences"),
     ("prefs.appearance", "Appearance"),

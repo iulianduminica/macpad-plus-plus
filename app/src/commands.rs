@@ -339,6 +339,8 @@ pub enum Command {
     ShowSettings,
     /// Notepad++'s File > Print Preview: the pages, before the paper.
     PrintPreview,
+    /// The plugin verdict: what a plugin DLL imports, and what MacPad++ can serve.
+    PluginVerdict,
     /// Notepad++'s Settings > Preferences...: a real dialog, not a path.
     Preferences,
     About,
@@ -563,6 +565,7 @@ impl fmt::Display for Command {
             Self::SetEol(_) => "Convert EOL",
             Self::ShowSettings => "Settings",
             Self::Preferences => "Preferences...",
+            Self::PluginVerdict => "Plugin Compatibility...",
             Self::PrintPreview => "Print Preview...",
             Self::About => "About",
         };

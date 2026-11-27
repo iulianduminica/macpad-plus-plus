@@ -1692,6 +1692,36 @@ Verified live: with `open alpha_` and a folder containing `alpha_file.txt`,
 class), typing `calc` offers **`calculate_sum` and `calculate_total`** — the class
 is excluded, and so is the function that does not match.
 
+## The plugin verdict
+
+Plugins ▸ **Plugin Compatibility...** reads a plugin DLL's PE import table and
+says, **before it is loaded**, what MacPad++ can serve it.
+
+A plugin that drives the editor through Scintilla messages will load, appear in
+the menu, and then do nothing. Finding that out by clicking is a bad experience.
+The import table knows it in advance, so the screen says it in advance.
+
+**The fixture agreed with a broken reader.** The first version read the DLL name
+from offset 0 of `IMAGE_IMPORT_DESCRIPTOR`. Name is at offset **12**; offset 0 is
+OriginalFirstThunk. Every test passed — because the fixture was built to the same
+wrong layout I had in mind when I wrote the reader. The reader failed on the first
+real DLL I pointed it at.
+
+So there is now a test that parses **a real plugin DLL from the upstream tree**
+(`PowerEditor/Test/UrlDetection/plugins/LuaScript/LuaScript.dll`). A fixture I
+write from my own reading of a spec can only ever confirm my reading.
+
+Verified live on that DLL: **7 imported DLLs, 237 imported functions**, the
+"Scintilla messages (SendMessage)" row marked as unavailable with the reason,
+`user32.dll!SendMessageW` named, and the plain sentence *"This plugin sends 1
+Scintilla messages. Those commands will not work in MacPad++."*
+
+The reader is a small PE/COFF parser, not a linker: it handles PE32 and PE32+,
+maps RVA to file offset through the section table, and skips ordinal imports
+because they carry no name to reason about. A file that is not a PE returns
+`None` rather than a partial guess, and a test cuts the fixture at every 64-byte
+boundary to prove a truncated file cannot panic it.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

@@ -21,6 +21,7 @@
 
 pub mod abi;
 pub mod host;
+pub mod imports;
 
 pub use abi::{
     FuncItem, GetInfoCallback, NbFuncItem, NppData, SetInfoCallback, array_str, set_array_str,
