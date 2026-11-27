@@ -301,6 +301,8 @@ pub fn command_id(cmd: Command) -> &'static str {
         PathComplete => "path_complete",
         FunctionComplete => "function_complete",
         CallTip => "call_tip",
+        CallTipNext => "call_tip_next",
+        CallTipPrev => "call_tip_prev",
         StyleConfigurator => "style_configurator",
         GotoMatchingBracket => "goto_matching_bracket",
         ToggleIndentGuides => "toggle_indent_guides",
@@ -547,6 +549,8 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         PathComplete,
         FunctionComplete,
         CallTip,
+        CallTipNext,
+        CallTipPrev,
         StyleConfigurator,
         GotoMatchingBracket,
         ToggleIndentGuides,
@@ -820,6 +824,9 @@ impl Keymap {
         // reaches the editor.
         ins(true, false, false, Enter, Command::WordComplete);
         ins(false, false, false, F4, Command::CallTip);
+        // Upstream's Function Parameters Next/Previous Hint: Alt+Down and Alt+Up.
+        ins(false, true, false, ArrowDown, Command::CallTipNext);
+        ins(false, true, false, ArrowUp, Command::CallTipPrev);
         // Change history walks the margin marks. F6 sits with F1 (marks) and
         // F2 (bookmarks), so the three navigation chords are neighbours.
         ins(false, false, false, F6, Command::GotoNextChange);

@@ -287,11 +287,128 @@ pub fn trim_both(text: &str) -> String {
     map_lines(text, |l| l.trim().to_string())
 }
 
-/// Remove every space and tab. Notepad++ calls this "Trim All Space".
-pub fn trim_all(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_ascii_whitespace() || *c == '\n')
-        .collect()
+/// Trim each line, then join the lines with spaces. This is Notepad++'s
+/// "Trim both and EOL to Space" (`IDM_EDIT_TRIMALL`).
+///
+/// The id says TRIMALL and the old MacPad++ label said "Trim All Space", which
+/// is what the first implementation did: it deleted every space in the text,
+/// turning `let x = 1` into `letx=1`. The label in the resource script is the
+/// authority on what the command is, and it names both halves of this.
+pub fn trim_both_and_eol_to_space(text: &str) -> String {
+    eol_to_space(&trim_both(text))
+}
+
+/// Expand every tab to the next tab stop. Notepad++'s "TAB to Space".
+///
+/// A tab is not `width` spaces: it advances to the next multiple of `width`, so
+/// a tab after three characters at width 4 is one space. Expanding to a fixed
+/// count reflows the text, which is the opposite of what the command is for.
+pub fn tab_to_space(text: &str, width: usize) -> String {
+    let width = width.max(1);
+    map_lines(text, |l| {
+        let mut out = String::new();
+        let mut col = 0usize;
+        for c in l.chars() {
+            if c == '\t' {
+                let stop = (col / width + 1) * width;
+                for _ in col..stop {
+                    out.push(' ');
+                }
+                col = stop;
+            } else {
+                out.push(c);
+                col += 1;
+            }
+        }
+        out
+    })
+}
+
+/// Convert leading spaces to tabs, Notepad++'s "Space to TAB (Leading)".
+///
+/// Only the indentation is touched: a run of spaces in the middle of a line is
+/// alignment the author put there on purpose.
+pub fn space_to_tab_leading(text: &str, width: usize) -> String {
+    let width = width.max(1);
+    map_lines(text, |l| {
+        let indent = l.len() - l.trim_start().len();
+        let (head, rest) = l.split_at(indent);
+        let mut out = String::new();
+        let mut seen = 0usize;
+        for c in head.chars() {
+            if c == ' ' {
+                seen += 1;
+                if seen == width {
+                    out.push('\t');
+                    seen = 0;
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        // A partial run at the end stays spaces: it is not a whole tab stop.
+        for _ in 0..seen {
+            out.push(' ');
+        }
+        out.push_str(rest);
+        out
+    })
+}
+
+/// Convert every space to tabs, Notepad++'s "Space to TAB (All)".
+pub fn space_to_tab_all(text: &str, width: usize) -> String {
+    let width = width.max(1);
+    map_lines(text, |l| {
+        let mut out = String::new();
+        let mut seen = 0usize;
+        for c in l.chars() {
+            if c == ' ' {
+                seen += 1;
+                if seen == width {
+                    out.push('\t');
+                    seen = 0;
+                }
+            } else {
+                for _ in 0..seen {
+                    out.push(' ');
+                }
+                seen = 0;
+                out.push(c);
+            }
+        }
+        for _ in 0..seen {
+            out.push(' ');
+        }
+        out
+    })
+}
+
+/// Replace every line ending with a single space. Notepad++'s "EOL to Space".
+///
+/// The trailing line ending is dropped, not turned into a trailing space: a
+/// file ending in a newline joins to text ending in the last line, which is
+/// what a reader expects from "join these lines with spaces".
+pub fn eol_to_space(text: &str) -> String {
+    let mut out = String::new();
+    let mut first = true;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if first {
+            out.push_str(line);
+            first = false;
+        } else {
+            out.push(' ');
+            out.push_str(line);
+        }
+    }
+    // A trailing newline produced a final empty piece; the join above already
+    // left a trailing space for it, which is not wanted.
+    if text.ends_with('\n') {
+        while out.ends_with(' ') {
+            out.pop();
+        }
+    }
+    out
 }
 
 pub fn uppercase(text: &str) -> String {
@@ -598,7 +715,7 @@ mod tests {
         assert_eq!(trim_trailing("a  \nb\t\n"), "a\nb\n");
         assert_eq!(trim_leading("  a\n"), "a\n");
         assert_eq!(trim_both("  a  \n"), "a\n");
-        assert_eq!(trim_all("a b\tc\n"), "abc\n");
+        assert_eq!(trim_both_and_eol_to_space("  a b  \n  c  \n"), "a b c");
     }
 
     #[test]
@@ -723,5 +840,59 @@ mod tests {
         );
         assert_eq!(join_lines("one line\n"), "one line\n");
         assert_eq!(remove_empty_lines("\n", false), "");
+    }
+
+    #[test]
+    fn tab_to_space_advances_to_the_next_tab_stop() {
+        // The naive version replaces each tab with `width` spaces. That reflows
+        // the text: a tab after three characters at width 4 is ONE space, not
+        // four, because its job is to reach the next stop.
+        assert_eq!(tab_to_space("abc\td", 4), "abc d");
+        assert_eq!(tab_to_space("\td", 4), "    d");
+        assert_eq!(tab_to_space("abcd\td", 4), "abcd    d");
+        assert_eq!(tab_to_space("a\tb\tc", 2), "a b c");
+        // Width 1 is the floor: a zero-width tab stop would loop forever.
+        assert_eq!(tab_to_space("a\tb", 0), "a b");
+    }
+
+    #[test]
+    fn space_to_tab_leading_touches_only_the_indentation() {
+        // Spaces in the middle of a line are alignment the author placed; the
+        // Leading form must leave them alone.
+        assert_eq!(space_to_tab_leading("    x = 1", 4), "\tx = 1");
+        assert_eq!(space_to_tab_leading("x = 1", 4), "x = 1");
+        assert_eq!(space_to_tab_leading("  x   y", 4), "  x   y");
+        // Each whole tab stop becomes a tab and the remainder stays spaces:
+        // six spaces at width 4 is a tab plus two spaces, not six spaces.
+        assert_eq!(space_to_tab_leading("      x", 4), "\t  x");
+        assert_eq!(space_to_tab_leading("        x", 4), "\t\tx");
+    }
+
+    #[test]
+    fn space_to_tab_all_converts_every_run() {
+        assert_eq!(space_to_tab_all("    x    y", 4), "\tx\ty");
+        assert_eq!(space_to_tab_all("  x", 4), "  x");
+        // A run broken by a character restarts, so the tail stays spaces.
+        assert_eq!(space_to_tab_all("x   y", 4), "x   y");
+    }
+
+    #[test]
+    fn space_to_tab_round_trips_through_tab_to_space() {
+        let src = "\tone\n\t\ttwo\n";
+        let expanded = tab_to_space(src, 4);
+        assert_eq!(space_to_tab_all(&expanded, 4), src);
+    }
+
+    #[test]
+    fn eol_to_space_joins_lines_with_one_space() {
+        assert_eq!(eol_to_space("a\nb\nc"), "a b c");
+        assert_eq!(eol_to_space("a\r\nb\r\nc"), "a b c");
+        // A trailing newline joins to the last line, not to a trailing space.
+        assert_eq!(eol_to_space("a\nb\n"), "a b");
+        // An empty line is a real line: it contributes nothing between the
+        // spaces, so two endings become two spaces.
+        assert_eq!(eol_to_space("a\n\nb"), "a  b");
+        assert_eq!(eol_to_space(""), "");
+        assert_eq!(eol_to_space("only"), "only");
     }
 }

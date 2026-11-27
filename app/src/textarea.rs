@@ -344,9 +344,32 @@ pub fn open_completion(doc: &Document, state: &mut EditorState) {
 pub fn open_call_tip(doc: &Document, state: &mut EditorState) {
     let text = doc.rope.text();
     let name = macpad_core::complete::call_context(&text, doc.caret);
-    state.call_tip = name
+    state.call_tips = name
         .as_deref()
-        .and_then(|n| macpad_core::complete::signature(&text, n));
+        .map(|n| macpad_core::complete::signatures(&text, n))
+        .unwrap_or_default();
+    state.call_tip_index = 0;
+    state.call_tip = state.call_tips.first().cloned();
+}
+
+/// Notepad++'s "Function Parameters Next/Previous Hint": walk the overloads of
+/// the call the caret is inside.
+///
+/// The list is rebuilt from the document each time rather than kept from the
+/// last open, because the caret may have moved to a different call between two
+/// presses and a stale list would cycle the wrong function's overloads.
+pub fn cycle_call_tip(doc: &Document, state: &mut EditorState, forward: bool) {
+    open_call_tip(doc, state);
+    if state.call_tips.len() < 2 {
+        return;
+    }
+    let n = state.call_tips.len();
+    state.call_tip_index = if forward {
+        (state.call_tip_index + 1) % n
+    } else {
+        (state.call_tip_index + n - 1) % n
+    };
+    state.call_tip = Some(state.call_tips[state.call_tip_index].clone());
 }
 
 /// Per-view scroll and caret state. Two split views of one document each have
@@ -390,9 +413,15 @@ pub struct EditorState {
     /// The word-completion popup, and the call tip above the caret.
     pub completion: Option<Completion>,
     pub call_tip: Option<String>,
+    /// Every overload of the call the caret is inside, for Next/Previous Hint.
+    pub call_tips: Vec<String>,
+    /// Which of them is showing.
+    pub call_tip_index: usize,
     /// Set by the menu items; the widget acts on these next frame.
     pub request_completion: bool,
     pub request_call_tip: bool,
+    /// Some(true) cycles to the next overload, Some(false) to the previous.
+    pub request_call_tip_cycle: Option<bool>,
     /// Ask for keyboard focus on the next frame. True for a fresh view, and
     /// set again whenever the app switches tabs or runs a command, so typing
     /// always lands in the editor.
@@ -434,8 +463,11 @@ impl Default for EditorState {
             open_url: None,
             completion: None,
             call_tip: None,
+            call_tips: Vec::new(),
+            call_tip_index: 0,
             request_completion: false,
             request_call_tip: false,
+            request_call_tip_cycle: None,
             wants_focus: true,
             syntax: SyntaxCache::new(),
             syntax_idx: usize::MAX,
@@ -611,6 +643,9 @@ pub fn show(
     }
     if std::mem::take(&mut state.request_call_tip) {
         open_call_tip(doc, state);
+    }
+    if let Some(forward) = std::mem::take(&mut state.request_call_tip_cycle) {
+        cycle_call_tip(doc, state, forward);
     }
     // Folding: refresh the levels for this text, then build the window of rows
     // that skips the hidden lines. The flags are taken out first because the

@@ -2021,6 +2021,62 @@ CI asserts the icon is present in the bundle (`CFBundleIconFile` in the plist, t
 exe** — a binary with no icon resource returns the generic application image, so
 that check fails on a real regression rather than on a missing file.
 
+## Is the translation complete? The audit that answers it
+
+"Have we translated everything from Notepad++?" is not answerable from memory, so
+it is answered from the file that is the authority. `tools/audit_parity.ps1` walks
+the menu resource in `Notepad_plus.rc` — 581 `MENUITEM` lines, 481 distinct command
+ids — keeps the `POPUP` nesting so each item is reported with the menu it lives in,
+and matches each against the commands MacPad++ implements.
+
+Matching is on the **command id, not the label**. Labels are translated, reworded
+and abbreviated; matching on them would report a gap at every place we worded
+something better.
+
+The first run reported 519 gaps. Almost all were the audit's own name-mapping
+misses — `IDM_EDIT_DUP_LINE` is our `DuplicateLine`, and the line operations live
+in a separate table (`linecommands::COMMANDS`) that the audit was not reading.
+Five were real, and all five are now implemented:
+
+| Command | Upstream id |
+|---|---|
+| EOL to Space | `IDM_EDIT_EOL2WS` |
+| TAB to Space | `IDM_EDIT_TAB2SW` |
+| Space to TAB (All) | `IDM_EDIT_SW2TAB_ALL` |
+| Space to TAB (Leading) | `IDM_EDIT_SW2TAB_LEADING` |
+| Function Parameters Next / Previous Hint | `IDM_EDIT_FUNCCALLTIP_NEXT` / `_PREVIOUS` |
+
+**The audit also found a command that was wrong, not missing.** `IDM_EDIT_TRIMALL`
+is labelled "Trim both and EOL to Space" in the resource script. MacPad++ labelled
+it "Trim All Space" and implemented that: it deleted every space in the text, so
+`let x = 1` became `letx=1`. The label in the resource script is the authority on
+what a command is, and it names both halves — trim each line, then join with
+spaces. It is now `trim_both_and_eol_to_space`.
+
+Two design notes from the new commands:
+
+**A tab is not `width` spaces.** It advances to the next multiple of `width`, so a
+tab after three characters at width 4 is one space. Expanding to a fixed count
+reflows the text, which is the opposite of what "TAB to Space" is for. The tab
+operations take the document's tab width, which is why `Op` grew a `TabWidth`
+variant.
+
+**A call tip has to be a list to be cycled.** `signature` returned the first match
+and stopped — right for one hint, useless for three overloads. `signatures`
+returns them all, definitions ahead of call sites, because a call site repeats the
+arguments the caller typed, not the parameters the function declares. The cycling
+command rebuilds the list from the document on every press: the caret may have
+moved to a different call between two presses, and a cached list would cycle the
+wrong function.
+
+The audit is a **candidate generator, not a verdict** — it over-reports, because
+upstream's ids and our names are different words for the same thing. Every item it
+flags has to be checked by hand, which is what found the five real gaps among 519.
+
+Not translated on purpose: Notepad++'s updater, its proxy settings, its forum,
+home page, project page, online manual and debug-info dialog. Those are about
+Notepad++ the product, not about being a text editor.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

@@ -41,6 +41,10 @@ pub enum PathPart {
 #[derive(Copy, Clone, Debug)]
 pub enum Op {
     Pure(fn(&str) -> String),
+    /// A pure operation that needs the document's tab width. Notepad++ expands
+    /// and collapses tabs against the tab settings, and a fixed width would
+    /// reflow a file whose tabs were laid out for a different one.
+    TabWidth(fn(&str, usize) -> String),
     /// Prefix each line with the language's comment marker.
     BlockComment,
     /// Wrap the region in the language's block comment.
@@ -124,10 +128,38 @@ pub static COMMANDS: &[LineCommand] = &[
         accel: None,
     },
     LineCommand {
+        id: "eol_to_space",
+        label: "edit.eol_to_space",
+        group: Group::BlankOps,
+        op: Op::Pure(lineops::eol_to_space),
+        accel: None,
+    },
+    LineCommand {
         id: "trim_all",
         label: "edit.trim_all",
         group: Group::BlankOps,
-        op: Op::Pure(lineops::trim_all),
+        op: Op::Pure(lineops::trim_both_and_eol_to_space),
+        accel: None,
+    },
+    LineCommand {
+        id: "tab_to_space",
+        label: "edit.tab_to_space",
+        group: Group::BlankOps,
+        op: Op::TabWidth(lineops::tab_to_space),
+        accel: None,
+    },
+    LineCommand {
+        id: "space_to_tab_all",
+        label: "edit.space_to_tab_all",
+        group: Group::BlankOps,
+        op: Op::TabWidth(lineops::space_to_tab_all),
+        accel: None,
+    },
+    LineCommand {
+        id: "space_to_tab_leading",
+        label: "edit.space_to_tab_leading",
+        group: Group::BlankOps,
+        op: Op::TabWidth(lineops::space_to_tab_leading),
         accel: None,
     },
     LineCommand {
@@ -380,12 +412,14 @@ pub enum Outcome {
     NoPath,
 }
 
-/// Apply one command to a document. `block` is the language's comment pair.
+/// Apply one command to a document. `block` is the language's comment pair and
+/// `tab_width` is the document's, for the tab operations.
 pub fn apply(
     doc: &mut Document,
     index: usize,
     now: std::time::Instant,
     block: (&str, &str),
+    tab_width: usize,
 ) -> Outcome {
     let Some(cmd) = COMMANDS.get(index) else {
         return Outcome::Edited;
@@ -403,6 +437,10 @@ pub fn apply(
     match cmd.op {
         Op::Pure(f) => {
             doc.apply_op_to_range(region, f, now);
+            Outcome::Edited
+        }
+        Op::TabWidth(f) => {
+            doc.apply_op_to_range(region, move |t| f(t, tab_width), now);
             Outcome::Edited
         }
         Op::BlockComment => {
@@ -456,7 +494,7 @@ mod tests {
         d.set_text("zulu\nalpha\nmike\nBravo\n", std::time::Instant::now());
         d.set_caret(0); // caret alone, no selection
         let i = index_of("sort_lexicographic_asc").unwrap();
-        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"));
+        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"), 4);
         assert_eq!(d.text(), "Bravo\nalpha\nmike\nzulu\n");
     }
 
@@ -466,10 +504,10 @@ mod tests {
         d.set_text("zulu\nalpha\nmike\nBravo\n", std::time::Instant::now());
         d.set_selection(5, 16); // "alpha\nmike\n"
         let i = index_of("sort_lexicographic_asc").unwrap();
-        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"));
+        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"), 4);
         assert_eq!(d.text(), "zulu\nalpha\nmike\nBravo\n");
         d.set_selection(5, 21);
-        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"));
+        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"), 4);
         assert_eq!(d.text(), "zulu\nBravo\nalpha\nmike\n");
     }
 
@@ -479,7 +517,7 @@ mod tests {
         d.set_text("a  \nb  \nc  \n", std::time::Instant::now());
         d.set_caret(4); // on line 1
         let i = index_of("trim_trailing").unwrap();
-        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"));
+        let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"), 4);
         assert_eq!(d.text(), "a  \nb\nc  \n");
     }
 
@@ -496,7 +534,12 @@ mod tests {
     /// A buffer where every operation has something to do: unsorted lines, a
     /// consecutive duplicate, a repeated line further down, an empty line, a
     /// line of only spaces, trailing space, and mixed case.
-    const FIXTURE: &str = "delta\nzeta\nzeta\nalpha\n  gamma  \nBeta\n\nalpha\n   \nq  \n";
+    // The fixture carries a tab, a run of four leading spaces and a run of four
+    // trailing ones, so every tab and space operation has something to convert:
+    // a buffer whose space runs are shorter than a tab stop makes
+    // "Space to TAB" a legitimate no-op, and this test exists to catch the
+    // illegitimate ones.
+    const FIXTURE: &str = "delta\nzeta\nzeta\nalpha\n\tgamma    \nBeta\n\nalpha\n    \nq  \n";
 
     #[test]
     fn every_command_touches_the_document_it_is_given() {
@@ -520,7 +563,7 @@ mod tests {
                 d.select_all();
             }
             let before = d.text();
-            let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"));
+            let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "/* */"), 4);
             let after = d.text();
             assert_ne!(before, after, "{} left the text unchanged", c.id);
         }
@@ -536,7 +579,7 @@ mod tests {
             d.set_text("beta\nalpha\n  gamma  \n", std::time::Instant::now());
             d.select_all();
             let original = d.text();
-            let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "*/"));
+            let _ = apply(&mut d, i, std::time::Instant::now(), ("// ", "*/"), 4);
             if d.text() == original {
                 continue; // a no-op command records nothing, and that is fine
             }

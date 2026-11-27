@@ -4606,10 +4606,9 @@ impl MacPadApp {
             Command::SaveAll => self.save_all(),
             Command::LineOp(n) => {
                 let block = self.comment_pair();
-                let outcome = self
-                    .docs
-                    .get_mut(i)
-                    .map(|d| crate::linecommands::apply(d, n as usize, now, block));
+                let outcome = self.docs.get_mut(i).map(|d| {
+                    crate::linecommands::apply(d, n as usize, now, block, self.settings.tab_width)
+                });
                 match outcome {
                     Some(crate::linecommands::Outcome::Copied(text)) => {
                         ctx.copy_text(text.clone());
@@ -4786,6 +4785,18 @@ impl MacPadApp {
                     v.request_call_tip = true;
                 }
                 self.status = i18n::t("edit.call_tip");
+                ctx.request_repaint();
+            }
+            Command::CallTipNext | Command::CallTipPrev => {
+                let forward = matches!(cmd, Command::CallTipNext);
+                if let Some(v) = self.views.get_mut(self.active) {
+                    v.request_call_tip_cycle = Some(forward);
+                }
+                self.status = if forward {
+                    i18n::t("edit.call_tip_next")
+                } else {
+                    i18n::t("edit.call_tip_prev")
+                };
                 ctx.request_repaint();
             }
             Command::ToggleSyncScroll => {
@@ -6386,6 +6397,20 @@ impl MacPadApp {
                                 Command::FunctionComplete,
                             );
                             item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
+                            item(
+                                ui,
+                                i18n::t("edit.call_tip_next"),
+                                "Alt+Down",
+                                cmds,
+                                Command::CallTipNext,
+                            );
+                            item(
+                                ui,
+                                i18n::t("edit.call_tip_prev"),
+                                "Alt+Up",
+                                cmds,
+                                Command::CallTipPrev,
+                            );
                             ui.separator();
                             item(
                                 ui,
@@ -6890,6 +6915,20 @@ impl MacPadApp {
                             Command::WordComplete,
                         );
                         item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
+                        item(
+                            ui,
+                            i18n::t("edit.call_tip_next"),
+                            "Alt+Down",
+                            cmds,
+                            Command::CallTipNext,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.call_tip_prev"),
+                            "Alt+Up",
+                            cmds,
+                            Command::CallTipPrev,
+                        );
                         item(
                             ui,
                             i18n::t("charmap.title"),

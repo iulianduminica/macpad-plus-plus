@@ -163,10 +163,22 @@ fn looks_like_definition(line: &str, name_start: usize) -> bool {
 /// parameters, the closing parenthesis. A definition is a line where the name is
 /// followed by `(`, which is what Notepad++'s call tip shows without a parser.
 pub fn signature(text: &str, name: &str) -> Option<String> {
+    signatures(text, name).into_iter().next()
+}
+
+/// Every signature for `name`, definitions first.
+///
+/// Notepad++'s "Function Parameters Next/Previous Hint" cycles a list, so the
+/// list has to exist: `signature` returns the first and stops, which is right
+/// for one hint and useless for three overloads of the same function.
+/// Definitions sort ahead of call sites because a call site repeats the
+/// arguments the caller typed, not the parameters the function declares.
+pub fn signatures(text: &str, name: &str) -> Vec<String> {
     if name.is_empty() {
-        return None;
+        return Vec::new();
     }
-    let mut first: Option<String> = None;
+    let mut defs: Vec<String> = Vec::new();
+    let mut uses: Vec<String> = Vec::new();
     for line in text.lines() {
         let mut from = 0usize;
         while let Some(i) = line[from..].find(name) {
@@ -204,17 +216,21 @@ pub fn signature(text: &str, name: &str) -> Option<String> {
                     let sig: String = chars[start..=k].iter().collect();
                     let sig = sig.trim().to_string();
                     if looks_like_definition(line, start) {
-                        return Some(sig);
-                    }
-                    if first.is_none() {
-                        first = Some(sig);
+                        if !defs.contains(&sig) {
+                            defs.push(sig);
+                        }
+                    } else if !uses.contains(&sig) {
+                        uses.push(sig);
                     }
                 }
             }
             from = after;
         }
     }
-    first
+    if !defs.is_empty() {
+        return defs;
+    }
+    uses
 }
 
 /// The function name whose argument list the caret is inside: scan backwards for
@@ -388,5 +404,45 @@ mod tests {
     #[test]
     fn the_call_context_tolerates_a_space_before_the_bracket() {
         assert_eq!(call_context("f (x)", 3).as_deref(), Some("f"));
+    }
+
+    #[test]
+    fn signatures_returns_every_overload_with_definitions_first() {
+        // The cycling command needs the list; returning the first match was
+        // enough for one hint and made "next overload" impossible.
+        //
+        // These definitions use a leading keyword because that is what
+        // `looks_like_definition` recognises. A C definition (`int add(int a)`)
+        // is not recognised as one - its return type is not a keyword - so in a
+        // C file the list falls back to call sites. That is a limit of the
+        // keyword heuristic, and the same one the single-signature `signature`
+        // has always had.
+        let src = "def add(a):\n    return a\n\n\
+                   def add(a, b):\n    return a + b\n\n\
+                   print(add(1))\nprint(add(2, 3))\n";
+        let all = signatures(src, "add");
+        assert_eq!(
+            all.len(),
+            2,
+            "both definitions, not the call sites: {all:?}"
+        );
+        assert_eq!(all[0], "add(a)");
+        assert_eq!(all[1], "add(a, b)");
+        // `signature` keeps its old contract: the first of the same list.
+        assert_eq!(signature(src, "add").as_deref(), Some("add(a)"));
+    }
+
+    #[test]
+    fn signatures_falls_back_to_call_sites_when_there_is_no_definition() {
+        let src = "add(1, 2);\nadd(3, 4);\n";
+        let all = signatures(src, "add");
+        assert!(!all.is_empty(), "a call site is still a shape to show");
+        assert_eq!(signature(src, "add"), all.first().cloned());
+    }
+
+    #[test]
+    fn signatures_is_empty_for_a_name_that_appears_nowhere() {
+        assert!(signatures("nothing to see", "add").is_empty());
+        assert!(signatures("x", "").is_empty());
     }
 }

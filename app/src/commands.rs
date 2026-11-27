@@ -102,6 +102,8 @@ pub enum Command {
     FunctionComplete,
     /// Notepad++'s call tip.
     CallTip,
+    CallTipNext,
+    CallTipPrev,
     /// Notepad++'s Style Configurator.
     StyleConfigurator,
     // ---- bracket matching and indent guides ----
@@ -391,6 +393,8 @@ impl fmt::Display for Command {
             Self::PathComplete => "Path Completion",
             Self::FunctionComplete => "Function Completion",
             Self::CallTip => "Call Tip",
+            Self::CallTipNext => "Function Parameters Next Hint",
+            Self::CallTipPrev => "Function Parameters Previous Hint",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",
             Self::ToggleIndentGuides => "Show Indent Guides",
