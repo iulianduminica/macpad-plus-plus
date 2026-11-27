@@ -47,8 +47,18 @@ pub enum Op {
     TabWidth(fn(&str, usize) -> String),
     /// Prefix each line with the language's comment marker.
     BlockComment,
+    /// Add the line comment marker, always - Notepad++ separates this from the
+    /// toggle, so a macro can comment a region without the risk of un-commenting
+    /// it if the region happened to already be commented.
+    BlockCommentSet,
+    /// Remove the line comment marker, always.
+    BlockUncomment,
     /// Wrap the region in the language's block comment.
     StreamComment,
+    /// Wrap the region in a block comment, always.
+    StreamCommentSet,
+    /// Remove the block comment, always.
+    StreamUncomment,
     /// Split every line at the caret's column.
     SplitLines,
     DateTime(bool),
@@ -199,10 +209,24 @@ pub static COMMANDS: &[LineCommand] = &[
         accel: None,
     },
     LineCommand {
+        id: "sort_case_insensitive_desc",
+        label: "edit.sort_caseless_desc",
+        group: Group::Sort,
+        op: Op::Pure(|t| lineops::sort_lines(t, SortMode::CaselessDesc)),
+        accel: None,
+    },
+    LineCommand {
         id: "sort_locale_asc",
         label: "edit.sort_locale_asc",
         group: Group::Sort,
         op: Op::Pure(|t| lineops::sort_lines(t, SortMode::LocaleAsc)),
+        accel: None,
+    },
+    LineCommand {
+        id: "sort_locale_desc",
+        label: "edit.sort_locale_desc",
+        group: Group::Sort,
+        op: Op::Pure(|t| lineops::sort_lines(t, SortMode::LocaleDesc)),
         accel: None,
     },
     LineCommand {
@@ -227,10 +251,24 @@ pub static COMMANDS: &[LineCommand] = &[
         accel: None,
     },
     LineCommand {
+        id: "sort_decimal_dot_desc",
+        label: "edit.sort_dec_dot_desc",
+        group: Group::Sort,
+        op: Op::Pure(|t| lineops::sort_lines(t, SortMode::DecimalDotDesc)),
+        accel: None,
+    },
+    LineCommand {
         id: "sort_decimal_comma_asc",
         label: "edit.sort_dec_comma_asc",
         group: Group::Sort,
         op: Op::Pure(|t| lineops::sort_lines(t, SortMode::DecimalCommaAsc)),
+        accel: None,
+    },
+    LineCommand {
+        id: "sort_decimal_comma_desc",
+        label: "edit.sort_dec_comma_desc",
+        group: Group::Sort,
+        op: Op::Pure(|t| lineops::sort_lines(t, SortMode::DecimalCommaDesc)),
         accel: None,
     },
     LineCommand {
@@ -347,6 +385,34 @@ pub static COMMANDS: &[LineCommand] = &[
         op: Op::StreamComment,
         accel: Some((false, true, true, "Q")),
     },
+    LineCommand {
+        id: "block_comment_set",
+        label: "edit.block_comment_set",
+        group: Group::Comment,
+        op: Op::BlockCommentSet,
+        accel: None,
+    },
+    LineCommand {
+        id: "block_uncomment",
+        label: "edit.block_uncomment",
+        group: Group::Comment,
+        op: Op::BlockUncomment,
+        accel: None,
+    },
+    LineCommand {
+        id: "stream_comment_set",
+        label: "edit.stream_comment_set",
+        group: Group::Comment,
+        op: Op::StreamCommentSet,
+        accel: None,
+    },
+    LineCommand {
+        id: "stream_uncomment",
+        label: "edit.stream_uncomment",
+        group: Group::Comment,
+        op: Op::StreamUncomment,
+        accel: None,
+    },
     // ---- Insert ----
     LineCommand {
         id: "insert_datetime_short",
@@ -448,6 +514,26 @@ pub fn apply(
             doc.apply_line_op(move |t| lineops::toggle_block_comment(t, open), now);
             Outcome::Edited
         }
+        Op::BlockCommentSet => {
+            let (open, _close) = block;
+            doc.apply_line_op(move |t| lineops::add_block_comment(t, open), now);
+            Outcome::Edited
+        }
+        Op::BlockUncomment => {
+            let (open, _close) = block;
+            doc.apply_line_op(move |t| lineops::remove_block_comment(t, open), now);
+            Outcome::Edited
+        }
+        Op::StreamCommentSet => {
+            let (open, close) = block;
+            doc.apply_line_op(move |t| lineops::add_stream_comment(t, open, close), now);
+            Outcome::Edited
+        }
+        Op::StreamUncomment => {
+            let (open, close) = block;
+            doc.apply_line_op(move |t| lineops::remove_stream_comment(t, open, close), now);
+            Outcome::Edited
+        }
         Op::StreamComment => {
             let (open, close) = block;
             doc.apply_line_op(move |t| lineops::toggle_stream_comment(t, open, close), now);
@@ -538,8 +624,10 @@ mod tests {
     // trailing ones, so every tab and space operation has something to convert:
     // a buffer whose space runs are shorter than a tab stop makes
     // "Space to TAB" a legitimate no-op, and this test exists to catch the
-    // illegitimate ones.
-    const FIXTURE: &str = "delta\nzeta\nzeta\nalpha\n\tgamma    \nBeta\n\nalpha\n    \nq  \n";
+    // illegitimate ones. It also carries a line comment and a block comment, for
+    // the same reason: "Single Line Uncomment" on a buffer with no comments
+    // changes nothing, and that is correct, not broken.
+    const FIXTURE: &str = "delta\nzeta\nzeta\nalpha\n\tgamma    \nBeta\n// commented\n/* blocked */\n\nalpha\n    \nq  \n";
 
     #[test]
     fn every_command_touches_the_document_it_is_given() {
@@ -553,6 +641,13 @@ mod tests {
             }
             if matches!(c.op, Op::DateTime(_)) {
                 continue; // inserts at the caret, not over the region
+            }
+            if matches!(c.op, Op::StreamUncomment) {
+                // A block comment wraps the whole region, so removing one from a
+                // region that is not wrapped is the correct result, not a broken
+                // menu item. The behaviour is covered by
+                // stream_comment_wraps_and_unwraps_the_region below.
+                continue;
             }
             let mut d = Document::new();
             d.set_text(FIXTURE, std::time::Instant::now());

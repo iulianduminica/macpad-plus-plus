@@ -510,26 +510,38 @@ pub fn toggle_block_comment(text: &str, prefix: &str) -> String {
             .iter()
             .all(|l| l.trim_start().starts_with(prefix.trim_end()));
     if all_commented {
-        map_lines(text, |l| {
-            let t = l.trim_start();
-            if t.starts_with(prefix.trim_end()) {
-                let pad = l.len() - t.len();
-                let rest = &t[prefix.trim_end().len()..];
-                let rest = rest.strip_prefix(' ').unwrap_or(rest);
-                format!("{}{}", &l[..pad], rest)
-            } else {
-                l.to_string()
-            }
-        })
+        remove_block_comment(text, prefix)
     } else {
-        map_lines(text, |l| {
-            if l.trim().is_empty() {
-                l.to_string()
-            } else {
-                format!("{prefix}{l}")
-            }
-        })
+        add_block_comment(text, prefix)
     }
+}
+
+/// Prefix every non-empty line. Notepad++'s "Single Line Comment", which unlike
+/// the toggle always adds the marker.
+pub fn add_block_comment(text: &str, prefix: &str) -> String {
+    map_lines(text, |l| {
+        if l.trim().is_empty() {
+            l.to_string()
+        } else {
+            format!("{prefix}{l}")
+        }
+    })
+}
+
+/// Strip the marker from every line that has it. Notepad++'s "Single Line
+/// Uncomment", which unlike the toggle always removes it.
+pub fn remove_block_comment(text: &str, prefix: &str) -> String {
+    let marker = prefix.trim_end();
+    map_lines(text, |l| {
+        let t = l.trim_start();
+        if let Some(rest) = t.strip_prefix(marker) {
+            let pad = l.len() - t.len();
+            let rest = rest.strip_prefix(' ').unwrap_or(rest);
+            format!("{}{}", &l[..pad], rest)
+        } else {
+            l.to_string()
+        }
+    })
 }
 
 /// Wrap the block in a stream comment, or unwrap it if it already is one.
@@ -543,6 +555,27 @@ pub fn toggle_stream_comment(text: &str, open: &str, close: &str) -> String {
         format!("{}{}", inner.trim(), tail)
     } else {
         format!("{open}{}{close}{}", core.trim(), tail)
+    }
+}
+
+/// Add a stream comment around the block, always. Notepad++'s "Block Comment".
+pub fn add_stream_comment(text: &str, open: &str, close: &str) -> String {
+    let body = text.strip_suffix('\n');
+    let tail = if body.is_some() { "\n" } else { "" };
+    format!("{open}{}{close}{}", body.unwrap_or(text).trim(), tail)
+}
+
+/// Remove the stream comment from the block, if it has one. Notepad++'s "Block
+/// Uncomment".
+pub fn remove_stream_comment(text: &str, open: &str, close: &str) -> String {
+    let body = text.strip_suffix('\n');
+    let tail = if body.is_some() { "\n" } else { "" };
+    let trimmed = body.unwrap_or(text).trim();
+    if trimmed.starts_with(open) && trimmed.ends_with(close) {
+        let inner = &trimmed[open.len()..trimmed.len() - close.len()];
+        format!("{}{}", inner.trim(), tail)
+    } else {
+        text.to_string()
     }
 }
 
@@ -881,6 +914,44 @@ mod tests {
         let src = "\tone\n\t\ttwo\n";
         let expanded = tab_to_space(src, 4);
         assert_eq!(space_to_tab_all(&expanded, 4), src);
+    }
+
+    #[test]
+    fn the_explicit_comment_operations_do_not_toggle() {
+        // Notepad++ separates "Comment" from "Add/Remove Comment" for a reason a
+        // toggle cannot serve: a macro that comments a region must comment it, and
+        // a toggle on a region that happens to already be commented uncomments it.
+        let src = "one\ntwo\n";
+        assert_eq!(add_block_comment(src, "// "), "// one\n// two\n");
+        // Applying it twice is idempotent in the way a toggle is not: the second
+        // call adds a second marker, which is what "always add" means.
+        assert_eq!(
+            add_block_comment("// one\n", "// "),
+            "// // one\n",
+            "the explicit form always adds, so it never removes"
+        );
+        assert_eq!(
+            remove_block_comment("// one\n// two\n", "// "),
+            "one\ntwo\n"
+        );
+        // A line without the marker is left alone rather than mangled.
+        assert_eq!(remove_block_comment("one\n// two\n", "// "), "one\ntwo\n");
+        // Blank lines are not commented.
+        assert_eq!(add_block_comment("one\n\n", "// "), "// one\n\n");
+    }
+
+    #[test]
+    fn the_explicit_stream_comment_wraps_and_unwraps_the_region() {
+        let src = "one\ntwo\n";
+        let wrapped = add_stream_comment(src, "/* ", " */");
+        assert_eq!(wrapped, "/* one\ntwo */\n");
+        assert_eq!(remove_stream_comment(&wrapped, "/* ", " */"), "one\ntwo\n");
+        // Removing from a region that is not wrapped changes nothing: that is the
+        // correct result, and the reason the menu has a separate item for it.
+        assert_eq!(remove_stream_comment(src, "/* ", " */"), src);
+        // The toggle agrees with the explicit pair.
+        assert_eq!(toggle_stream_comment(src, "/* ", " */"), wrapped);
+        assert_eq!(toggle_stream_comment(&wrapped, "/* ", " */"), src);
     }
 
     #[test]

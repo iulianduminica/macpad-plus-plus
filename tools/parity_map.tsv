@@ -1,0 +1,487 @@
+# upstream_id	verdict	our_command	note
+GRAYED	na		Placeholder label for the Recent Window submenu, not a command.
+HELP	na		Root-level placeholder entry, not a command.
+IDM_ABOUT	impl	About	
+IDM_CMDLINEARGUMENTS	gap		A dialog listing the command line arguments MacPad++ accepts. MacPad++ has a CLI, so the reference belongs in the app.
+IDM_CONFUPDATERPROXY	na		MacPad++ has no updater, so there is no proxy to configure.
+IDM_DEBUGINFO	gap		A dialog showing build information and the loaded plugin list. MacPad++ has the plugin half (--plugin-report) but no window.
+IDM_FORUM	na		Links to Notepad++'s community site.
+IDM_HOMESWEETHOME	na		Links to Notepad++'s home page.
+IDM_ONLINEDOCUMENT	na		Links to Notepad++'s manual.
+IDM_PROJECTPAGE	na		Links to Notepad++'s project page.
+IDM_UPDATE_NPP	na		MacPad++ has no updater.
+IDM_EDIT_AUTOCOMPLETE	impl	FunctionComplete	
+IDM_EDIT_AUTOCOMPLETE_CURRENTFILE	impl	WordComplete	
+IDM_EDIT_AUTOCOMPLETE_PATH	impl	PathComplete	
+IDM_EDIT_BEGINENDSELECT	gap		Begin/End Select for a normal selection. MacPad++ has only the column-mode half.
+IDM_EDIT_BEGINENDSELECT_COLUMNMODE	impl	BeginEndColumnSelect	
+IDM_EDIT_BLANKLINEABOVECURRENT	impl	blank_line_above	
+IDM_EDIT_BLANKLINEBELOWCURRENT	impl	blank_line_below	
+IDM_EDIT_BLOCK_COMMENT	impl	block_comment	
+IDM_EDIT_BLOCK_COMMENT_SET	impl	block_comment_set	Closed by the parity audit.
+IDM_EDIT_BLOCK_UNCOMMENT	impl	block_uncomment	Closed by the parity audit.
+IDM_EDIT_CHANGESEARCHENGINE	gap		Pick which search engine "Search on Internet" uses.
+IDM_EDIT_CHAR_PANEL	impl	InsertCharacter	
+IDM_EDIT_CLEARREADONLYFORALLDOCS	impl	ClearReadOnlyAll	
+IDM_EDIT_CLIPBOARDHISTORY_PANEL	impl	ShowClipboardHistory	
+IDM_EDIT_COLUMNMODE	impl	ColumnEditor	
+IDM_EDIT_COLUMNMODETIP	impl	ColumnEditor	The menu item with the explanatory tooltip; same command.
+IDM_EDIT_COPY	impl	Copy	
+IDM_EDIT_COPY_ALL_NAMES	gap		Copy the file names of every open document.
+IDM_EDIT_COPY_ALL_PATHS	gap		Copy the full paths of every open document.
+IDM_EDIT_COPY_BINARY	impl	CopyBinary	
+IDM_EDIT_CURRENTDIRTOCLIP	impl	copy_directory	
+IDM_EDIT_CUT	impl	Cut	
+IDM_EDIT_CUT_BINARY	impl	CutBinary	
+IDM_EDIT_DELETE	impl	DeleteLine	
+IDM_EDIT_DUP_LINE	impl	DuplicateLine	
+IDM_EDIT_EOL2WS	impl	eol_to_space	
+IDM_EDIT_FILENAMETOCLIP	impl	copy_file_name	
+IDM_EDIT_FULLPATHTOCLIP	impl	copy_full_path	
+IDM_EDIT_FUNCCALLTIP	impl	CallTip	
+IDM_EDIT_FUNCCALLTIP_NEXT	impl	CallTipNext	
+IDM_EDIT_FUNCCALLTIP_PREVIOUS	impl	CallTipPrev	
+IDM_EDIT_INS_TAB	impl	Indent	
+IDM_EDIT_INSERT_DATETIME_CUSTOMIZED	gap		Insert date/time in a format the user types, with a preview.
+IDM_EDIT_INSERT_DATETIME_LONG	impl	insert_datetime_long	
+IDM_EDIT_INSERT_DATETIME_SHORT	impl	insert_datetime_short	
+IDM_EDIT_INVERTCASE	impl	invert_case	
+IDM_EDIT_JOIN_LINES	impl	join_lines	
+IDM_EDIT_LINE_DOWN	impl	MoveLineDown	
+IDM_EDIT_LINE_UP	impl	MoveLineUp	
+IDM_EDIT_LOWERCASE	impl	lowercase	
+IDM_EDIT_LTR	impl	TextDirectionLtr	
+IDM_EDIT_MULTISELECTALL	impl	MultiSelectAll	The four variants are the case/whole-word options of the same command.
+IDM_EDIT_MULTISELECTALLMATCHCASE	gap		Select every occurrence matching case. MacPad++ uses the current Find options, so the four explicit variants are not addressable.
+IDM_EDIT_MULTISELECTALLMATCHCASEWHOLEWORD	gap		Select every occurrence matching case and whole word.
+IDM_EDIT_MULTISELECTALLWHOLEWORD	gap		Select every occurrence as a whole word.
+IDM_EDIT_MULTISELECTNEXT	impl	MultiSelectNext	
+IDM_EDIT_MULTISELECTNEXTMATCHCASE	gap		Next occurrence matching case.
+IDM_EDIT_MULTISELECTNEXTMATCHCASEWHOLEWORD	gap		Next occurrence matching case and whole word.
+IDM_EDIT_MULTISELECTNEXTWHOLEWORD	gap		Next occurrence as a whole word.
+IDM_EDIT_MULTISELECTSSKIP	impl	MultiSelectSkip	
+IDM_EDIT_MULTISELECTUNDO	impl	MultiSelectUndo	
+IDM_EDIT_OPENSELECTEDFILEFOLDERINEXPLORER	gap		Treat the selected text as a path and open its folder.
+IDM_EDIT_OPENSELECTEDFILETOEDIT	gap		Treat the selected text as a path and open the file.
+IDM_EDIT_PASTE	impl	Paste	
+IDM_EDIT_PASTE_AS_HTML	impl	PasteAsHtml	
+IDM_EDIT_PASTE_AS_RTF	impl	PasteAsRtf	
+IDM_EDIT_PASTE_BINARY	impl	PasteBinary	
+IDM_EDIT_PROPERCASE_BLEND	impl	titlecase_blend	
+IDM_EDIT_PROPERCASE_FORCE	impl	titlecase	
+IDM_EDIT_RANDOMCASE	impl	random_case	
+IDM_EDIT_REDACT_SELECTION	impl	RedactSelection	
+IDM_EDIT_REDO	impl	Redo	
+IDM_EDIT_REMOVE_ANY_DUP_LINES	impl	remove_any_duplicates	
+IDM_EDIT_REMOVE_CONSECUTIVE_DUP_LINES	impl	remove_consecutive_duplicates	
+IDM_EDIT_REMOVEEMPTYLINES	impl	remove_empty_lines	
+IDM_EDIT_REMOVEEMPTYLINESWITHBLANK	impl	remove_empty_lines_with_blank	
+IDM_EDIT_RMV_TAB	impl	Outdent	
+IDM_EDIT_RTL	impl	TextDirectionRtl	
+IDM_EDIT_SEARCHONINTERNET	gap		Send the selection to a search engine in the browser.
+IDM_EDIT_SELECTALL	impl	SelectAll	
+IDM_EDIT_SENTENCECASE_BLEND	impl	sentencecase_blend	
+IDM_EDIT_SENTENCECASE_FORCE	impl	sentencecase	
+IDM_EDIT_SETREADONLYFORALLDOCS	impl	SetReadOnlyAll	
+IDM_EDIT_SORTLINES_DECIMALCOMMA_ASCENDING	impl	sort_decimal_comma_asc	
+IDM_EDIT_SORTLINES_DECIMALCOMMA_DESCENDING	impl	sort_decimal_comma_desc	Closed by the parity audit.
+IDM_EDIT_SORTLINES_DECIMALDOT_ASCENDING	impl	sort_decimal_dot_asc	
+IDM_EDIT_SORTLINES_DECIMALDOT_DESCENDING	impl	sort_decimal_dot_desc	Closed by the parity audit.
+IDM_EDIT_SORTLINES_INTEGER_ASCENDING	impl	sort_integer_asc	
+IDM_EDIT_SORTLINES_INTEGER_DESCENDING	impl	sort_integer_desc	
+IDM_EDIT_SORTLINES_LENGTH_ASCENDING	impl	sort_length_asc	
+IDM_EDIT_SORTLINES_LENGTH_DESCENDING	impl	sort_length_desc	
+IDM_EDIT_SORTLINES_LEXICO_CASE_INSENS_ASCENDING	impl	sort_case_insensitive_asc	
+IDM_EDIT_SORTLINES_LEXICO_CASE_INSENS_DESCENDING	impl	sort_case_insensitive_desc	Closed by the parity audit.
+IDM_EDIT_SORTLINES_LEXICOGRAPHIC_ASCENDING	impl	sort_lexicographic_asc	
+IDM_EDIT_SORTLINES_LEXICOGRAPHIC_DESCENDING	impl	sort_lexicographic_desc	
+IDM_EDIT_SORTLINES_LOCALE_ASCENDING	impl	sort_locale_asc	
+IDM_EDIT_SORTLINES_LOCALE_DESCENDING	impl	sort_locale_desc	Closed by the parity audit.
+IDM_EDIT_SORTLINES_RANDOMLY	impl	sort_random	
+IDM_EDIT_SORTLINES_REVERSE_ORDER	impl	sort_reverse	
+IDM_EDIT_SPLIT_LINES	impl	split_lines	
+IDM_EDIT_STREAM_COMMENT	impl	stream_comment	
+IDM_EDIT_STREAM_UNCOMMENT	impl	stream_uncomment	Closed by the parity audit.
+IDM_EDIT_SW2TAB_ALL	impl	space_to_tab_all	
+IDM_EDIT_SW2TAB_LEADING	impl	space_to_tab_leading	
+IDM_EDIT_TAB2SW	impl	tab_to_space	
+IDM_EDIT_TOGGLEREADONLY	impl	ToggleReadOnly	
+IDM_EDIT_TOGGLESYSTEMREADONLY	impl	ToggleSystemReadOnly	
+IDM_EDIT_TRIM_BOTH	impl	trim_both	
+IDM_EDIT_TRIMALL	impl	trim_all	
+IDM_EDIT_TRIMLINEHEAD	impl	trim_line_head	
+IDM_EDIT_TRIMTRAILING	impl	trim_trailing	
+IDM_EDIT_UNDO	impl	Undo	
+IDM_EDIT_UPPERCASE	impl	uppercase	
+IDM_EXECUTE	impl	Run	
+IDM_EXECUTE_VALIDATE_SHORTCUTSXML	gap		Validate the user's shortcut file and report the errors. MacPad++ has the same file format and no checker.
+IDM_FILE_CLOSE	impl	Close	
+IDM_FILE_CLOSEALL	impl	CloseAllDocs	
+IDM_FILE_CLOSEALL_BUT_CURRENT	impl	CloseAllButActive	
+IDM_FILE_CLOSEALL_BUT_PINNED	impl	CloseAllButPinned	
+IDM_FILE_CLOSEALL_TOLEFT	impl	CloseAllToLeft	
+IDM_FILE_CLOSEALL_TORIGHT	impl	CloseAllToRight	
+IDM_FILE_CLOSEALL_UNCHANGED	impl	CloseAllUnchanged	
+IDM_FILE_CONTAININGFOLDERASWORKSPACE	impl	OpenFolderAsWorkspace	
+IDM_FILE_DELETE	impl	MoveToRecycleBin	
+IDM_FILE_EXIT	impl	Exit	
+IDM_FILE_LOADSESSION	impl	LoadSession	
+IDM_FILE_NEW	impl	New	
+IDM_FILE_OPEN	impl	Open	
+IDM_FILE_OPEN_CMD	impl	OpenFolderCmd	
+IDM_FILE_OPEN_DEFAULT_VIEWER	impl	OpenDefaultViewer	
+IDM_FILE_OPEN_FOLDER	impl	OpenFolderExplorer	
+IDM_FILE_OPEN_POWERSHELL	impl	OpenFolderPowerShell	
+IDM_FILE_OPENFOLDERASWORKSPACE	impl	OpenFolderAsWorkspace	
+IDM_FILE_PRINT	impl	Print	
+IDM_FILE_PRINTNOW	impl	PrintNow	
+IDM_FILE_RELOAD	impl	Reload	
+IDM_FILE_RENAME	impl	RenameFile	
+IDM_FILE_SAVE	impl	Save	
+IDM_FILE_SAVEALL	impl	SaveAll	
+IDM_FILE_SAVEAS	impl	SaveAs	
+IDM_FILE_SAVECOPYAS	impl	SaveCopyAs	
+IDM_FILE_SAVESESSION	impl	SaveSession	
+IDM_FOCUS_ON_FOUND_RESULTS	gap		Focus the search results window. MacPad++ reports Find in Files results in a panel with no focus command.
+IDM_FORMAT_ANSI	gap		Reinterpret the document as ANSI without re-encoding. MacPad++ has only "Convert to ANSI", which re-encodes the bytes - the two are not interchangeable, and the missing one is what fixes a file opened with the wrong encoding.
+IDM_FORMAT_AS_UTF_8	gap		Reinterpret as UTF-8 without a BOM, no re-encoding.
+IDM_FORMAT_UTF_8	gap		Reinterpret as UTF-8 with a BOM, no re-encoding.
+IDM_FORMAT_UTF_16BE	gap		Reinterpret as UTF-16 BE, no re-encoding.
+IDM_FORMAT_UTF_16LE	gap		Reinterpret as UTF-16 LE, no re-encoding.
+IDM_FORMAT_CONV2_ANSI	impl	ConvertToAnsi	
+IDM_FORMAT_CONV2_AS_UTF_8	impl	ConvertToUtf8	
+IDM_FORMAT_CONV2_UTF_8	impl	ConvertToUtf8Bom	
+IDM_FORMAT_CONV2_UTF_16BE	impl	ConvertToUtf16Be	
+IDM_FORMAT_CONV2_UTF_16LE	impl	ConvertToUtf16Le	
+IDM_FORMAT_TODOS	impl	SetEol	Windows (CR LF).
+IDM_FORMAT_TOMAC	impl	SetEol	Macintosh (CR).
+IDM_FORMAT_TOUNIX	impl	SetEol	Unix (LF).
+IDM_MACRO_PLAYBACKRECORDEDMACRO	impl	RunMacro	
+IDM_MACRO_RUNMULTIMACRODLG	impl	RunMultiple	
+IDM_MACRO_SAVECURRENTMACRO	impl	SaveMacro	
+IDM_MACRO_STARTRECORDINGMACRO	impl	StartRecording	
+IDM_MACRO_STOPRECORDINGMACRO	impl	StopRecording	
+IDM_SETTING_OPENPLUGINSDIR	gap		Open the plugin folder. MacPad++ loads plugins from its config folder and has no command that opens it.
+IDM_SEARCH_FIND	impl	Find	
+IDM_SEARCH_FINDCHARINRANGE	impl	FindCharsInRange	
+IDM_SEARCH_FINDINCREMENT	impl	IncrementalSearch	
+IDM_SEARCH_FINDINFILES	impl	FindInFiles	
+IDM_SEARCH_FINDNEXT	impl	FindNext	
+IDM_SEARCH_FINDPREV	impl	FindPrev	
+IDM_SEARCH_GOTOLINE	impl	GotoLine	
+IDM_SEARCH_GOTOMATCHINGBRACE	impl	GotoMatchingBracket	
+IDM_SEARCH_GOTONEXTFOUND	gap		Jump to the next entry in the Find in Files result list. MacPad++ shows the results in a panel with no navigation command.
+IDM_SEARCH_GOTOPREVFOUND	gap		Jump to the previous entry in the Find in Files result list.
+IDM_SEARCH_MARK	impl	MarkDialog	
+IDM_SEARCH_REPLACE	impl	Replace	
+IDM_SEARCH_SELECTMATCHINGBRACES	impl	SelectInBetween	
+IDM_SEARCH_SETANDFINDNEXT	impl	FindNext	Selects the found text, which is what MacPad++'s Find Next does.
+IDM_SEARCH_SETANDFINDPREV	impl	FindPrev	
+IDM_SEARCH_VOLATILE_FINDNEXT	gap		Find next without writing the term to the search history, so the history keeps the user's own last query.
+IDM_SEARCH_VOLATILE_FINDPREV	gap		Find previous without writing to the search history.
+IDM_SEARCH_CLEAR_BOOKMARKS	impl	ClearBookmarks	
+IDM_SEARCH_COPYMARKEDLINES	impl	CopyBookmarkedLines	
+IDM_SEARCH_CUTMARKEDLINES	impl	CutBookmarkedLines	
+IDM_SEARCH_DELETEMARKEDLINES	impl	RemoveBookmarkedLines	
+IDM_SEARCH_DELETEUNMARKEDLINES	impl	RemoveUnbookmarkedLines	
+IDM_SEARCH_INVERSEMARKS	impl	InverseBookmarks	
+IDM_SEARCH_NEXT_BOOKMARK	impl	NextBookmark	
+IDM_SEARCH_PASTEMARKEDLINES	impl	PasteToBookmarkedLines	
+IDM_SEARCH_PREV_BOOKMARK	impl	PrevBookmark	
+IDM_SEARCH_TOGGLE_BOOKMARK	impl	ToggleBookmark	
+IDM_SEARCH_ALLSTYLESTOCLIP	impl	CopyStyledTextAll	
+IDM_SEARCH_MARKEDTOCLIP	impl	CopyStyledText	The "Find Mark Style" entry copies the current mark's style.
+IDM_SEARCH_STYLE1TOCLIP	impl	CopyStyledText	
+IDM_SEARCH_STYLE2TOCLIP	impl	CopyStyledText	
+IDM_SEARCH_STYLE3TOCLIP	impl	CopyStyledText	
+IDM_SEARCH_STYLE4TOCLIP	impl	CopyStyledText	
+IDM_SEARCH_STYLE5TOCLIP	impl	CopyStyledText	
+IDM_SEARCH_GOPREVMARKER_DEF	impl	JumpUpStyle	
+IDM_SEARCH_GOPREVMARKER1	impl	JumpUpStyle	
+IDM_SEARCH_GOPREVMARKER2	impl	JumpUpStyle	
+IDM_SEARCH_GOPREVMARKER3	impl	JumpUpStyle	
+IDM_SEARCH_GOPREVMARKER4	impl	JumpUpStyle	
+IDM_SEARCH_GOPREVMARKER5	impl	JumpUpStyle	
+IDM_SEARCH_CHANGED_NEXT	impl	GotoNextChange	
+IDM_SEARCH_CHANGED_PREV	impl	GotoPrevChange	
+IDM_SEARCH_CLEAR_CHANGE_HISTORY	impl	ClearChangeHistory	
+IDM_SEARCH_CLEARALLMARKS	impl	ClearAllStyles	
+IDM_SEARCH_UNMARKALLEXT1	impl	ClearStyle	
+IDM_SEARCH_UNMARKALLEXT2	impl	ClearStyle	
+IDM_SEARCH_UNMARKALLEXT3	impl	ClearStyle	
+IDM_SEARCH_UNMARKALLEXT4	impl	ClearStyle	
+IDM_SEARCH_UNMARKALLEXT5	impl	ClearStyle	
+IDM_SEARCH_GONEXTMARKER_DEF	impl	JumpDownStyle	
+IDM_SEARCH_GONEXTMARKER1	impl	JumpDownStyle	
+IDM_SEARCH_GONEXTMARKER2	impl	JumpDownStyle	
+IDM_SEARCH_GONEXTMARKER3	impl	JumpDownStyle	
+IDM_SEARCH_GONEXTMARKER4	impl	JumpDownStyle	
+IDM_SEARCH_GONEXTMARKER5	impl	JumpDownStyle	
+IDM_SEARCH_MARKALLEXT1	impl	StyleAll	
+IDM_SEARCH_MARKALLEXT2	impl	StyleAll	
+IDM_SEARCH_MARKALLEXT3	impl	StyleAll	
+IDM_SEARCH_MARKALLEXT4	impl	StyleAll	
+IDM_SEARCH_MARKALLEXT5	impl	StyleAll	
+IDM_SEARCH_MARKONEEXT1	impl	StyleOne	
+IDM_SEARCH_MARKONEEXT2	impl	StyleOne	
+IDM_SEARCH_MARKONEEXT3	impl	StyleOne	
+IDM_SEARCH_MARKONEEXT4	impl	StyleOne	
+IDM_SEARCH_MARKONEEXT5	impl	StyleOne	
+IDM_VIEW_ALWAYSONTOP	impl	AlwaysOnTop	
+IDM_VIEW_DISTRACTIONFREE	impl	DistractionFree	
+IDM_VIEW_DOC_MAP	impl	ToggleDocMap	
+IDM_VIEW_DOCLIST	impl	DocList	
+IDM_VIEW_FILEBROWSER	impl	OpenFolderAsWorkspace	Shown as a view toggle upstream; MacPad++ opens the folder as a workspace from the File menu.
+IDM_VIEW_FOLD_CURRENT	impl	FoldCurrentLevel	
+IDM_VIEW_FOLDALL	impl	FoldAll	
+IDM_VIEW_FULLSCREENTOGGLE	impl	ToggleFullScreen	
+IDM_VIEW_FUNC_LIST	impl	ToggleFunctionList	
+IDM_VIEW_HIDELINES	impl	HideLines	
+IDM_VIEW_MONITORING	impl	ToggleMonitoring	
+IDM_VIEW_POSTIT	impl	PostIt	
+IDM_VIEW_SUMMARY	impl	Summary	
+IDM_VIEW_SWITCHTO_OTHER_VIEW	impl	FocusOtherPane	
+IDM_VIEW_SYNSCROLLH	gap		Synchronise horizontal scrolling between split views. MacPad++ has one sync command covering the vertical axis only.
+IDM_VIEW_SYNSCROLLV	impl	ToggleSyncScroll	
+IDM_VIEW_UNFOLD_CURRENT	impl	UnfoldLevel	Unfolds the caret's level.
+IDM_VIEW_UNFOLDALL	impl	UnfoldAll	
+IDM_VIEW_WRAP	impl	ToggleWrap	
+IDM_VIEW_CLONE_TO_ANOTHER_VIEW	impl	CloneToOtherView	
+IDM_VIEW_GOTO_ANOTHER_VIEW	impl	MoveToOtherView	
+IDM_VIEW_GOTO_NEW_INSTANCE	gap		Hand the current document to a second process and close it here. MacPad++ has --multi-instance but no command that spawns one.
+IDM_VIEW_LOAD_IN_NEW_INSTANCE	gap		Open the current document in a second process, leaving it here.
+IDM_VIEW_IN_CHROME	impl	ViewInBrowser	Upstream names each browser; MacPad++ opens the file in the system default.
+IDM_VIEW_IN_EDGE	impl	ViewInBrowser	
+IDM_VIEW_IN_FIREFOX	impl	ViewInBrowser	
+IDM_VIEW_IN_IE	na		Internet Explorer has no browser to open. MacPad++ uses the system default.
+IDM_VIEW_ZOOM_SYNC	gap		Make the font size shared across split views. MacPad++ zooms the focused view.
+IDM_VIEW_ZOOMIN	impl	IncreaseFontSize	
+IDM_VIEW_ZOOMOUT	impl	DecreaseFontSize	
+IDM_VIEW_ZOOMRESTORE	impl	ResetFontSize	
+IDM_VIEW_FOLD_1	impl	FoldLevel	
+IDM_VIEW_FOLD_2	impl	FoldLevel	
+IDM_VIEW_FOLD_3	impl	FoldLevel	
+IDM_VIEW_FOLD_4	impl	FoldLevel	
+IDM_VIEW_FOLD_5	impl	FoldLevel	
+IDM_VIEW_FOLD_6	impl	FoldLevel	
+IDM_VIEW_FOLD_7	impl	FoldLevel	
+IDM_VIEW_FOLD_8	impl	FoldLevel	
+IDM_VIEW_PROJECT_PANEL_1	impl	ProjectPanel	
+IDM_VIEW_PROJECT_PANEL_2	impl	ProjectPanel	
+IDM_VIEW_PROJECT_PANEL_3	impl	ProjectPanel	
+IDM_VIEW_ALL_CHARACTERS	gap		Show every control character. MacPad++ has only the wrap symbol and the indent guides.
+IDM_VIEW_EOL	gap		Show the end-of-line marker at the end of each line.
+IDM_VIEW_INDENT_GUIDE	impl	ToggleIndentGuides	
+IDM_VIEW_NPC	gap		Show non-printing characters.
+IDM_VIEW_NPC_CCUNIEOL	gap		Show control characters and the Unicode end-of-line forms.
+IDM_VIEW_TAB_SPACE	gap		Show spaces and tabs as visible marks.
+IDM_VIEW_WRAP_SYMBOL	impl	ToggleWrapSymbol	
+IDM_VIEW_GOTO_END	gap		Move the active tab to the end of the strip.
+IDM_VIEW_GOTO_START	gap		Move the active tab to the start of the strip.
+IDM_VIEW_TAB_COLOUR_1	impl	TabColour	
+IDM_VIEW_TAB_COLOUR_2	impl	TabColour	
+IDM_VIEW_TAB_COLOUR_3	impl	TabColour	
+IDM_VIEW_TAB_COLOUR_4	impl	TabColour	
+IDM_VIEW_TAB_COLOUR_5	impl	TabColour	
+IDM_VIEW_TAB_COLOUR_NONE	impl	TabColourNone	
+IDM_VIEW_TAB_END	gap		Activate the last tab.
+IDM_VIEW_TAB_MOVEBACKWARD	gap		Move the active tab one place left.
+IDM_VIEW_TAB_MOVEFORWARD	gap		Move the active tab one place right.
+IDM_VIEW_TAB_NEXT	gap		Activate the next tab.
+IDM_VIEW_TAB_PREV	gap		Activate the previous tab.
+IDM_VIEW_TAB_START	gap		Activate the first tab.
+IDM_VIEW_TAB1	gap		Activate the 1st tab.
+IDM_VIEW_TAB2	gap		Activate the 2nd tab.
+IDM_VIEW_TAB3	gap		Activate the 3rd tab.
+IDM_VIEW_TAB4	gap		Activate the 4th tab.
+IDM_VIEW_TAB5	gap		Activate the 5th tab.
+IDM_VIEW_TAB6	gap		Activate the 6th tab.
+IDM_VIEW_TAB7	gap		Activate the 7th tab.
+IDM_VIEW_TAB8	gap		Activate the 8th tab.
+IDM_VIEW_TAB9	gap		Activate the 9th tab.
+IDM_VIEW_UNFOLD_1	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_2	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_3	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_4	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_5	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_6	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_7	impl	UnfoldLevel	
+IDM_VIEW_UNFOLD_8	impl	UnfoldLevel	
+IDM_WINDOW_WINDOWS	impl	WindowDialog	
+IDM_WINDOW_SORT_FD_ASC	impl	ModifiedAsc	
+IDM_WINDOW_SORT_FD_DSC	impl	ModifiedDesc	
+IDM_WINDOW_SORT_FN_ASC	impl	NameAsc	
+IDM_WINDOW_SORT_FN_DSC	impl	NameDesc	
+IDM_WINDOW_SORT_FP_ASC	impl	PathAsc	
+IDM_WINDOW_SORT_FP_DSC	impl	PathDesc	
+IDM_WINDOW_SORT_FS_ASC	impl	SizeAsc	
+IDM_WINDOW_SORT_FS_DSC	impl	SizeDesc	
+IDM_WINDOW_SORT_FT_ASC	impl	TypeAsc	
+IDM_WINDOW_SORT_FT_DSC	impl	TypeDesc	
+IDM_SYSTRAYPOPUP_ACTIVATE	gap		Restore and focus the window from the tray icon's menu.
+IDM_SYSTRAYPOPUP_CLOSE	gap		Remove the tray icon.
+IDM_SYSTRAYPOPUP_NEW_AND_PASTE	gap		New document containing the clipboard.
+IDM_SYSTRAYPOPUP_NEWDOC	impl	New	
+IDM_SYSTRAYPOPUP_OPENFILE	impl	Open	
+IDM_LANGSTYLE_CONFIG_DLG	impl	StyleConfigurator	
+IDM_SETTING_EDITCONTEXTMENU	gap		Edit the right-click context menu entries.
+IDM_SETTING_PREFERENCE	impl	Preferences	
+IDM_SETTING_SHORTCUT_MAPPER	gap		A dialog for editing the keymap. MacPad++ has the keymap engine, the file format and the loader, and no way to edit it from the app.
+IDM_SETTING_IMPORTPLUGIN	gap		Install a plugin from a file.
+IDM_SETTING_IMPORTSTYLETHEMES	impl	ImportStyleTheme	
+IDM_TOOL_MD5_GENERATE	impl	HashGenerate	The three entries per algorithm map to the hash dialog's own three actions.
+IDM_TOOL_MD5_GENERATEFROMFILE	impl	HashFileClipboard	
+IDM_TOOL_MD5_GENERATEINTOCLIPBOARD	impl	HashSelectionClipboard	
+IDM_TOOL_SHA1_GENERATE	impl	HashGenerate	
+IDM_TOOL_SHA1_GENERATEFROMFILE	impl	HashFileClipboard	
+IDM_TOOL_SHA1_GENERATEINTOCLIPBOARD	impl	HashSelectionClipboard	
+IDM_TOOL_SHA256_GENERATE	impl	HashGenerate	
+IDM_TOOL_SHA256_GENERATEFROMFILE	impl	HashFileClipboard	
+IDM_TOOL_SHA256_GENERATEINTOCLIPBOARD	impl	HashSelectionClipboard	
+IDM_TOOL_SHA512_GENERATE	impl	HashGenerate	
+IDM_TOOL_SHA512_GENERATEFROMFILE	impl	HashFileClipboard	
+IDM_TOOL_SHA512_GENERATEINTOCLIPBOARD	impl	HashSelectionClipboard	
+IDM_FORMAT_ISO_8859_6	impl	OpenAsCodepage	Closed by the parity audit.
+IDM_FORMAT_DOS_720	impl	OpenAsCodepage	Closed by the parity audit.
+IDM_FORMAT_WIN_1256	impl	OpenAsCodepage	Closed by the parity audit.
+IDM_FORMAT_ISO_8859_4	impl	OpenAsCodepage	Code page Baltic / ISO 8859-4. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Baltic.
+IDM_FORMAT_ISO_8859_13	impl	OpenAsCodepage	Code page Baltic / ISO 8859-13. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Baltic.
+IDM_FORMAT_DOS_775	impl	OpenAsCodepage	Closed by the parity audit.
+IDM_FORMAT_WIN_1257	impl	OpenAsCodepage	Code page Baltic / Windows-1257. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Baltic.
+IDM_FORMAT_ISO_8859_14	impl	OpenAsCodepage	Code page Celtic / ISO 8859-14. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Celtic.
+IDM_FORMAT_ISO_8859_5	impl	OpenAsCodepage	Code page Cyrillic / ISO 8859-5. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_KOI8R_CYRILLIC	impl	OpenAsCodepage	Code page Cyrillic / KOI8-R. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_KOI8U_CYRILLIC	impl	OpenAsCodepage	Code page Cyrillic / KOI8-U. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_MAC_CYRILLIC	impl	OpenAsCodepage	Code page Cyrillic / Macintosh. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_DOS_855	impl	OpenAsCodepage	Code page Cyrillic / OEM 855. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_DOS_866	impl	OpenAsCodepage	Code page Cyrillic / OEM 866. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_WIN_1251	impl	OpenAsCodepage	Code page Cyrillic / Windows-1251. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Cyrillic.
+IDM_FORMAT_DOS_852	impl	OpenAsCodepage	Code page Central European / OEM 852. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Central European.
+IDM_FORMAT_WIN_1250	impl	OpenAsCodepage	Code page Central European / Windows-1250. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Central European.
+IDM_FORMAT_BIG5	impl	OpenAsCodepage	Code page Chinese / Big5 (Traditional). Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Chinese.
+IDM_FORMAT_GB2312	impl	OpenAsCodepage	Code page Chinese / GB2312 (Simplified). Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Chinese.
+IDM_FORMAT_ISO_8859_2	impl	OpenAsCodepage	Code page Eastern European / ISO 8859-2. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Eastern European.
+IDM_FORMAT_ISO_8859_7	impl	OpenAsCodepage	Code page Greek / ISO 8859-7. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Greek.
+IDM_FORMAT_DOS_737	impl	OpenAsCodepage	Code page Greek / OEM 737. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Greek.
+IDM_FORMAT_DOS_869	impl	OpenAsCodepage	Code page Greek / OEM 869. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Greek.
+IDM_FORMAT_WIN_1253	impl	OpenAsCodepage	Code page Greek / Windows-1253. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Greek.
+IDM_FORMAT_ISO_8859_8	impl	OpenAsCodepage	Code page Hebrew / ISO 8859-8. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Hebrew.
+IDM_FORMAT_DOS_862	impl	OpenAsCodepage	Code page Hebrew / OEM 862. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Hebrew.
+IDM_FORMAT_WIN_1255	impl	OpenAsCodepage	Code page Hebrew / Windows-1255. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Hebrew.
+IDM_FORMAT_SHIFT_JIS	impl	OpenAsCodepage	Code page Japanese / Shift-JIS. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Japanese.
+IDM_FORMAT_KOREAN_WIN	impl	OpenAsCodepage	Code page Korean / Windows 949. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Korean.
+IDM_FORMAT_EUC_KR	impl	OpenAsCodepage	Code page Korean / EUC-KR. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Korean.
+IDM_FORMAT_DOS_861	impl	OpenAsCodepage	Code page North European / OEM 861 : Icelandic. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > North European.
+IDM_FORMAT_DOS_865	impl	OpenAsCodepage	Code page North European / OEM 865 : Nordic. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > North European.
+IDM_FORMAT_TIS_620	impl	OpenAsCodepage	Code page Thai / TIS-620. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Thai.
+IDM_FORMAT_ISO_8859_3	impl	OpenAsCodepage	Code page Turkish / ISO 8859-3. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Turkish.
+IDM_FORMAT_ISO_8859_9	impl	OpenAsCodepage	Code page Turkish / ISO 8859-9. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Turkish.
+IDM_FORMAT_DOS_857	impl	OpenAsCodepage	Code page Turkish / OEM 857. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Turkish.
+IDM_FORMAT_WIN_1254	impl	OpenAsCodepage	Code page Turkish / Windows-1254. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Turkish.
+IDM_FORMAT_ISO_8859_1	impl	OpenAsCodepage	Code page Western European / ISO 8859-1. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_ISO_8859_15	impl	OpenAsCodepage	Code page Western European / ISO 8859-15. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_DOS_850	impl	OpenAsCodepage	Code page Western European / OEM 850. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_DOS_858	impl	OpenAsCodepage	Code page Western European / OEM 858. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_DOS_860	impl	OpenAsCodepage	Code page Western European / OEM 860 : Portuguese. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_DOS_863	impl	OpenAsCodepage	Code page Western European / OEM 863 : French. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_DOS_437	impl	OpenAsCodepage	Code page Western European / OEM-US : CP437. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_WIN_1252	impl	OpenAsCodepage	Code page Western European / Windows-1252. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Western European.
+IDM_FORMAT_WIN_1258	impl	OpenAsCodepage	Code page Vietnamese / Windows-1258. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Vietnamese.
+IDM_LANG_TEXT	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_FLASH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_ADA	gap		No grammar named 'Ada'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ASN1	gap		No grammar named 'ASN.1'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ASP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_ASM	gap		No grammar named 'Assembly'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_AU3	gap		No grammar named 'AutoIt'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_AVS	gap		No grammar named 'AviSynth'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_BAANC	gap		No grammar named 'BaanC'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_BATCH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_BLITZBASIC	gap		No grammar named 'Blitzbasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_C	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_CS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_CPP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_CAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_CMAKE	gap		No grammar named 'CMake'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_COBOL	gap		No grammar named 'COBOL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_CSOUND	gap		No grammar named 'CSound'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_COFFEESCRIPT	gap		No grammar named 'CoffeeScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_CSS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_D	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_DIFF	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_ERLANG	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_ERRORLIST	gap		No grammar named 'ErrorList'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ESCSEQ	gap		No grammar named 'Escape Sequence (ANSI)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ESCRIPT	gap		No grammar named 'ESCRIPT'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_FORTH	gap		No grammar named 'Forth'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_FORTRAN	gap		No grammar named 'Fortran (free form)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_FORTRAN_77	gap		No grammar named 'Fortran (fixed form)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_FREEBASIC	gap		No grammar named 'Freebasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_GDSCRIPT	gap		No grammar named 'GDScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_GOLANG	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_GUI4CLI	gap		No grammar named 'Gui4Cli'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_HASKELL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_HOLLYWOOD	gap		No grammar named 'Hollywood'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_HTML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_INI	gap		No grammar named 'INI file'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_INNO	gap		No grammar named 'Inno Setup'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_IHEX	gap		No grammar named 'Intel HEX'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_JAVA	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_JS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_JSON	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_JSON5	gap		No grammar named 'JSON5'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_JSP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_KIX	gap		No grammar named 'KIXtart'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_LISP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_LATEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_LUA	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_MAKEFILE	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_MATLAB	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_MSSQL	gap		No grammar named 'Microsoft Transact-SQL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_MMIXAL	gap		No grammar named 'MMIXAL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ASCII	gap		No grammar named 'MS-DOS Style'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_NIM	gap		No grammar named 'Nim'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_NNCRONTAB	gap		No grammar named 'Nncrontab'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_NSIS	gap		No grammar named 'NSIS'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_OBJC	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_OSCRIPT	gap		No grammar named 'OScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_PASCAL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_PERL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_PHP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_PS	gap		No grammar named 'PostScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_POWERSHELL	gap		No grammar named 'PowerShell'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_PROPS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_PUREBASIC	gap		No grammar named 'Purebasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_PYTHON	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_R	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_RAKU	gap		No grammar named 'Raku'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_REBOL	gap		No grammar named 'REBOL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_REGISTRY	gap		No grammar named 'Registry'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_RC	gap		No grammar named 'Resource file'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_RUBY	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_RUST	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_SAS	gap		No grammar named 'SAS'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_BASH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_SCHEME	gap		No grammar named 'Scheme'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SMALLTALK	gap		No grammar named 'Smalltalk'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SPICE	gap		No grammar named 'Spice'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SQL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_STTXT	gap		No grammar named 'Structured Text'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SWIFT	gap		No grammar named 'Swift'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SREC	gap		No grammar named 'S-Record'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TCL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_TEHEX	gap		No grammar named 'Tektronix extended HEX'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_TOML	gap		No grammar named 'TOML'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TXT2TAGS	gap		No grammar named 'txt2tags'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TYPESCRIPT	gap		No grammar named 'TypeScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_VERILOG	gap		No grammar named 'Verilog'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_VHDL	gap		No grammar named 'VHDL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_VB	gap		No grammar named 'Visual Basic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_VISUALPROLOG	gap		No grammar named 'Visual Prolog'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_XML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_YAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
+IDM_LANG_USER_DLG	gap		No grammar named 'Define your language...'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_OPENUDLDIR	impl	StyleConfigurator	Open the user-defined language folder; MacPad++ loads UDL files from its config folder.
+IDM_LANG_UDLCOLLECTION_PROJECT_SITE	gap		No grammar named 'Notepad++ User Defined Languages Collection'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_USER	gap		No grammar named 'User-Defined'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
