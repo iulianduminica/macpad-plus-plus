@@ -96,6 +96,10 @@ pub enum Command {
     ToggleSyncScroll,
     /// Notepad++'s Edit > Complete Word.
     WordComplete,
+    /// Notepad++'s path completion: complete the file path under the caret.
+    PathComplete,
+    /// Notepad++'s function completion from the tags list.
+    FunctionComplete,
     /// Notepad++'s call tip.
     CallTip,
     /// Notepad++'s Style Configurator.
@@ -382,6 +386,8 @@ impl fmt::Display for Command {
             Self::OpenUrl => "Open URL",
             Self::ToggleSyncScroll => "Synchronize Scrolling",
             Self::WordComplete => "Complete Word",
+            Self::PathComplete => "Path Completion",
+            Self::FunctionComplete => "Function Completion",
             Self::CallTip => "Call Tip",
             Self::StyleConfigurator => "Style Configurator...",
             Self::GotoMatchingBracket => "Go to Matching Brace",

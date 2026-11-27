@@ -2526,6 +2526,84 @@ impl MacPadApp {
         self.show_print_preview = open;
     }
 
+    /// Notepad++'s path completion: complete the file path under the caret.
+    ///
+    /// Word completion reads the buffer, which is the right source for a word and
+    /// the wrong one for a path — the buffer does not know what is on disk.
+    fn complete_path_here(&mut self) {
+        let idx = self.active;
+        let Some(path) = self.docs[idx].path.clone() else {
+            self.status = i18n::t("complete.need_file");
+            return;
+        };
+        let dir = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let text = self.docs[idx].rope.text();
+        let caret = self.docs[idx].caret;
+        let (s, e) = macpad_core::complete_ext::path_word_range(&text, caret);
+        let chars: Vec<char> = text.chars().collect();
+        let word: String = chars[s..e].iter().collect();
+        let (base, prefix) = macpad_core::complete_ext::split_prefix(&word);
+        // A prefix with a separator in it is absolute or relative to the document;
+        // join it onto the document's directory so a subdirectory is searched.
+        let search = if base.is_empty() {
+            dir.clone()
+        } else {
+            dir.join(base.trim_start_matches('/').trim_start_matches('\\'))
+        };
+        let items = macpad_core::complete_ext::complete_path(&search, &prefix);
+        self.show_completion(s, e, items, "complete.path_none");
+    }
+
+    /// Notepad++'s function completion: the names in the project's `tags` file.
+    ///
+    /// Upstream reads a ctags file, and so does this. The file is looked for next
+    /// to the document, which is where a generated tags file actually lives.
+    fn complete_function_here(&mut self) {
+        let idx = self.active;
+        let text = self.docs[idx].rope.text();
+        let caret = self.docs[idx].caret;
+        let (s, e) = macpad_core::complete::word_range(&text, caret);
+        let chars: Vec<char> = text.chars().collect();
+        let prefix: String = chars[s..e].iter().collect();
+        let Some(tags) = self.load_tags() else {
+            self.status = i18n::t("complete.no_tags");
+            return;
+        };
+        let names = macpad_core::complete_ext::function_names(&tags);
+        let items = macpad_core::complete_ext::starting_with(&names, &prefix, 10);
+        self.show_completion(s, e, items, "complete.none");
+    }
+
+    /// Put the candidates in the completion popup, or say why there are none.
+    fn show_completion(&mut self, start: usize, end: usize, items: Vec<String>, none_key: &str) {
+        if items.is_empty() {
+            self.status = i18n::t(none_key);
+            return;
+        }
+        let idx = self.active;
+        if let Some(v) = self.views.get_mut(idx) {
+            v.completion = Some(textarea::Completion {
+                items,
+                selected: 0,
+                start,
+                end,
+            });
+        }
+        self.status = i18n::t("complete.shown");
+    }
+
+    /// The project's tags file, if there is one.
+    fn load_tags(&self) -> Option<Vec<macpad_core::complete_ext::Tag>> {
+        let idx = self.active;
+        let dir = self.docs[idx].path.as_ref()?.parent()?;
+        for name in ["tags", "TAGS", "ctags"] {
+            if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
+                return Some(macpad_core::complete_ext::parse_tags(&text));
+            }
+        }
+        None
+    }
+
     fn import_style_theme(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("Style theme", &["xml"])
@@ -5227,6 +5305,8 @@ impl MacPadApp {
             Command::OpenAsCodepage(i) => self.open_as_codepage(i),
             Command::Preferences => self.show_preferences = true,
             Command::ReloadAsCodepage(i) => self.reload_as_codepage(i),
+            Command::PathComplete => self.complete_path_here(),
+            Command::FunctionComplete => self.complete_function_here(),
             Command::PrintPreview => self.show_print_preview = true,
             Command::ProjectPanel(n) => {
                 let w = (n as usize).min(2);
@@ -6052,6 +6132,20 @@ impl MacPadApp {
                                 "Ctrl+Enter",
                                 cmds,
                                 Command::WordComplete,
+                            );
+                            item(
+                                ui,
+                                i18n::t("complete.path_menu"),
+                                "",
+                                cmds,
+                                Command::PathComplete,
+                            );
+                            item(
+                                ui,
+                                i18n::t("complete.function_menu"),
+                                "",
+                                cmds,
+                                Command::FunctionComplete,
                             );
                             item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
                             ui.separator();

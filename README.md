@@ -1662,6 +1662,36 @@ popup for its own available height, and the menu scrolls.
 
 Verified live by scrolling the File menu to Print Preview and opening it.
 
+## Path and function completion
+
+Word completion reads the buffer. Two of Notepad++'s completions read something
+else, and the difference is the point: **the buffer does not know what is on
+disk**, so completing a path from the words in the file is useless.
+
+Edit ▸ **Path Completion** reads the directory the document lives in. A directory
+comes back with its separator (`alpha_folder/`), so the next Tab walks one level
+deeper instead of stalling.
+
+Edit ▸ **Function Completion** reads a ctags `tags` file next to the document and
+offers the function names.
+
+**A path is not a word.** `complete::word_range` stops at `/` and `:`, which is
+right for a word and wrong for a path: `src/main.r|s` has to be read as one token,
+not as `main.r` with the directory forgotten. `path_word_range` widens the word
+characters to include the separators a path is made of.
+
+The ctags parser handles both kind forms — the long `kind:c` field and Exuberant
+ctags' short form, where the letter is a **bare field** after the search pattern.
+The first version only looked for a field starting with `;"` and so parsed every
+short-form tag as having no kind.
+
+Verified live: with `open alpha_` and a folder containing `alpha_file.txt`,
+`alpha_folder/`, `beta.txt`, `notes.txt`, path completion offers **only the two
+`alpha_` entries**, and Tab inserts `alpha_file.txt`. With a tags file defining
+`calculate_sum`, `parse_line`, `calculate_total` (functions) and `Widget` (a
+class), typing `calc` offers **`calculate_sum` and `calculate_total`** — the class
+is excluded, and so is the function that does not match.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

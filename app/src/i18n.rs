@@ -943,6 +943,18 @@ const ENGLISH: &[(&str, &str)] = &[
     ("print.preview_title", "Print Preview"),
     ("print.preview_print", "Print"),
     ("print.preview_pages", "{n} pages"),
+    ("complete.path_menu", "Path Completion"),
+    ("complete.function_menu", "Function Completion"),
+    ("complete.path_none", "Nothing matches that path."),
+    (
+        "complete.shown",
+        "Completion: pick with Tab, dismiss with Escape.",
+    ),
+    (
+        "complete.need_file",
+        "Save the file first: path completion needs a folder.",
+    ),
+    ("complete.no_tags", "No tags file next to this document."),
     ("prefs.menu", "Preferences..."),
     ("prefs.title", "Preferences"),
     ("prefs.appearance", "Appearance"),

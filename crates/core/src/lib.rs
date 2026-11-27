@@ -18,6 +18,7 @@ pub mod chars;
 pub mod close;
 pub mod codepages;
 pub mod complete;
+pub mod complete_ext;
 pub mod convert;
 pub mod document;
 pub mod edit;
