@@ -226,6 +226,39 @@ pub fn bracket_pair(doc: &Document, off: usize) -> Option<(usize, usize)> {
 }
 
 /// The width, in visual columns, of a line's leading whitespace.
+/// Notepad++'s Hide Lines: hide the lines the selection spans, with upstream's
+/// edge rules applied by `hide_range` (the first and last line stay visible, so
+/// there is always something to click to get the rest back). Returns how many
+/// lines became hidden, so the status bar can say what happened and stay quiet
+/// when nothing did.
+pub fn hide_lines(state: &mut EditorState, start: usize, end: usize, line_count: usize) -> usize {
+    let Some(range) = macpad_core::folding::hide_range(start, end, line_count) else {
+        return 0;
+    };
+    if state.hidden_lines.len() < line_count {
+        state.hidden_lines.resize(line_count, false);
+    }
+    let mut n = 0;
+    for l in range {
+        if !state.hidden_lines[l] {
+            state.hidden_lines[l] = true;
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Show All: clear the user's hidden lines. Folding is untouched, because the
+/// two are independent and "Show All" in the Hide Lines group has never meant
+/// "open every fold in the file".
+pub fn show_all_lines(state: &mut EditorState) {
+    state.hidden_lines.clear();
+}
+
+pub fn hidden_count(state: &EditorState) -> usize {
+    state.hidden_lines.iter().filter(|h| **h).count()
+}
+
 pub fn indent_of(doc: &Document, line: usize, tab_width: usize) -> usize {
     match doc.rope.line_str(line) {
         Some(s) => macpad_core::brackets::indent_width(&s, tab_width),
@@ -298,6 +331,10 @@ pub struct EditorState {
     pub typed: Vec<String>,
     /// The fold structure, and the style it was computed for.
     pub fold: FoldState,
+    /// Notepad++'s Hide Lines: lines the user hid by selection, independent of
+    /// folding. A line is hidden if either source hides it, and "Show All"
+    /// clears only this table so it never undoes a fold the user closed.
+    pub hidden_lines: Vec<bool>,
     pub fold_style: macpad_core::folding::FoldStyle,
     /// The bracket pair to tint, and the `(revision, caret)` it was computed
     /// for. Recomputing every frame would scan the file on every repaint.
@@ -348,6 +385,7 @@ impl Default for EditorState {
             block_anchor: None,
             typed: Vec::new(),
             fold: FoldState::default(),
+            hidden_lines: Vec::new(),
             fold_style: macpad_core::folding::FoldStyle::Braces,
             bracket: None,
             bracket_key: (u64::MAX, usize::MAX),
@@ -463,7 +501,7 @@ pub fn show(
     // that skips the hidden lines. The flags are taken out first because the
     // walk borrows them while the result is assigned back into `state`.
     state.fold.sync(doc, state.fold_style);
-    let hidden = state.fold.hidden.clone();
+    let hidden = macpad_core::folding::union_hidden(&state.fold.hidden, &state.hidden_lines);
     state.rows = crate::wrap::walk_visible(
         crate::wrap::VPos {
             line: state.top_line,
@@ -665,6 +703,10 @@ pub fn show(
 
     if focused {
         let now = Instant::now();
+        // A chord the keymap owns must not also type its own character. egui
+        // delivers Event::Key and Event::Text for the same physical press, so
+        // Alt+H fired Hide Lines AND inserted an "h" into the document.
+        let mut swallow_text = false;
         for ev in &events {
             match ev {
                 Event::Key {
@@ -681,6 +723,7 @@ pub fn show(
                             i.consume_key(m, *key);
                         });
                     }
+                    let before = cmds.len();
                     handle_key(
                         doc,
                         state,
@@ -695,8 +738,16 @@ pub fn show(
                         },
                         keymap,
                     );
+                    // Only for a real chord: plain typing has no modifier and
+                    // must reach the text path untouched.
+                    swallow_text = cmds.len() > before
+                        && (modifiers.ctrl || modifiers.alt || modifiers.command);
                 }
                 Event::Text(text) => {
+                    if swallow_text {
+                        swallow_text = false;
+                        continue;
+                    }
                     // Printable keys arrive here. Ctrl+C/X/V do not: egui-winit
                     // turns those combinations into Event::Copy/Cut/Paste and
                     // stops, so a key table that only matches Event::Key never

@@ -227,6 +227,9 @@ pub enum Command {
     SetReadOnlyAll,
     ClearReadOnlyAll,
     ToggleSystemReadOnly,
+    /// Notepad++'s View > Hide Lines and the Show All that undoes it.
+    HideLines,
+    ShowAllLines,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -368,6 +371,8 @@ impl fmt::Display for Command {
             Self::SetReadOnlyAll => "Read-Only for All Documents",
             Self::ClearReadOnlyAll => "Clear Read-Only for All Documents",
             Self::ToggleSystemReadOnly => "Read-Only Attribute in Windows",
+            Self::HideLines => "Hide Lines",
+            Self::ShowAllLines => "Show All",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

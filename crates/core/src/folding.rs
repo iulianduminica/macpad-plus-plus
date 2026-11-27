@@ -268,6 +268,42 @@ fn level_of(depth: usize) -> u8 {
     depth.min(255) as u8
 }
 
+/// The line range Notepad++'s Hide Lines would hide for a selection spanning
+/// `start..=end` in a document of `line_count` lines.
+///
+/// Upstream refuses to hide the very first or the very last line: a document
+/// with nothing visible gives no anchor to click to get the rest back, so the
+/// range is pulled one line off each edge. If that leaves nothing, there is
+/// nothing to hide and this returns `None`.
+pub fn hide_range(start: usize, end: usize, line_count: usize) -> Option<Range<usize>> {
+    if line_count < 3 {
+        // Cannot possibly hide anything, in upstream's words.
+        return None;
+    }
+    let mut s = start;
+    let mut e = end;
+    if s == 0 {
+        s = 1;
+    }
+    if e == line_count - 1 {
+        if e == 0 {
+            return None;
+        }
+        e -= 1;
+    }
+    (s <= e).then_some(s..e + 1)
+}
+
+/// The union of two per-line hidden tables: a line is hidden if either source
+/// hides it. Folding and the user's Hide Lines command are independent, and
+/// showing all of one must not undo the other.
+pub fn union_hidden(a: &[bool], b: &[bool]) -> Vec<bool> {
+    let n = a.len().max(b.len());
+    (0..n)
+        .map(|i| a.get(i).copied().unwrap_or(false) || b.get(i).copied().unwrap_or(false))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,5 +455,42 @@ mod tests {
         assert_eq!(fold_range(&l, 1), None);
         assert_eq!(fold_range(&l, 2), None);
         assert_eq!(fold_range(&l, 99), None);
+    }
+
+    #[test]
+    fn hide_range_keeps_an_anchor_at_each_end() {
+        // A document with nothing visible gives no way to click back, so the
+        // range is pulled one line off each edge.
+        assert_eq!(hide_range(0, 9, 10), Some(1..9));
+        assert_eq!(hide_range(2, 5, 10), Some(2..6));
+        assert_eq!(
+            hide_range(0, 1, 10),
+            Some(1..2),
+            "only the first edge moves"
+        );
+    }
+
+    #[test]
+    fn hide_range_refuses_when_nothing_would_be_hidden() {
+        assert_eq!(hide_range(0, 0, 10), None, "the first line alone");
+        assert_eq!(hide_range(9, 9, 10), None, "the last line alone");
+        assert_eq!(hide_range(0, 0, 2), None, "too few lines to hide anything");
+        assert_eq!(hide_range(1, 1, 3), Some(1..2), "the middle of three");
+    }
+
+    #[test]
+    fn a_line_is_hidden_if_either_source_hides_it() {
+        let folded = [true, false, false, true];
+        let user = [false, false, true, false];
+        assert_eq!(
+            union_hidden(&folded, &user),
+            vec![true, false, true, true],
+            "the union, not the override"
+        );
+        assert_eq!(
+            union_hidden(&[true], &[]),
+            vec![true],
+            "one source may be shorter"
+        );
     }
 }

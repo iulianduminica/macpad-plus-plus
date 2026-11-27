@@ -384,6 +384,8 @@ pub fn command_id(cmd: Command) -> &'static str {
         SetReadOnlyAll => "set_read_only_all",
         ClearReadOnlyAll => "clear_read_only_all",
         ToggleSystemReadOnly => "toggle_system_read_only",
+        HideLines => "hide_lines",
+        ShowAllLines => "show_all_lines",
         IncreaseFontSize => "increase_font_size",
         DecreaseFontSize => "decrease_font_size",
         ResetFontSize => "reset_font_size",
@@ -517,6 +519,8 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         SetReadOnlyAll,
         ClearReadOnlyAll,
         ToggleSystemReadOnly,
+        HideLines,
+        ShowAllLines,
         IncreaseFontSize,
         DecreaseFontSize,
         ResetFontSize,
@@ -582,6 +586,9 @@ impl Keymap {
         let mut ins = |ctrl, alt, shift, key, cmd| {
             map.insert(Accel::new(ctrl, alt, shift, key), cmd);
         };
+        // Notepad++'s Hide Lines chord: Alt+H, from its own default table
+        // (VK_H with _isAlt set).
+        ins(false, true, false, H, Command::HideLines);
         ins(true, false, false, N, Command::New);
         ins(true, false, false, O, Command::Open);
         ins(true, false, false, S, Command::Save);

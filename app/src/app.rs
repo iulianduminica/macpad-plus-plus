@@ -3456,6 +3456,36 @@ impl MacPadApp {
                 self.status = i18n::t("readonly.all_off");
             }
             Command::ToggleSystemReadOnly => self.toggle_system_read_only(),
+            Command::HideLines => {
+                let i = self.active;
+                let Some(doc) = self.docs.get(i) else { return };
+                let (s, e) = match doc.selection() {
+                    Some(sel) => (
+                        doc.rope.offset_to_line_col(sel.start).line,
+                        doc.rope.offset_to_line_col(sel.end).line,
+                    ),
+                    None => {
+                        let l = doc.rope.offset_to_line_col(doc.caret).line;
+                        (l, l)
+                    }
+                };
+                let n = crate::textarea::hide_lines(&mut self.views[i], s, e, doc.line_count());
+                self.status = if n == 0 {
+                    i18n::t("hide.none")
+                } else {
+                    i18n::trf("hide.done", &[("n", &n.to_string())])
+                };
+            }
+            Command::ShowAllLines => {
+                let i = self.active;
+                let n = crate::textarea::hidden_count(&self.views[i]);
+                crate::textarea::show_all_lines(&mut self.views[i]);
+                self.status = if n == 0 {
+                    i18n::t("hide.none_hidden")
+                } else {
+                    i18n::trf("hide.shown", &[("n", &n.to_string())])
+                };
+            }
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -4588,6 +4618,16 @@ impl MacPadApp {
                             "Ctrl+Tab",
                             cmds,
                             Command::FocusOtherPane,
+                        );
+                        // Notepad++'s Hide Lines group, in the View menu.
+                        ui.separator();
+                        item(ui, i18n::t("hide.lines"), "Alt+H", cmds, Command::HideLines);
+                        item(
+                            ui,
+                            i18n::t("hide.show_all"),
+                            "",
+                            cmds,
+                            Command::ShowAllLines,
                         );
                     });
                 });

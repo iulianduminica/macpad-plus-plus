@@ -1052,6 +1052,31 @@ offset points exactly at the `xref` keyword, with 8 objects, one page, the three
 Courier fonts, and the source text present — split at token boundaries, because
 `fn` and `main` are different colour runs and so are different `Tj` operators.
 
+## Hide Lines
+
+**View ▸ Hide Lines** (Alt+H, Notepad++'s own chord) and **Show All**.
+
+Upstream's rule is the interesting part and it is copied exactly: the **first
+and last line can never be hidden**. A document with nothing visible gives you
+no anchor to click to get the rest back, so the range is pulled one line off
+each edge, and if that leaves nothing, nothing is hidden. Upstream also refuses
+documents with fewer than three lines.
+
+Hiding is **independent of folding**. A line is hidden if the fold state hides
+it *or* the user hid it, and Show All clears only the user's table — "Show All"
+in the Hide Lines group has never meant "open every fold in the file". The
+hidden lines keep their numbers: hiding line 3 leaves 1, 2, 4, 5 on screen,
+because renumbering would make every "go to line 9" in your head wrong.
+
+**A chord must not also type its own character.** The first live test of
+Alt+H hid the line *and* inserted an `h` into the document. egui delivers
+`Event::Key` and `Event::Text` for the same physical press, and the widget
+handled them in two places: the key path matched the keymap and ran the command,
+then the text path cheerfully inserted the character. The key path now marks
+that a bound chord fired, and the text path drops the character that follows —
+only when a modifier was held, so plain typing is untouched. Verified: the
+document stays unmodified and the title bar keeps its clean name.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

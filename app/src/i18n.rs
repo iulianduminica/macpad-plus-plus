@@ -678,6 +678,15 @@ const ENGLISH: &[(&str, &str)] = &[
         "readonly.failed",
         "Could not change the file attribute: {e}",
     ),
+    ("hide.lines", "Hide Lines"),
+    ("hide.show_all", "Show All"),
+    ("hide.done", "{n} lines hidden."),
+    (
+        "hide.none",
+        "Those lines cannot be hidden: the first and last line stay visible.",
+    ),
+    ("hide.none_hidden", "No lines are hidden."),
+    ("hide.shown", "{n} lines shown again."),
     ("status.plain_text", "Plain Text"),
     ("dlg.exit_title", "Unsaved changes"),
     (
