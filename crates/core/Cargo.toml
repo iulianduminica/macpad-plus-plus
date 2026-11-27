@@ -22,3 +22,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
 macpad-search = { path = "../search" }
+# Only for the project-panel round-trip test: the panels are serialised by the
+# app, and core just needs to prove the data shape survives a toml cycle.
+toml = "1.2.3"

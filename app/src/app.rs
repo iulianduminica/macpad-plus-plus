@@ -33,6 +33,15 @@ pub struct MacPadApp {
     pub hash_input: String,
     /// The last line count seen for each monitored document index.
     pub monitor_lines: std::collections::HashMap<usize, usize>,
+    /// Notepad++'s three Project Panels, and which are visible.
+    pub projects: macpad_core::projects::ProjectPanels,
+    pub show_project: [bool; 3],
+    /// The selected project index in each panel.
+    pub project_sel: [usize; 3],
+    /// The selected file index in the selected project of each panel.
+    pub project_file_sel: [usize; 3],
+    /// Which panel is showing its rename box.
+    pub project_rename: [bool; 3],
     pub show_summary: bool,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
@@ -296,7 +305,12 @@ impl MacPadApp {
             hash_input: String::new(),
             monitor_lines: std::collections::HashMap::new(),
             show_summary: false,
+            projects: macpad_core::projects::ProjectPanels::default(),
+            show_project: [false; 3],
+            project_sel: [0; 3],
+            project_file_sel: [0; 3],
             docs: Vec::new(),
+            project_rename: [false; 3],
             views: Vec::new(),
             active: 0,
             settings,
@@ -387,6 +401,7 @@ impl MacPadApp {
         app.apply_syntax_theme(is_dark(theme, &cc.egui_ctx));
         app.load_udls();
         app.load_plugins();
+        app.load_projects();
         // Files given on the command line win over the saved session; with
         // none, restore what was open last time. `-nosession` says do not.
         let cli = app.cli.clone();
@@ -1987,6 +2002,212 @@ impl MacPadApp {
     }
 
     /// Draw the editor panes: one, or two with a draggable divider.
+    /// One of Notepad++'s Project Panels.
+    ///
+    /// The panel lists the projects of one panel; selecting a project shows its
+    /// files underneath, and double-clicking a file opens it. The buttons are the
+    /// operations upstream offers on a project: new, add files, open all, rename,
+    /// remove, and remove one file.
+    ///
+    /// The panel reads a snapshot of the projects and writes back only the
+    /// selections and the commands, because the borrow of `self.projects` cannot
+    /// outlive the closure that draws it.
+    /// Notepad++'s project persistence: the three panels live in one file in the
+    /// config folder, so a project list survives a restart.
+    fn project_path() -> PathBuf {
+        crate::settings::Settings::config_dir().join("projects.toml")
+    }
+
+    fn load_projects(&mut self) {
+        let Ok(text) = std::fs::read_to_string(Self::project_path()) else {
+            return;
+        };
+        if let Ok(p) = toml::from_str::<macpad_core::projects::ProjectPanels>(&text) {
+            self.projects = p;
+        }
+    }
+
+    fn save_projects(&self) {
+        if let Ok(text) = toml::to_string_pretty(&self.projects) {
+            let _ = std::fs::write(Self::project_path(), text);
+        }
+    }
+
+    /// Add files to the selected project, through the file picker.
+    fn project_add_files(&mut self, which: usize) {
+        let sel = self.project_sel[which];
+        if self.projects.panel(which).get(sel).is_none() {
+            self.status = i18n::t("project.need_project");
+            return;
+        }
+        let Some(files) = rfd::FileDialog::new().pick_files() else {
+            return;
+        };
+        let added = self.projects.add_files(which, sel, &files);
+        self.save_projects();
+        self.status = i18n::trf("project.files_added", &[("n", &added.to_string())]);
+    }
+
+    /// The rename box for one panel: type a name, press Enter, it is saved.
+    fn project_rename_box(&mut self, ctx: &egui::Context) {
+        for w in 0..3 {
+            if !self.project_rename[w] {
+                continue;
+            }
+            let Some(p) = self.projects.panel(w).get(self.project_sel[w]).cloned() else {
+                self.project_rename[w] = false;
+                continue;
+            };
+            let mut open = true;
+            let mut name = p.name.clone();
+            let mut ok = false;
+            egui::Window::new(i18n::t("project.rename_title"))
+                .id(egui::Id::new(format!("project_rename_{w}")))
+                .open(&mut open)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("project.name"));
+                        let resp = ui.text_edit_singleline(&mut name);
+                        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            ok = true;
+                        }
+                    });
+                    if ui.button(i18n::t("dlg.ok")).clicked() {
+                        ok = true;
+                    }
+                });
+            if ok {
+                let sel = self.project_sel[w];
+                self.projects.rename_project(w, sel, &name);
+                self.save_projects();
+                self.project_rename[w] = false;
+            }
+            if !open {
+                self.project_rename[w] = false;
+            }
+        }
+    }
+    fn project_panel(&mut self, ctx: &egui::Context, which: usize, cmds: &mut Vec<Command>) {
+        let title = i18n::trf("project.panel", &[("n", &(which + 1).to_string())]);
+        let projects = self.projects.panel(which).clone();
+        let sel = self.project_sel[which].min(projects.len().saturating_sub(1));
+        let file_sel = projects
+            .get(sel)
+            .map(|p| self.project_file_sel[which].min(p.files.len().saturating_sub(1)))
+            .unwrap_or(0);
+        let mut open = self.show_project[which];
+        let mut out_new = false;
+        let mut out_add = false;
+        let mut out_open_all = false;
+        let mut out_remove = false;
+        let mut out_rename = false;
+        let mut out_remove_file = false;
+        let mut out_open_file: Option<PathBuf> = None;
+        egui::SidePanel::left(format!("project_{which}"))
+            .resizable(true)
+            .default_width(220.0)
+            .min_width(140.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(&title).strong());
+                    if ui
+                        .small_button("x")
+                        .on_hover_text(i18n::t("project.hide"))
+                        .clicked()
+                    {
+                        open = false;
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("project.new")).clicked() {
+                        out_new = true;
+                    }
+                    if ui.button(i18n::t("project.add_files")).clicked() {
+                        out_add = true;
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(ui.available_height() * 0.4)
+                    .show(ui, |ui| {
+                        for (i, p) in projects.iter().enumerate() {
+                            let label = format!("{} ({})", p.name, p.files.len());
+                            if ui.selectable_label(sel == i, label).clicked() {
+                                self.project_sel[which] = i;
+                                self.project_file_sel[which] = 0;
+                            }
+                        }
+                        if projects.is_empty() {
+                            ui.label(egui::RichText::new(i18n::t("project.empty")).weak());
+                        }
+                    });
+                ui.separator();
+                if let Some(p) = projects.get(sel) {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for (i, f) in p.files.iter().enumerate() {
+                                let name = f
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| f.display().to_string());
+                                let row = ui.selectable_label(file_sel == i, name);
+                                if row.clicked() {
+                                    self.project_file_sel[which] = i;
+                                }
+                                if row.double_clicked() {
+                                    out_open_file = Some(f.clone());
+                                }
+                            }
+                            if p.files.is_empty() {
+                                ui.label(egui::RichText::new(i18n::t("project.no_files")).weak());
+                            }
+                        });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("project.open_all")).clicked() {
+                            out_open_all = true;
+                        }
+                        if ui.button(i18n::t("project.rename")).clicked() {
+                            out_rename = true;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button(i18n::t("project.remove_file")).clicked() {
+                            out_remove_file = true;
+                        }
+                        if ui.button(i18n::t("project.remove")).clicked() {
+                            out_remove = true;
+                        }
+                    });
+                }
+            });
+        self.show_project[which] = open;
+        let w = which as u8;
+        if out_new {
+            cmds.push(Command::ProjectNew(w));
+        }
+        if out_add {
+            cmds.push(Command::ProjectAddFiles(w));
+        }
+        if out_open_all {
+            cmds.push(Command::ProjectOpenAll(w));
+        }
+        if out_rename {
+            cmds.push(Command::ProjectRename(w));
+        }
+        if out_remove {
+            cmds.push(Command::ProjectRemove(w));
+        }
+        if out_remove_file {
+            cmds.push(Command::ProjectRemoveFile(w));
+        }
+        if let Some(f) = out_open_file {
+            self.open_path(&f);
+        }
+    }
     fn editor_panes(&mut self, ctx: &egui::Context, cmds: &mut Vec<Command>) {
         let opts = self.opts.clone();
         let total = ctx.screen_rect().width().max(320.0);
@@ -4371,6 +4592,54 @@ impl MacPadApp {
             }
             Command::HashSelectionClipboard(a) => self.hash_selection_to_clipboard(ctx, a),
             Command::Summary => self.show_summary = true,
+            Command::ProjectPanel(n) => {
+                let w = (n as usize).min(2);
+                self.show_project[w] = !self.show_project[w];
+                self.save_projects();
+            }
+            Command::ProjectNew(n) => {
+                let w = (n as usize).min(2);
+                let idx = self.projects.add_project(w, "");
+                self.project_sel[w] = idx;
+                self.save_projects();
+                self.status = i18n::trf("project.created", &[("n", &(w + 1).to_string())]);
+            }
+            Command::ProjectAddFiles(n) => {
+                let w = (n as usize).min(2);
+                self.project_add_files(w);
+            }
+            Command::ProjectOpenAll(n) => {
+                let w = (n as usize).min(2);
+                let files = self.projects.all_files(w);
+                let n = files.len();
+                for f in files {
+                    self.open_path(&f);
+                }
+                self.status = i18n::trf("project.opened", &[("n", &n.to_string())]);
+            }
+            Command::ProjectRemove(n) => {
+                let w = (n as usize).min(2);
+                let sel = self.project_sel[w];
+                if self.projects.remove_project(w, sel) {
+                    self.project_sel[w] =
+                        self.project_sel[w].min(self.projects.panel(w).len().saturating_sub(1));
+                    self.save_projects();
+                    self.status = i18n::t("project.removed");
+                }
+            }
+            Command::ProjectRename(n) => {
+                let w = (n as usize).min(2);
+                self.project_rename[w] = true;
+            }
+            Command::ProjectRemoveFile(n) => {
+                let w = (n as usize).min(2);
+                let sel = self.project_sel[w];
+                let fsel = self.project_file_sel[w];
+                if self.projects.remove_file(w, sel, fsel) {
+                    self.save_projects();
+                    self.status = i18n::t("project.file_removed");
+                }
+            }
             Command::TextDirectionRtl => {
                 self.set_text_direction(true);
             }
@@ -5770,6 +6039,28 @@ impl MacPadApp {
                                 cmds,
                                 Command::ToggleMonitoring,
                             );
+                            ui.separator();
+                            item(
+                                ui,
+                                i18n::t("project.panel1"),
+                                "",
+                                cmds,
+                                Command::ProjectPanel(0),
+                            );
+                            item(
+                                ui,
+                                i18n::t("project.panel2"),
+                                "",
+                                cmds,
+                                Command::ProjectPanel(1),
+                            );
+                            item(
+                                ui,
+                                i18n::t("project.panel3"),
+                                "",
+                                cmds,
+                                Command::ProjectPanel(2),
+                            );
                             item(ui, i18n::t("view.post_it"), "", cmds, Command::PostIt);
                             item(
                                 ui,
@@ -6854,6 +7145,7 @@ impl eframe::App for MacPadApp {
         self.status_bar(ctx);
         self.poll_monitors(ctx);
         self.summary_dialog(ctx);
+        self.project_rename_box(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.
@@ -6870,6 +7162,13 @@ impl eframe::App for MacPadApp {
         self.rename_window(ctx);
         self.window_dialog(ctx);
         self.editor_panes(ctx, &mut cmds);
+        // The three Project Panels are drawn before the editor, so they take the
+        // side space the panes then share.
+        for w in 0..3 {
+            if self.show_project[w] {
+                self.project_panel(ctx, w, &mut cmds);
+            }
+        }
         let global = self.global_accelerators(ctx, &mut cmds);
 
         self.show_find_panels(ctx);

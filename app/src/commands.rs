@@ -299,6 +299,20 @@ pub enum Command {
     TextDirectionLtr,
     /// Notepad++'s View > Monitoring (tail -f).
     ToggleMonitoring,
+    /// Notepad++'s View > Project Panel 1/2/3. The payload is the panel, 0..=2.
+    ProjectPanel(u8),
+    /// Add a project to a panel.
+    ProjectNew(u8),
+    /// Add files to the selected project of a panel.
+    ProjectAddFiles(u8),
+    /// Open every file of the selected project.
+    ProjectOpenAll(u8),
+    /// Remove the selected project.
+    ProjectRemove(u8),
+    /// Rename the selected project.
+    ProjectRename(u8),
+    /// Remove the selected file from the selected project.
+    ProjectRemoveFile(u8),
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -487,6 +501,17 @@ impl fmt::Display for Command {
             Self::TextDirectionRtl => "Text Direction RTL",
             Self::TextDirectionLtr => "Text Direction LTR",
             Self::ToggleMonitoring => "Monitoring (tail -f)",
+            Self::ProjectPanel(n) => match n {
+                0 => "Project Panel 1",
+                1 => "Project Panel 2",
+                _ => "Project Panel 3",
+            },
+            Self::ProjectNew(_) => "New Project",
+            Self::ProjectAddFiles(_) => "Add Files to Project",
+            Self::ProjectOpenAll(_) => "Open Project",
+            Self::ProjectRemove(_) => "Remove Project",
+            Self::ProjectRename(_) => "Rename Project",
+            Self::ProjectRemoveFile(_) => "Remove File from Project",
             Self::HashGenerate(a) => match a {
                 0 => "MD5 Generate...",
                 1 => "SHA-1 Generate...",

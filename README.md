@@ -1440,6 +1440,32 @@ Verified live on a 60-line file: enabling monitoring, appending two lines from
 outside, and the view showed line 62 `APPENDED TWO` at the top of the viewport
 with the caret at **Ln 63** and the status bar reading 63 lines.
 
+## Project Panels
+
+**View ▸ Project Panel 1 / 2 / 3** opens the three panels upstream has, each
+holding named projects, each project holding a list of files. Selecting a project
+shows its files; double-clicking a file opens it. The buttons are New, Add Files,
+Open Project, Rename, Remove File, Remove Project.
+
+A project is a **selection, not a directory listing** — that is the whole point of
+the feature, and it shapes the two rules the data model enforces: files keep the
+order they were added in, and adding a file that is already listed does nothing,
+because a duplicate would open a second tab for the same path.
+
+The model is `crates/core/src/projects.rs`, with eleven tests covering the
+ordering, the de-duplication, moving a file between projects and between panels,
+name collisions (`Work` twice becomes `Work` and `Work 2`), and a `toml`
+round-trip. The panels persist to `projects.toml` in the config folder.
+
+One implementation note worth keeping: the panel draws from a **snapshot** of the
+projects and writes back only the selections and the commands. The borrow of
+`self.projects` cannot outlive the closure that draws the panel, and trying to
+mutate the projects while iterating them is the shape that borrow checker refuses.
+
+Verified live: the panel opened as a side panel, the editor pane shrank to make
+room, a new project appeared selected with "No files. Press Add Files.", the
+status bar confirmed, and `projects.toml` on disk contained the panel structure.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

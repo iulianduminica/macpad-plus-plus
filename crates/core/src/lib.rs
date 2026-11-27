@@ -26,6 +26,7 @@ pub mod hash;
 pub mod lineops;
 pub mod mark_styles;
 pub mod pdf;
+pub mod projects;
 pub mod rope;
 pub mod runner;
 pub mod summary;
