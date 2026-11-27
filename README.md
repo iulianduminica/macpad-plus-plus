@@ -1860,6 +1860,21 @@ Verified live with the plugin installed and `load_plugins = true`: the Plugins m
 shows the plugin and its two commands, running one reports **Plugin command ran**,
 and the app is stable at 9,305,088 bytes.
 
+## The 32-bit build
+
+`cargo build --release -p macpad-app --target i686-pc-windows-msvc` produces a
+genuine 32-bit executable: **8.61 MB**, PE machine `0x14C` (i386), and it launches
+and responds.
+
+A 32-bit build is not a courtesy. Notepad++ ships one, and **a plugin is loaded
+into the editor's process** — so a 32-bit plugin can only be hosted by a 32-bit
+editor. Dropping the 32-bit build silently drops support for every 32-bit plugin.
+
+CI builds it on every commit (`windows32` in `.github/workflows/macpad.yml`) and
+**asserts the machine word**. A toolchain misconfiguration that produces an AMD64
+image from an i686 invocation passes `cargo build` and fails that check, which is
+the only reason the check exists.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
