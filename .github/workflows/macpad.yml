@@ -23,6 +23,10 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: The vendored editor sources must be present
+        # The build degrades to a stub when they are missing, so a build can
+        # succeed with the native editor surface silently gone. Fail loudly first.
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check_vendor.ps1
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -150,10 +154,14 @@ jobs:
       # discovering it in a menu.
       - name: Measure the plugins
         run: |
-          $dir = "PowerEditor\Test\UrlDetection\plugins"
+          $dir = "parity\plugins"
           New-Item -ItemType Directory -Path out -Force | Out-Null
           .\target\release\macpad.exe --plugin-report $dir | Out-File -Encoding utf8 out\plugin-matrix.tsv
           Get-Content out\plugin-matrix.tsv
+          if (-not (Select-String -Path out\plugin-matrix.tsv -Pattern 'LuaScript\.dll' -Quiet)) {
+            Write-Error "the vendored plugin was not measured; the matrix is empty"
+            exit 1
+          }
       - name: The plugin MacPad++ ships for self-testing must load
         run: |
           .\target\release\macpad.exe --plugin-report target\release | Tee-Object -FilePath out\self-plugin-matrix.tsv

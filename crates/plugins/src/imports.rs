@@ -356,22 +356,16 @@ mod tests {
     fn the_reader_parses_a_real_windows_dll() {
         // The fixture is a fiction I wrote to match my reading of the spec, and my
         // reading was wrong: Name sits at offset 12, not 0. A fixture can agree
-        // with a broken reader, so this parses a real DLL from this repository.
+        // with a broken reader, so this parses a real DLL. It is vendored under
+        // `parity/` because no fixture of mine can catch that class of bug.
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(|p| p.parent())
-            .map(|root| {
-                root.join("PowerEditor")
-                    .join("Test")
-                    .join("UrlDetection")
-                    .join("plugins")
-                    .join("LuaScript")
-            })
+            .map(|root| root.join("parity").join("plugins").join("LuaScript"))
             .unwrap_or_default();
         let dll = dir.join("LuaScript.dll");
         if !dll.is_file() {
-            // The upstream tree is a checkout, not a dependency of the build.
-            return;
+            panic!("parity/plugins/LuaScript/LuaScript.dll is missing at {dll:?}");
         }
         let imp = read_imports(&dll).expect("a real plugin DLL must parse");
         assert!(!imp.dlls.is_empty(), "a real DLL imports something");

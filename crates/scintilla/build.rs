@@ -87,12 +87,17 @@ fn main() {
     // reads it is an "unexpected cfg condition name" error.
     println!("cargo::rustc-check-cfg=cfg(scintilla_native)");
     let ws = workspace_root();
-    let scintilla = ws.join("scintilla");
-    let lexilla = ws.join("lexilla");
+    let scintilla = ws.join("vendor").join("scintilla");
+    let lexilla = ws.join("vendor").join("lexilla");
     if !scintilla.is_dir() || !lexilla.is_dir() {
-        // The C++ sources are a vendored part of this repository. If they are not
-        // there, the plugin host is simply unavailable; say so once, in a way the
+        // The C++ sources are vendored in `vendor/`. If they are not there, the
+        // native editor surface is simply unavailable; say so once, in a way the
         // build log shows, and let the Rust side compile without it.
+        //
+        // This degrades quietly by design, and that is the hazard: the build
+        // succeeds and a feature is gone. `tools/check_vendor.ps1` fails the CI
+        // build when the tree is missing, so the silent path is only the local
+        // one a contributor takes on purpose.
         println!("cargo:warning=scintilla/ and lexilla/ are not present; building without the native editor surface");
         emit_stub();
         return;
@@ -242,13 +247,12 @@ fn emit_stub() {
     // With no native surface, the Rust side takes the fallback path at run time.
 }
 
-/// The workspace root: the directory that holds `scintilla/` and `macpad/`.
+/// The repository root: the directory holding `vendor/` and `crates/`.
 fn workspace_root() -> PathBuf {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    // crates/scintilla -> macpad -> the repository root
+    // crates/scintilla -> crates -> the repository root
     manifest
         .parent()
-        .and_then(|p| p.parent())
         .and_then(|p| p.parent())
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."))
