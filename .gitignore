@@ -2,6 +2,10 @@
 /target/
 /dist/
 
+# app/build.rs generates this next to the .ico so rc.exe resolves the icon
+# path relatively. It is derived from the .ico, so it is not a source file.
+/app/images/macpad.rc
+
 # Verification screenshots produced by tools/shot.ps1.
 tools/*.png
 

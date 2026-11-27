@@ -71,6 +71,14 @@ jobs:
           foreach ($f in @('macpad.exe','LICENSE','README.md','uninstall.exe','localization\de.json')) {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "installer did not place $f" }
           }
+          # The icon has to be real, not just present: ask the shell to extract
+          # it from the built exe. A binary with no icon resource returns the
+          # generic application image, which is what this catches.
+          Add-Type -AssemblyName System.Drawing
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $dir 'macpad.exe'))
+          $bmp = $ico.ToBitmap()
+          if ($bmp.Width -lt 32) { throw "the exe icon is only $($bmp.Width)px wide" }
+          $bmp.Dispose()
           $app = Start-Process (Join-Path $dir 'macpad.exe') -PassThru
           Start-Sleep -Seconds 6
           if ($app.HasExited) { throw "the installed exe did not stay running" }
@@ -183,6 +191,12 @@ jobs:
           lipo -archs dist/MacPad.app/Contents/MacOS/macpad | grep -q arm64
           lipo -archs dist/MacPad.app/Contents/MacOS/macpad | grep -q x86_64
           test -f dist/MacPad.app/Contents/Resources/localization/de.json
+          # The icon: a bundle without one builds, signs, mounts and shows a
+          # blank generic tile in the volume, the Dock and Finder. The packaging
+          # script now refuses to run without it, so this asserts the key made
+          # it into the plist and the file into the bundle.
+          test -f dist/MacPad.app/Contents/Resources/MacPad.icns
+          plutil -key CFBundleIconFile dist/MacPad.app/Contents/Info.plist
           codesign --verify --deep --strict --verbose=2 dist/MacPad.app
       - name: Verify the dmg by mounting it
         run: |

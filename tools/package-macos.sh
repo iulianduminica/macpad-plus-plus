@@ -45,12 +45,18 @@ else
   lipo -info "$APP/Contents/MacOS/macpad"
 fi
 
-if [ -f "$ROOT/installer/MacPad.icns" ]; then
-  cp "$ROOT/installer/MacPad.icns" "$APP/Contents/Resources/MacPad.icns"
-  ICON_KEY=$'\t<key>CFBundleIconFile</key>\n\t<string>MacPad</string>\n'
-else
-  ICON_KEY=""
+# The icon is required, not optional. A missing asset used to fall through the
+# `if [ -f ]` guard with no icon key at all, which produced a bundle that built,
+# signed and mounted cleanly and showed a blank generic icon in the volume, the
+# Dock and Finder - the one place a user looks first. Regenerate it with
+# tools/make_icon.ps1 and tools/make_icon_files.ps1.
+if [ ! -f "$ROOT/installer/MacPad.icns" ]; then
+  echo "error: $ROOT/installer/MacPad.icns is missing." >&2
+  echo "       build it: powershell -File tools/make_icon_files.ps1" >&2
+  exit 1
 fi
+cp "$ROOT/installer/MacPad.icns" "$APP/Contents/Resources/MacPad.icns"
+ICON_KEY=$'\t<key>CFBundleIconFile</key>\n\t<string>MacPad</string>\n'
 
 # UI dictionaries: the app looks in Contents/Resources/localization.
 if [ -d "$ROOT/localization" ]; then

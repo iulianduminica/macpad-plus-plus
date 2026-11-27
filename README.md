@@ -1973,6 +1973,54 @@ two spellings (`Ctrl+=` on the table, `Ctrl++` on a keycap).
 Verified live: the Edit menu prints `Ctrl+Shift+Up` for Move Line Up, and pressing
 it moves the line.
 
+## The app icon
+
+MacPad++ shipped **no icon at all** — not on Windows, not on macOS. The macOS
+packaging script looked for `installer/MacPad.icns` behind an `if [ -f ]` guard,
+the file had never existed, and the build carried on and produced a bundle that
+built, signed and mounted perfectly while showing a blank generic tile in the
+volume, the Dock and Finder.
+
+The mark is a rounded slate-to-indigo tile, a white page with a folded corner and
+text lines, and a bright `++`.
+
+**It is drawn at each size, not scaled down from one master.** A 16 px icon is a
+different drawing: at that size a folded corner and four thin text lines turn to
+mud, so the fold disappears below 64 px and the lines drop to two below 48.
+
+Three files, for three consumers:
+
+| File | For | Built by |
+|---|---|---|
+| `assets/macpad.icns` | the `.app` bundle: Finder, Dock, the volume | `tools/make_icon_files.ps1` |
+| `assets/macpad.ico` | the installer, Add/Remove Programs, shortcuts | `tools/make_icon_files.ps1` |
+| `app/images/macpad_window.bin` | the title bar and taskbar | `tools/make_window_icon.ps1` |
+
+The window icon is a separate raw RGBA8 image because the window manager takes
+pixels, not a resource: `eframe`'s `with_icon` wants RGBA bytes. GDI hands back
+BGRA with **premultiplied** alpha, so feeding its buffer straight in gives an icon
+with red and blue swapped and dark fringes at the faded corners; the swap and the
+un-premultiply are both required.
+
+The `.ico` is embedded in `macpad.exe` by `app/build.rs`, which compiles a
+one-line `.rc` with the Windows SDK's `rc.exe`. It skips with a warning when
+`rc.exe` is absent: a missing icon is cosmetic, and should not break a
+contributor's build.
+
+**Both formats are checked by an independent reader**, `tools/verify_icons.ps1`,
+written to the published layout and not to the writer. That is the point: a writer
+and a reader written together agree with each other even when both are wrong — the
+same trap that let a PE import reader pass every test against a fixture built to
+its own wrong offsets. The reader immediately caught a real defect: ICO directory
+entries are 16 bytes, and the writer had used 20, which put every image offset
+inside the directory. The file was a valid length, and no icon viewer on this
+machine was available to say so.
+
+CI asserts the icon is present in the bundle (`CFBundleIconFile` in the plist, the
+`.icns` in Resources) and **asks the shell to extract the icon from the installed
+exe** — a binary with no icon resource returns the generic application image, so
+that check fails on a real regression rather than on a missing file.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

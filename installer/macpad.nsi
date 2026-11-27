@@ -9,6 +9,13 @@
 !include "MUI2.nsh"
 !include "x64.nsh"
 
+; The installer's own icon, the Add/Remove Programs entry, and the shortcut that
+; desktop users see. Without these every one of those shows the generic NSIS
+; icon. The .ico carries 16/24/32/48/64/128/256 as PNG payloads, so it stays
+; sharp at every DPI and in every list size.
+!define MUI_ICON "${MACPAD_ROOT}\installer\images\macpad.ico"
+!define MUI_UNICON "${MACPAD_ROOT}\installer\images\macpad.ico"
+
 !ifndef MACPAD_VERSION
   !define MACPAD_VERSION "0.1.0"
 !endif
