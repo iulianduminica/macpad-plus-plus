@@ -1875,6 +1875,31 @@ CI builds it on every commit (`windows32` in `.github/workflows/macpad.yml`) and
 image from an i686 invocation passes `cargo build` and fails that check, which is
 the only reason the check exists.
 
+## Languages: German, French, Simplified Chinese
+
+Three complete locale files: `localization/de.json`, `fr.json`, `zh-CN.json` —
+**674 strings each, the full English table**.
+
+Set `language = "de"` (or `fr`, `zh-CN`) in settings and the whole interface
+changes: menu bar, status bar, dialogs, tray text.
+
+**A locale file that is 90% translated looks finished in a file list and is not.**
+The generator, `tools/make_locale.ps1`, treats a missing key as an error and exits
+non-zero, and writes the full gap list to a file — because console output gets
+truncated, and a partial gap list means another round to learn what is left. It
+also reports **orphan** keys: a translation whose key is misspelled is a string
+that is never shown, which is invisible unless it is counted.
+
+The German file started at 395 of 674. The generator found 168 orphan keys in it —
+translations written against key names that had since been renamed, so they were
+being silently dropped.
+
+Verified live in all three: German shows *Datei, Bearbeiten, Suche, Werkzeuge,
+Ansicht, Kodierung* and *Ze 1, Sp 1 · 1 Zeilen · Gespeichert*; French shows
+*Fichier, Édition, Rechercher, Affichage, Encodage* and *Lg 1, Col 1 · Enregistré*;
+Chinese shows *文件 编辑 搜索 工具 视图 编码* and *行 1，列 1 · 已保存*. Accents and
+CJK glyphs survive the round trip through the JSON.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
