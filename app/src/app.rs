@@ -3443,6 +3443,19 @@ impl MacPadApp {
                     };
                 }
             }
+            Command::SetReadOnlyAll => {
+                for d in self.docs.iter_mut() {
+                    d.read_only = true;
+                }
+                self.status = i18n::t("readonly.all_on");
+            }
+            Command::ClearReadOnlyAll => {
+                for d in self.docs.iter_mut() {
+                    d.read_only = false;
+                }
+                self.status = i18n::t("readonly.all_off");
+            }
+            Command::ToggleSystemReadOnly => self.toggle_system_read_only(),
             Command::IncreaseFontSize => self.set_font_size(self.opts.font_size + 1.0),
             Command::DecreaseFontSize => self.set_font_size((self.opts.font_size - 1.0).max(6.0)),
             Command::ResetFontSize => self.set_font_size(14.0),
@@ -3513,6 +3526,45 @@ impl MacPadApp {
 
     /// Notepad++'s Window > Sort By. The active document follows its tab, and
     /// the split's panes are remapped through the same permutation.
+    /// Notepad++'s "Read-Only Attribute in Windows": this flips the file's own
+    /// read-only attribute on disk, which is a different thing from the editor's
+    /// read-only flag. The attribute is what protects the file from every
+    /// program; the flag only stops this one.
+    fn toggle_system_read_only(&mut self) {
+        let i = self.active;
+        let Some(path) = self.docs.get(i).and_then(|d| d.path.clone()) else {
+            self.status = i18n::t("readonly.no_file");
+            return;
+        };
+        let md = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                self.status = i18n::trf("readonly.failed", &[("e", &e.to_string())]);
+                return;
+            }
+        };
+        let mut perms = md.permissions();
+        let now = !perms.readonly();
+        perms.set_readonly(now);
+        match std::fs::set_permissions(&path, perms) {
+            Ok(()) => {
+                // The editor flag follows the attribute, so the two do not
+                // disagree about a file the user just locked.
+                if let Some(d) = self.docs.get_mut(i) {
+                    d.read_only = now;
+                }
+                self.status = if now {
+                    i18n::t("readonly.attr_on")
+                } else {
+                    i18n::t("readonly.attr_off")
+                };
+            }
+            Err(e) => {
+                self.status = i18n::trf("readonly.failed", &[("e", &e.to_string())]);
+            }
+        }
+    }
+
     fn sort_docs(&mut self, order: crate::commands::DocSort) {
         use crate::commands::DocSort::*;
         use macpad_core::document::{DocSortOrder, doc_sort_key};
@@ -3847,255 +3899,111 @@ impl MacPadApp {
                 });
 
                 ui.menu_button(i18n::t("menu.edit"), |ui| {
-                    item(ui, i18n::t("edit.undo"), "Ctrl+Z", cmds, Command::Undo);
-                    item(ui, i18n::t("edit.redo"), "Ctrl+Y", cmds, Command::Redo);
-                    ui.separator();
-                    item(ui, i18n::t("edit.cut"), "Ctrl+X", cmds, Command::Cut);
-                    item(ui, i18n::t("edit.copy"), "Ctrl+C", cmds, Command::Copy);
-                    item(ui, i18n::t("edit.paste"), "Ctrl+V", cmds, Command::Paste);
-                    item(
-                        ui,
-                        i18n::t("edit.select_all"),
-                        "Ctrl+A",
-                        cmds,
-                        Command::SelectAll,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("edit.duplicate_line"),
-                        "Ctrl+D",
-                        cmds,
-                        Command::DuplicateLine,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.delete_line"),
-                        "Ctrl+L",
-                        cmds,
-                        Command::DeleteLine,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.move_up"),
-                        "Alt+Up",
-                        cmds,
-                        Command::MoveLineUp,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.move_down"),
-                        "Alt+Down",
-                        cmds,
-                        Command::MoveLineDown,
-                    );
-                    item(ui, i18n::t("edit.indent"), "Tab", cmds, Command::Indent);
-                    item(
-                        ui,
-                        i18n::t("edit.outdent"),
-                        "Shift+Tab",
-                        cmds,
-                        Command::Outdent,
-                    );
-                    for (group, key) in [
-                        (crate::linecommands::Group::LineOps, "edit.line_operations"),
-                        (
-                            crate::linecommands::Group::BlankOps,
-                            "edit.blank_operations",
-                        ),
-                        (crate::linecommands::Group::Sort, "edit.sort_lines"),
-                        (crate::linecommands::Group::Case, "edit.convert_case"),
-                        (crate::linecommands::Group::Comment, "edit.comment"),
-                        (crate::linecommands::Group::Insert, "edit.insert"),
-                        (
-                            crate::linecommands::Group::Clipboard,
-                            "edit.copy_to_clipboard",
-                        ),
-                    ] {
-                        ui.menu_button(i18n::t(key), |ui| {
-                            for (i, _) in crate::linecommands::in_group(group) {
-                                let (label, accel) = &line_cmds[i];
-                                item(ui, label.clone(), accel, cmds, Command::LineOp(i as u16));
-                            }
-                        });
-                    }
-                    ui.separator();
-                    item(ui, i18n::t("edit.find"), "Ctrl+F", cmds, Command::Find);
-                    item(
-                        ui,
-                        i18n::t("edit.replace"),
-                        "Ctrl+H",
-                        cmds,
-                        Command::Replace,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.find_in_files"),
-                        "Ctrl+Shift+F",
-                        cmds,
-                        Command::FindInFiles,
-                    );
-                    item(ui, i18n::t("edit.find_next"), "F3", cmds, Command::FindNext);
-                    item(
-                        ui,
-                        i18n::t("edit.find_prev"),
-                        "Shift+F3",
-                        cmds,
-                        Command::FindPrev,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.goto_line"),
-                        "Ctrl+G",
-                        cmds,
-                        Command::GotoLine,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("edit.toggle_bookmark"),
-                        "Ctrl+F2",
-                        cmds,
-                        Command::ToggleBookmark,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.next_bookmark"),
-                        "F2",
-                        cmds,
-                        Command::NextBookmark,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.prev_bookmark"),
-                        "Shift+F2",
-                        cmds,
-                        Command::PrevBookmark,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.complete_word"),
-                        "Ctrl+Enter",
-                        cmds,
-                        Command::WordComplete,
-                    );
-                    item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("caret.below"),
-                        "Alt+Shift+Down",
-                        cmds,
-                        Command::AddCaretBelow,
-                    );
-                    item(
-                        ui,
-                        i18n::t("caret.above"),
-                        "Alt+Shift+Up",
-                        cmds,
-                        Command::AddCaretAbove,
-                    );
-                    item(
-                        ui,
-                        i18n::t("caret.select_all_matches"),
-                        "Ctrl+Shift+D",
-                        cmds,
-                        Command::SelectAllThatMatches,
-                    );
-                    item(
-                        ui,
-                        i18n::t("edit.column_editor"),
-                        "Alt+C",
-                        cmds,
-                        Command::ColumnEditor,
-                    );
-                    item(
-                        ui,
-                        i18n::t("search.mark"),
-                        "Ctrl+M",
-                        cmds,
-                        Command::MarkDialog,
-                    );
-                });
-                // Notepad++'s Search is a top-level menu. It was nested inside
-                // Edit, which compiled fine and hid Find, Replace, Mark and the
-                // Bookmark submenu from the menu bar.
-                ui.menu_button(i18n::t("menu.search"), |ui| {
-                    item(ui, i18n::t("run.title"), "F5", cmds, Command::Run);
-                    item(
-                        ui,
-                        i18n::t("run.silently"),
-                        "Ctrl+Shift+F5",
-                        cmds,
-                        Command::RunSilently,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("find.incremental_menu"),
-                        "Ctrl+Alt+I",
-                        cmds,
-                        Command::IncrementalSearch,
-                    );
-                    ui.separator();
-                    item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
-                    item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
-                    item(
-                        ui,
-                        i18n::t("mark.clear"),
-                        "Ctrl+Shift+K",
-                        cmds,
-                        Command::ClearMarks,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("search.next_mark"),
-                        "F1",
-                        cmds,
-                        Command::NextMark,
-                    );
-                    item(
-                        ui,
-                        i18n::t("search.prev_mark"),
-                        "Shift+F1",
-                        cmds,
-                        Command::PrevMark,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("search.copy_marked"),
-                        "",
-                        cmds,
-                        Command::CopyMarkedLines,
-                    );
-                    item(
-                        ui,
-                        i18n::t("search.cut_marked"),
-                        "",
-                        cmds,
-                        Command::CutMarkedLines,
-                    );
-                    item(
-                        ui,
-                        i18n::t("search.delete_marked"),
-                        "Alt+Shift+R",
-                        cmds,
-                        Command::DeleteMarkedLines,
-                    );
-                    item(
-                        ui,
-                        i18n::t("search.delete_unmarked"),
-                        "Alt+Shift+L",
-                        cmds,
-                        Command::DeleteUnmarkedLines,
-                    );
-                    ui.separator();
-                    // Notepad++ keeps the bookmark commands in their own
-                    // submenu under Search, and the sets are separate: Mark
-                    // is what a search found, Bookmarks is what you chose.
-                    ui.menu_button(i18n::t("bookmark.menu"), |ui| {
+                    menu_body(ui, ctx, |ui| {
+                        item(ui, i18n::t("edit.undo"), "Ctrl+Z", cmds, Command::Undo);
+                        item(ui, i18n::t("edit.redo"), "Ctrl+Y", cmds, Command::Redo);
+                        ui.separator();
+                        item(ui, i18n::t("edit.cut"), "Ctrl+X", cmds, Command::Cut);
+                        item(ui, i18n::t("edit.copy"), "Ctrl+C", cmds, Command::Copy);
+                        item(ui, i18n::t("edit.paste"), "Ctrl+V", cmds, Command::Paste);
+                        item(
+                            ui,
+                            i18n::t("edit.select_all"),
+                            "Ctrl+A",
+                            cmds,
+                            Command::SelectAll,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("edit.duplicate_line"),
+                            "Ctrl+D",
+                            cmds,
+                            Command::DuplicateLine,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.delete_line"),
+                            "Ctrl+L",
+                            cmds,
+                            Command::DeleteLine,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.move_up"),
+                            "Alt+Up",
+                            cmds,
+                            Command::MoveLineUp,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.move_down"),
+                            "Alt+Down",
+                            cmds,
+                            Command::MoveLineDown,
+                        );
+                        item(ui, i18n::t("edit.indent"), "Tab", cmds, Command::Indent);
+                        item(
+                            ui,
+                            i18n::t("edit.outdent"),
+                            "Shift+Tab",
+                            cmds,
+                            Command::Outdent,
+                        );
+                        for (group, key) in [
+                            (crate::linecommands::Group::LineOps, "edit.line_operations"),
+                            (
+                                crate::linecommands::Group::BlankOps,
+                                "edit.blank_operations",
+                            ),
+                            (crate::linecommands::Group::Sort, "edit.sort_lines"),
+                            (crate::linecommands::Group::Case, "edit.convert_case"),
+                            (crate::linecommands::Group::Comment, "edit.comment"),
+                            (crate::linecommands::Group::Insert, "edit.insert"),
+                            (
+                                crate::linecommands::Group::Clipboard,
+                                "edit.copy_to_clipboard",
+                            ),
+                        ] {
+                            ui.menu_button(i18n::t(key), |ui| {
+                                for (i, _) in crate::linecommands::in_group(group) {
+                                    let (label, accel) = &line_cmds[i];
+                                    item(ui, label.clone(), accel, cmds, Command::LineOp(i as u16));
+                                }
+                            });
+                        }
+                        ui.separator();
+                        item(ui, i18n::t("edit.find"), "Ctrl+F", cmds, Command::Find);
+                        item(
+                            ui,
+                            i18n::t("edit.replace"),
+                            "Ctrl+H",
+                            cmds,
+                            Command::Replace,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.find_in_files"),
+                            "Ctrl+Shift+F",
+                            cmds,
+                            Command::FindInFiles,
+                        );
+                        item(ui, i18n::t("edit.find_next"), "F3", cmds, Command::FindNext);
+                        item(
+                            ui,
+                            i18n::t("edit.find_prev"),
+                            "Shift+F3",
+                            cmds,
+                            Command::FindPrev,
+                        );
+                        item(
+                            ui,
+                            i18n::t("edit.goto_line"),
+                            "Ctrl+G",
+                            cmds,
+                            Command::GotoLine,
+                        );
+                        ui.separator();
                         item(
                             ui,
                             i18n::t("edit.toggle_bookmark"),
@@ -4119,118 +4027,298 @@ impl MacPadApp {
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.clear"),
-                            "",
+                            i18n::t("edit.complete_word"),
+                            "Ctrl+Enter",
                             cmds,
-                            Command::ClearBookmarks,
+                            Command::WordComplete,
+                        );
+                        item(ui, i18n::t("edit.call_tip"), "F4", cmds, Command::CallTip);
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("caret.below"),
+                            "Alt+Shift+Down",
+                            cmds,
+                            Command::AddCaretBelow,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.copy"),
-                            "",
+                            i18n::t("caret.above"),
+                            "Alt+Shift+Up",
                             cmds,
-                            Command::CopyBookmarkedLines,
+                            Command::AddCaretAbove,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.cut"),
-                            "",
+                            i18n::t("caret.select_all_matches"),
+                            "Ctrl+Shift+D",
                             cmds,
-                            Command::CutBookmarkedLines,
+                            Command::SelectAllThatMatches,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.paste"),
-                            "",
+                            i18n::t("edit.column_editor"),
+                            "Alt+C",
                             cmds,
-                            Command::PasteToBookmarkedLines,
+                            Command::ColumnEditor,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.remove"),
+                            i18n::t("search.mark"),
+                            "Ctrl+M",
+                            cmds,
+                            Command::MarkDialog,
+                        );
+                        // Notepad++'s four read-only commands, in its order. The
+                        // editor flag and the file's attribute on disk are different
+                        // things and the menu says so.
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("readonly.current"),
                             "",
                             cmds,
-                            Command::RemoveBookmarkedLines,
+                            Command::ToggleReadOnly,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.remove_unmarked"),
+                            i18n::t("readonly.all_on_item"),
                             "",
                             cmds,
-                            Command::RemoveUnbookmarkedLines,
+                            Command::SetReadOnlyAll,
                         );
                         item(
                             ui,
-                            i18n::t("bookmark.inverse"),
+                            i18n::t("readonly.all_off_item"),
                             "",
                             cmds,
-                            Command::InverseBookmarks,
+                            Command::ClearReadOnlyAll,
+                        );
+                        item(
+                            ui,
+                            i18n::t("readonly.attr"),
+                            "",
+                            cmds,
+                            Command::ToggleSystemReadOnly,
                         );
                     });
-                    ui.menu_button(i18n::t("change.menu"), |ui| {
+                });
+                // Notepad++'s Search is a top-level menu. It was nested inside
+                // Edit, which compiled fine and hid Find, Replace, Mark and the
+                // Bookmark submenu from the menu bar.
+                ui.menu_button(i18n::t("menu.search"), |ui| {
+                    menu_body(ui, ctx, |ui| {
+                        item(ui, i18n::t("run.title"), "F5", cmds, Command::Run);
                         item(
                             ui,
-                            i18n::t("change.next"),
-                            "F6",
+                            i18n::t("run.silently"),
+                            "Ctrl+Shift+F5",
                             cmds,
-                            Command::GotoNextChange,
+                            Command::RunSilently,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("find.incremental_menu"),
+                            "Ctrl+Alt+I",
+                            cmds,
+                            Command::IncrementalSearch,
+                        );
+                        ui.separator();
+                        item(ui, i18n::t("mark.all"), "Enter", cmds, Command::MarkAll);
+                        item(ui, i18n::t("mark.inverse"), "", cmds, Command::InverseMarks);
+                        item(
+                            ui,
+                            i18n::t("mark.clear"),
+                            "Ctrl+Shift+K",
+                            cmds,
+                            Command::ClearMarks,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("search.next_mark"),
+                            "F1",
+                            cmds,
+                            Command::NextMark,
                         );
                         item(
                             ui,
-                            i18n::t("change.prev"),
-                            "Shift+F6",
+                            i18n::t("search.prev_mark"),
+                            "Shift+F1",
                             cmds,
-                            Command::GotoPrevChange,
+                            Command::PrevMark,
                         );
+                        ui.separator();
                         item(
                             ui,
-                            i18n::t("change.clear"),
+                            i18n::t("search.copy_marked"),
                             "",
                             cmds,
-                            Command::ClearChangeHistory,
+                            Command::CopyMarkedLines,
                         );
-                    });
-                    // Notepad++'s five mark styles. Each submenu is one command
-                    // across five slots, so the loop is the whole feature's
-                    // surface and the slot count cannot drift from the core.
-                    ui.separator();
-                    for (key, make) in [
-                        (
-                            "style.menu_all",
-                            (|s| Command::StyleAll(s)) as fn(usize) -> Command,
-                        ),
-                        ("style.menu_one", |s| Command::StyleOne(s)),
-                        ("style.menu_up", |s| Command::JumpUpStyle(s)),
-                        ("style.menu_down", |s| Command::JumpDownStyle(s)),
-                    ] {
-                        ui.menu_button(i18n::t(key), |ui| {
+                        item(
+                            ui,
+                            i18n::t("search.cut_marked"),
+                            "",
+                            cmds,
+                            Command::CutMarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.delete_marked"),
+                            "Alt+Shift+R",
+                            cmds,
+                            Command::DeleteMarkedLines,
+                        );
+                        item(
+                            ui,
+                            i18n::t("search.delete_unmarked"),
+                            "Alt+Shift+L",
+                            cmds,
+                            Command::DeleteUnmarkedLines,
+                        );
+                        ui.separator();
+                        // Notepad++ keeps the bookmark commands in their own
+                        // submenu under Search, and the sets are separate: Mark
+                        // is what a search found, Bookmarks is what you chose.
+                        ui.menu_button(i18n::t("bookmark.menu"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("edit.toggle_bookmark"),
+                                "Ctrl+F2",
+                                cmds,
+                                Command::ToggleBookmark,
+                            );
+                            item(
+                                ui,
+                                i18n::t("edit.next_bookmark"),
+                                "F2",
+                                cmds,
+                                Command::NextBookmark,
+                            );
+                            item(
+                                ui,
+                                i18n::t("edit.prev_bookmark"),
+                                "Shift+F2",
+                                cmds,
+                                Command::PrevBookmark,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.clear"),
+                                "",
+                                cmds,
+                                Command::ClearBookmarks,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.copy"),
+                                "",
+                                cmds,
+                                Command::CopyBookmarkedLines,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.cut"),
+                                "",
+                                cmds,
+                                Command::CutBookmarkedLines,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.paste"),
+                                "",
+                                cmds,
+                                Command::PasteToBookmarkedLines,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.remove"),
+                                "",
+                                cmds,
+                                Command::RemoveBookmarkedLines,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.remove_unmarked"),
+                                "",
+                                cmds,
+                                Command::RemoveUnbookmarkedLines,
+                            );
+                            item(
+                                ui,
+                                i18n::t("bookmark.inverse"),
+                                "",
+                                cmds,
+                                Command::InverseBookmarks,
+                            );
+                        });
+                        ui.menu_button(i18n::t("change.menu"), |ui| {
+                            item(
+                                ui,
+                                i18n::t("change.next"),
+                                "F6",
+                                cmds,
+                                Command::GotoNextChange,
+                            );
+                            item(
+                                ui,
+                                i18n::t("change.prev"),
+                                "Shift+F6",
+                                cmds,
+                                Command::GotoPrevChange,
+                            );
+                            item(
+                                ui,
+                                i18n::t("change.clear"),
+                                "",
+                                cmds,
+                                Command::ClearChangeHistory,
+                            );
+                        });
+                        // Notepad++'s five mark styles. Each submenu is one command
+                        // across five slots, so the loop is the whole feature's
+                        // surface and the slot count cannot drift from the core.
+                        ui.separator();
+                        for (key, make) in [
+                            (
+                                "style.menu_all",
+                                (|s| Command::StyleAll(s)) as fn(usize) -> Command,
+                            ),
+                            ("style.menu_one", |s| Command::StyleOne(s)),
+                            ("style.menu_up", |s| Command::JumpUpStyle(s)),
+                            ("style.menu_down", |s| Command::JumpDownStyle(s)),
+                        ] {
+                            ui.menu_button(i18n::t(key), |ui| {
+                                for slot in 0..macpad_core::mark_styles::SLOTS {
+                                    let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
+                                    item(ui, name, "", cmds, make(slot));
+                                }
+                            });
+                        }
+                        ui.menu_button(i18n::t("style.menu_clear"), |ui| {
                             for slot in 0..macpad_core::mark_styles::SLOTS {
                                 let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
-                                item(ui, name, "", cmds, make(slot));
+                                item(ui, name, "", cmds, Command::ClearStyle(slot));
                             }
+                            ui.separator();
+                            item(ui, i18n::t("style.all"), "", cmds, Command::ClearAllStyles);
                         });
-                    }
-                    ui.menu_button(i18n::t("style.menu_clear"), |ui| {
-                        for slot in 0..macpad_core::mark_styles::SLOTS {
-                            let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
-                            item(ui, name, "", cmds, Command::ClearStyle(slot));
-                        }
-                        ui.separator();
-                        item(ui, i18n::t("style.all"), "", cmds, Command::ClearAllStyles);
-                    });
-                    ui.menu_button(i18n::t("style.menu_copy"), |ui| {
-                        for slot in 0..macpad_core::mark_styles::SLOTS {
-                            let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
-                            item(ui, name, "", cmds, Command::CopyStyledText(slot));
-                        }
-                        ui.separator();
-                        item(
-                            ui,
-                            i18n::t("style.copy_all"),
-                            "",
-                            cmds,
-                            Command::CopyStyledTextAll,
-                        );
+                        ui.menu_button(i18n::t("style.menu_copy"), |ui| {
+                            for slot in 0..macpad_core::mark_styles::SLOTS {
+                                let name = i18n::t(format!("style.slot{}", slot + 1).as_str());
+                                item(ui, name, "", cmds, Command::CopyStyledText(slot));
+                            }
+                            ui.separator();
+                            item(
+                                ui,
+                                i18n::t("style.copy_all"),
+                                "",
+                                cmds,
+                                Command::CopyStyledTextAll,
+                            );
+                        });
                     });
                 });
 
@@ -4353,153 +4441,155 @@ impl MacPadApp {
                 });
 
                 ui.menu_button(i18n::t("menu.view"), |ui| {
-                    item(
-                        ui,
-                        i18n::t("view.sync_scroll"),
-                        "",
-                        cmds,
-                        Command::ToggleSyncScroll,
-                    );
-                    item(
-                        ui,
-                        i18n::t("bracket.goto"),
-                        "Ctrl+B",
-                        cmds,
-                        Command::GotoMatchingBracket,
-                    );
-                    // The command owns the flip, so these are plain items with
-                    // a mark: a bound checkbox would flip it and the command
-                    // would flip it straight back.
-                    if ui
-                        .button(egui::RichText::new(i18n::t("bracket.guides")))
-                        .clicked()
-                    {
-                        cmds.push(Command::ToggleIndentGuides);
-                    }
-                    if ui
-                        .button(egui::RichText::new(i18n::t("bracket.match")))
-                        .clicked()
-                    {
-                        cmds.push(Command::ToggleMatchBrackets);
-                    }
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("view.function_list"),
-                        "Ctrl+Alt+F",
-                        cmds,
-                        Command::ToggleFunctionList,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.doc_map"),
-                        "Ctrl+Alt+M",
-                        cmds,
-                        Command::ToggleDocMap,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("view.toggle_fold"),
-                        "Ctrl+Alt+L",
-                        cmds,
-                        Command::ToggleFold,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.fold_all"),
-                        "Ctrl+Alt+Shift+K",
-                        cmds,
-                        Command::FoldAll,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.unfold_all"),
-                        "Ctrl+Alt+Shift+J",
-                        cmds,
-                        Command::UnfoldAll,
-                    );
-                    ui.separator();
-                    let mut wrap = self.opts.wrap;
-                    ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));
-                    if wrap != self.opts.wrap {
-                        cmds.push(Command::ToggleWrap);
-                    }
-                    let mut numbers = self.opts.show_line_numbers;
-                    ui.checkbox(&mut numbers, i18n::t("view.line_numbers"));
-                    if numbers != self.opts.show_line_numbers {
-                        cmds.push(Command::ToggleLineNumbers);
-                    }
-                    let read_only = self
-                        .docs
-                        .get(self.active)
-                        .map(|d| d.read_only)
-                        .unwrap_or(false);
-                    if ui
-                        .selectable_label(read_only, i18n::t("view.read_only"))
-                        .on_hover_text(i18n::t("tip.read_only"))
-                        .clicked()
-                    {
-                        cmds.push(Command::ToggleReadOnly);
-                    }
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("view.font_increase"),
-                        "Ctrl++",
-                        cmds,
-                        Command::IncreaseFontSize,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.font_decrease"),
-                        "Ctrl+-",
-                        cmds,
-                        Command::DecreaseFontSize,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.font_reset"),
-                        "Ctrl+0",
-                        cmds,
-                        Command::ResetFontSize,
-                    );
-                    ui.separator();
-                    item(
-                        ui,
-                        i18n::t("view.split_vertical"),
-                        "Ctrl+Shift+Right",
-                        cmds,
-                        Command::SplitVertical,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.split_horizontal"),
-                        "Ctrl+Shift+Down",
-                        cmds,
-                        Command::SplitHorizontal,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.move_to_other"),
-                        "Ctrl+Alt+Right",
-                        cmds,
-                        Command::MoveToOtherView,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.close_other"),
-                        "",
-                        cmds,
-                        Command::CloseOtherView,
-                    );
-                    item(
-                        ui,
-                        i18n::t("view.switch_pane"),
-                        "Ctrl+Tab",
-                        cmds,
-                        Command::FocusOtherPane,
-                    );
+                    menu_body(ui, ctx, |ui| {
+                        item(
+                            ui,
+                            i18n::t("view.sync_scroll"),
+                            "",
+                            cmds,
+                            Command::ToggleSyncScroll,
+                        );
+                        item(
+                            ui,
+                            i18n::t("bracket.goto"),
+                            "Ctrl+B",
+                            cmds,
+                            Command::GotoMatchingBracket,
+                        );
+                        // The command owns the flip, so these are plain items with
+                        // a mark: a bound checkbox would flip it and the command
+                        // would flip it straight back.
+                        if ui
+                            .button(egui::RichText::new(i18n::t("bracket.guides")))
+                            .clicked()
+                        {
+                            cmds.push(Command::ToggleIndentGuides);
+                        }
+                        if ui
+                            .button(egui::RichText::new(i18n::t("bracket.match")))
+                            .clicked()
+                        {
+                            cmds.push(Command::ToggleMatchBrackets);
+                        }
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("view.function_list"),
+                            "Ctrl+Alt+F",
+                            cmds,
+                            Command::ToggleFunctionList,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.doc_map"),
+                            "Ctrl+Alt+M",
+                            cmds,
+                            Command::ToggleDocMap,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("view.toggle_fold"),
+                            "Ctrl+Alt+L",
+                            cmds,
+                            Command::ToggleFold,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.fold_all"),
+                            "Ctrl+Alt+Shift+K",
+                            cmds,
+                            Command::FoldAll,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.unfold_all"),
+                            "Ctrl+Alt+Shift+J",
+                            cmds,
+                            Command::UnfoldAll,
+                        );
+                        ui.separator();
+                        let mut wrap = self.opts.wrap;
+                        ui.checkbox(&mut wrap, i18n::t("view.word_wrap"));
+                        if wrap != self.opts.wrap {
+                            cmds.push(Command::ToggleWrap);
+                        }
+                        let mut numbers = self.opts.show_line_numbers;
+                        ui.checkbox(&mut numbers, i18n::t("view.line_numbers"));
+                        if numbers != self.opts.show_line_numbers {
+                            cmds.push(Command::ToggleLineNumbers);
+                        }
+                        let read_only = self
+                            .docs
+                            .get(self.active)
+                            .map(|d| d.read_only)
+                            .unwrap_or(false);
+                        if ui
+                            .selectable_label(read_only, i18n::t("view.read_only"))
+                            .on_hover_text(i18n::t("tip.read_only"))
+                            .clicked()
+                        {
+                            cmds.push(Command::ToggleReadOnly);
+                        }
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("view.font_increase"),
+                            "Ctrl++",
+                            cmds,
+                            Command::IncreaseFontSize,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.font_decrease"),
+                            "Ctrl+-",
+                            cmds,
+                            Command::DecreaseFontSize,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.font_reset"),
+                            "Ctrl+0",
+                            cmds,
+                            Command::ResetFontSize,
+                        );
+                        ui.separator();
+                        item(
+                            ui,
+                            i18n::t("view.split_vertical"),
+                            "Ctrl+Shift+Right",
+                            cmds,
+                            Command::SplitVertical,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.split_horizontal"),
+                            "Ctrl+Shift+Down",
+                            cmds,
+                            Command::SplitHorizontal,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.move_to_other"),
+                            "Ctrl+Alt+Right",
+                            cmds,
+                            Command::MoveToOtherView,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.close_other"),
+                            "",
+                            cmds,
+                            Command::CloseOtherView,
+                        );
+                        item(
+                            ui,
+                            i18n::t("view.switch_pane"),
+                            "Ctrl+Tab",
+                            cmds,
+                            Command::FocusOtherPane,
+                        );
+                    });
                 });
 
                 ui.menu_button(i18n::t("menu.language"), |ui| {
@@ -5311,6 +5401,23 @@ impl PaneOutcome {
 }
 
 /// A menu row with a shortcut hint on the right.
+/// A menu's contents, bounded by the screen.
+///
+/// egui lets a long menu run past the bottom of the window. The Edit, View and
+/// Language menus are all taller than the window at a normal size, which hides
+/// their last items with no way to reach them - the read-only group at the foot
+/// of the Edit menu was unreachable this way. A scroll area capped at the space
+/// that is left turns that into a scrollable menu, which is what every native
+/// menu bar does.
+fn menu_body<R>(ui: &mut Ui, ctx: &egui::Context, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let top = ui.cursor().top();
+    let h = (ctx.screen_rect().height() - top - 12.0).max(120.0);
+    egui::ScrollArea::vertical()
+        .max_height(h)
+        .show(ui, add)
+        .inner
+}
+
 fn item(ui: &mut Ui, label: String, shortcut: &str, cmds: &mut Vec<Command>, cmd: Command) {
     let text = if shortcut.is_empty() {
         RichText::new(label)

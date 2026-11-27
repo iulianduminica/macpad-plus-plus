@@ -222,6 +222,11 @@ pub enum Command {
     ToggleWrap,
     ToggleLineNumbers,
     ToggleReadOnly,
+    /// The other three of Notepad++'s four read-only commands: all documents at
+    /// once, and the file's own attribute on disk.
+    SetReadOnlyAll,
+    ClearReadOnlyAll,
+    ToggleSystemReadOnly,
     IncreaseFontSize,
     DecreaseFontSize,
     ResetFontSize,
@@ -359,7 +364,10 @@ impl fmt::Display for Command {
             Self::FocusOtherPane => "Switch Pane",
             Self::ToggleWrap => "Toggle Word Wrap",
             Self::ToggleLineNumbers => "Toggle Line Numbers",
-            Self::ToggleReadOnly => "Toggle Read Only",
+            Self::ToggleReadOnly => "Read-Only on Current Document",
+            Self::SetReadOnlyAll => "Read-Only for All Documents",
+            Self::ClearReadOnlyAll => "Clear Read-Only for All Documents",
+            Self::ToggleSystemReadOnly => "Read-Only Attribute in Windows",
             Self::IncreaseFontSize => "Increase Font Size",
             Self::DecreaseFontSize => "Decrease Font Size",
             Self::ResetFontSize => "Reset Font Size",

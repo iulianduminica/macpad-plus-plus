@@ -662,6 +662,22 @@ const ENGLISH: &[(&str, &str)] = &[
     ("status.modified", "Modified"),
     ("status.saved", "Saved"),
     ("status.read_only", "Read Only"),
+    ("readonly.current", "Read-Only on Current Document"),
+    ("readonly.all_on_item", "Read-Only for All Documents"),
+    ("readonly.all_off_item", "Clear Read-Only for All Documents"),
+    ("readonly.attr", "Read-Only Attribute in Windows"),
+    ("readonly.all_on", "All documents are read-only."),
+    ("readonly.all_off", "No document is read-only."),
+    (
+        "readonly.no_file",
+        "An unsaved buffer has no file attribute to change.",
+    ),
+    ("readonly.attr_on", "The file is read-only on disk."),
+    ("readonly.attr_off", "The file is writable on disk."),
+    (
+        "readonly.failed",
+        "Could not change the file attribute: {e}",
+    ),
     ("status.plain_text", "Plain Text"),
     ("dlg.exit_title", "Unsaved changes"),
     (

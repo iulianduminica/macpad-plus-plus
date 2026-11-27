@@ -937,15 +937,46 @@ The engine is `macpad_core::mark_styles`:
   under the caret** — in that order, so the command works with the Mark dialog
   open, closed, and neither.
 
-**Verification, stated honestly.** 30 tests cover the engine and the document
-integration: style all, style one, clear per slot, jump with wrapping, copy,
-and the shift rules. The menu renders all six submenus with 1st–5th, confirmed
-on screen. **The live end-to-end styling is still not proven in the harness.**
-The menu-click fall-through that blocked it is fixed (see **Known gaps**), the
-selection now survives the walk through the submenus, and the click on "1st"
-still does not produce a tint — the last click appears to land in the submenu
-region without activating the item. This is a harness problem, not a known
-product problem, and it is the one item-3 claim I cannot make.
+**Verification.** 30 tests cover the engine and the document integration: style
+all, style one, clear per slot, jump with wrapping, copy, and the shift rules.
+Live: with the Find pattern set to `alpha`, Style All painted all four
+occurrences across two lines and left `beta` and `gamma` alone — whole-word
+matching doing its job — with the status bar reading "Styled every occurrence."
+
+The first live attempt failed, and the reason is worth recording because it was
+not the product: the app loads its user bindings from **`shortcuts.toml`**, and
+the harness wrote `keymap.toml`. The app read nothing, silently, and the chord
+did not fire. A config file whose name you have to remember is a trap for the
+user too, which is why the Shortcut Mapper writes it.
+
+## Read-only, all four ways
+
+**Edit ▸ Read-Only on Current Document / Read-Only for All Documents / Clear
+Read-Only for All Documents / Read-Only Attribute in Windows** — Notepad++'s
+four, in its order.
+
+The last one is the interesting one and it is **not the same feature** as the
+first three. The editor's read-only flag stops *this program* from changing the
+buffer. The file's read-only attribute is a Windows file attribute that stops
+*every* program from writing the file. They can disagree, and a menu that offers
+only one of them is offering half a feature. Toggling the attribute also moves
+the editor flag to match, so the two do not contradict each other about a file
+the user just locked. An unsaved buffer has no attribute to change, and says so.
+
+Verified live: binding the command through the app's own Shortcut Mapper file
+and pressing the chord took the file from `IsReadOnly = False` to
+`IsReadOnly = True` on disk.
+
+## Long menus now fit the window
+
+The Edit, View and Search menus are all taller than the window at a normal size,
+and egui let them run off the bottom — the last items were unreachable, with no
+scrollbar and no way to see that anything was missing. The read-only group at
+the foot of the Edit menu was hidden this way.
+
+Menu bodies are now wrapped in a scroll area capped at the space left below the
+menu bar, which is what a native menu bar does. Verified live: the Edit menu
+opens inside the window and scrolls to its last item.
 
 ## The Search Results window and the Window menu
 
