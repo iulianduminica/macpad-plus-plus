@@ -1761,6 +1761,27 @@ plugin edit, sets the rope, which pushes again.
 The crate is built and tested; it is not yet linked into the app, so the executable
 is unchanged at 9.29 MB.
 
+## The plugin host, end to end
+
+The proof is a plugin MacPad++ writes itself. `crates/plugins/test-plugin` is a
+`cdylib` that exports the two MSVC-decorated entry points Notepad++ looks for,
+built into `macpad_test_plugin.dll` (100 KB). Drop it in
+`%APPDATA%\MacPad++\plugins`, turn `load_plugins` on, and:
+
+- the **Plugins** menu appears, with the plugin's name and its commands, read out
+  of the `NbFuncItem` the handshake returned
+- choosing a command runs the plugin's native code, and the status bar says
+  **Plugin command ran**
+- **Plugin Compatibility...** reads the same DLL's import table
+
+The entry points are the decorated C++ names (`?setInfoCallback@@YAXU_NppPlugin_@@Z`
+and `?getInfoCallback@@YAXPAUNbFuncItem_@@Z`), with the plain C names accepted as a
+fallback, because that is what Notepad++ does and plugins are split between the two.
+
+**Loading is off by default.** A plugin is arbitrary native code in the editor's
+process; it can crash it. Notepad++ makes the same trade, and so does MacPad++,
+behind a setting.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
