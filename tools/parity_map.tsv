@@ -142,7 +142,7 @@ IDM_FILE_SAVEALL	impl	SaveAll
 IDM_FILE_SAVEAS	impl	SaveAs	
 IDM_FILE_SAVECOPYAS	impl	SaveCopyAs	
 IDM_FILE_SAVESESSION	impl	SaveSession	
-IDM_FOCUS_ON_FOUND_RESULTS	gap		Focus the search results window. MacPad++ reports Find in Files results in a panel with no focus command.
+IDM_FOCUS_ON_FOUND_RESULTS	impl	FocusResultsWindow	Closed by the parity audit.
 IDM_FORMAT_ANSI	impl	EncodeAnsi	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
 IDM_FORMAT_AS_UTF_8	impl	EncodeUtf8	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
 IDM_FORMAT_UTF_8	impl	EncodeUtf8Bom	Closed by the parity audit: reinterpret the file bytes, distinct from Convert to X.
@@ -170,8 +170,8 @@ IDM_SEARCH_FINDNEXT	impl	FindNext
 IDM_SEARCH_FINDPREV	impl	FindPrev	
 IDM_SEARCH_GOTOLINE	impl	GotoLine	
 IDM_SEARCH_GOTOMATCHINGBRACE	impl	GotoMatchingBracket	
-IDM_SEARCH_GOTONEXTFOUND	gap		Jump to the next entry in the Find in Files result list. MacPad++ shows the results in a panel with no navigation command.
-IDM_SEARCH_GOTOPREVFOUND	gap		Jump to the previous entry in the Find in Files result list.
+IDM_SEARCH_GOTONEXTFOUND	impl	GotoNextFound	Closed by the parity audit.
+IDM_SEARCH_GOTOPREVFOUND	impl	GotoPrevFound	Closed by the parity audit.
 IDM_SEARCH_MARK	impl	MarkDialog	
 IDM_SEARCH_REPLACE	impl	Replace	
 IDM_SEARCH_SELECTMATCHINGBRACES	impl	SelectInBetween	

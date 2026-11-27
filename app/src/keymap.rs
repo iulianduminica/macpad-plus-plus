@@ -425,6 +425,9 @@ pub fn command_id(cmd: Command) -> &'static str {
         SelectInBetween => "select_inbetween",
         RedactSelection => "redact_selection",
         SearchOnInternet => "search_on_internet",
+        GotoNextFound => "goto_next_found",
+        GotoPrevFound => "goto_prev_found",
+        FocusResultsWindow => "focus_results_window",
         ChangeSearchEngine => "change_search_engine",
         OpenSelectedFile => "open_selected_file",
         OpenSelectedFolder => "open_selected_folder",
@@ -702,6 +705,9 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         SelectInBetween,
         RedactSelection,
         SearchOnInternet,
+        GotoNextFound,
+        GotoPrevFound,
+        FocusResultsWindow,
         OpenSelectedFile,
         OpenSelectedFolder,
         RedactSelectionRound,
@@ -875,6 +881,10 @@ impl Keymap {
         // Upstream's Function Parameters Next/Previous Hint: Alt+Down and Alt+Up.
         ins(false, true, false, ArrowDown, Command::CallTipNext);
         ins(false, true, false, ArrowUp, Command::CallTipPrev);
+        // Notepad++'s Search > Goto Next / Goto Previous Found: F7 walks the
+        // Find in Files result list.
+        ins(false, false, false, F7, Command::GotoNextFound);
+        ins(false, false, true, F7, Command::GotoPrevFound);
         // Notepad++'s View > Tab navigation.
         ins(true, false, true, Home, Command::FirstTab);
         ins(true, false, true, End, Command::LastTab);
@@ -1296,11 +1306,13 @@ mod tests {
     #[test]
     fn binding_a_chord_moves_the_command_off_its_old_one() {
         // The mapper shows one row per command, so a command has one
-        // accelerator: rebinding Find Next from F3 to F7 leaves F3 free.
+        // accelerator: rebinding Find Next from F3 to F10 leaves F3 free.
+        // F10 is chosen because it is unbound by default; F7 is not, and a test
+        // that binds over a live default measures the displacement, not the move.
         let mut k = Keymap::defaults();
         let old = accel_for(&k, Command::FindNext).unwrap();
         assert_eq!(old.format(), "F3");
-        let fresh = Accel::new(false, false, false, Key::F7);
+        let fresh = Accel::new(false, false, false, Key::F10);
         k.clear(&old);
         assert_eq!(k.set(fresh, Command::FindNext), None);
         assert_eq!(k.get(&fresh), Some(Command::FindNext));
@@ -1551,4 +1563,17 @@ mod tests {
             bad.join("\n")
         );
     }
+}
+
+#[test]
+fn f7_walks_the_search_results_list() {
+    // Notepad++ binds Goto Next / Goto Previous Found to F7 and Shift+F7.
+    // The pair must not collide with anything else, and Shift must select
+    // the reverse direction rather than being ignored.
+    let k = Keymap::defaults();
+    let fwd = k.get(&Accel::new(false, false, false, Key::F7));
+    let back = k.get(&Accel::new(false, false, true, Key::F7));
+    assert_eq!(fwd, Some(Command::GotoNextFound));
+    assert_eq!(back, Some(Command::GotoPrevFound));
+    assert_ne!(fwd, back, "Shift must reverse the direction");
 }

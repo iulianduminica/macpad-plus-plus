@@ -57,6 +57,10 @@ pub struct FindState {
     /// the matching line underneath it, so a long line is not cut off.
     pub results_two_lines: bool,
     pub results: Vec<FileMatch>,
+    /// Which result "Goto Next / Goto Previous Found" is on. Notepad++'s Search
+    /// Results window is navigated from the keyboard as well as the mouse, and
+    /// the current entry is marked so the position is visible.
+    pub result_index: usize,
     pub scanning: bool,
     pub scanned_files: usize,
     pub rx: Option<Receiver<ScanEvent>>,
@@ -117,6 +121,7 @@ impl Default for FindState {
             show_results: false,
             results_two_lines: false,
             results: Vec::new(),
+            result_index: 0,
             scanning: false,
             scanned_files: 0,
             rx: None,
@@ -1004,8 +1009,10 @@ impl MacPadApp {
                 ui.separator();
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
+                    .id_salt("find_results_list")
                     .show(ui, |ui| {
                         for (i, hit) in self.find.results.iter().enumerate() {
+                            let current = i == self.find.result_index;
                             let name = hit
                                 .path
                                 .file_name()
@@ -1024,19 +1031,20 @@ impl MacPadApp {
                                     )
                                     .on_hover_text(hit.path.display().to_string());
                                 let row2 = ui
-                                    .selectable_label(false, RichText::new(body).monospace())
+                                    .selectable_label(current, RichText::new(body).monospace())
                                     .on_hover_text(hit.path.display().to_string());
                                 ui.add_space(4.0);
                                 row.clicked() || row2.clicked()
                             } else {
                                 let label = format!("{head}  {body}");
                                 let row = ui
-                                    .selectable_label(false, RichText::new(label).monospace())
+                                    .selectable_label(current, RichText::new(label).monospace())
                                     .on_hover_text(hit.path.display().to_string());
                                 row.clicked()
                             };
                             if clicked_here {
                                 clicked = Some(i);
+                                self.find.result_index = i;
                             }
                         }
                     });

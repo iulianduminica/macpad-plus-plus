@@ -287,6 +287,11 @@ pub enum Command {
     /// Notepad++'s Edit > On Selection. Each acts on the selected text as a
     /// value: a URL to search, a path to open, a path whose folder to reveal.
     SearchOnInternet,
+    /// Notepad++'s Search > Goto Next / Goto Previous Found: walk the Find in
+    /// Files result list from the keyboard, and focus the results window itself.
+    GotoNextFound,
+    GotoPrevFound,
+    FocusResultsWindow,
     ChangeSearchEngine,
     OpenSelectedFile,
     OpenSelectedFolder,
@@ -549,6 +554,9 @@ impl fmt::Display for Command {
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
             Self::SearchOnInternet => "Search on Internet",
+            Self::GotoNextFound => "Goto Next Found",
+            Self::GotoPrevFound => "Goto Previous Found",
+            Self::FocusResultsWindow => "Focus Results Window",
             Self::ChangeSearchEngine => "Change Search Engine...",
             Self::OpenSelectedFile => "Open File",
             Self::OpenSelectedFolder => "Open Containing Folder in Explorer",

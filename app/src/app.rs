@@ -5440,6 +5440,42 @@ impl MacPadApp {
                 self.status = i18n::t("find.incremental");
                 ctx.request_repaint();
             }
+            // Notepad++'s Search > Goto Next / Goto Previous Found. These walk
+            // the Find in Files result list, which the mouse already navigates;
+            // the keyboard path is what the menu items are for.
+            Command::GotoNextFound | Command::GotoPrevFound => {
+                let forward = matches!(cmd, Command::GotoNextFound);
+                let n = self.find.results.len();
+                if n == 0 {
+                    self.status = i18n::t("fif.no_results");
+                    return;
+                }
+                // Clamp rather than wrap. A wrapped list makes F3 sound like it
+                // lost its place, and the marked row jumps to the far end of a
+                // long list with no indication of why.
+                self.find.result_index = if forward {
+                    (self.find.result_index + 1).min(n - 1)
+                } else {
+                    self.find.result_index.saturating_sub(1)
+                };
+                let i = self.find.result_index;
+                self.open_scan_result(i);
+                self.status = i18n::trf(
+                    "fif.position",
+                    &[("n", &(i + 1).to_string()), ("m", &n.to_string())],
+                );
+            }
+            Command::FocusResultsWindow => {
+                if self.find.results.is_empty() {
+                    self.status = i18n::t("fif.no_results");
+                    return;
+                }
+                self.find.show_results = true;
+                // Give the results panel keyboard focus so the next F7/F8 goes
+                // to it, and ask for a repaint so the panel is drawn open.
+                ctx.memory_mut(|m| m.request_focus(egui::Id::new("find_results_list")));
+                ctx.request_repaint();
+            }
             Command::FindNext => self.do_find_next(),
             Command::FindPrev => self.do_find_prev(),
             Command::ToggleWrap => {
@@ -6813,6 +6849,31 @@ impl MacPadApp {
                                 cmds,
                                 Command::FindInFiles,
                             );
+                            ui.separator();
+                            // Notepad++ navigates the Search Results window from
+                            // the keyboard; F7 walks the list forward.
+                            item(
+                                ui,
+                                i18n::t("search.next_found"),
+                                "F7",
+                                cmds,
+                                Command::GotoNextFound,
+                            );
+                            item(
+                                ui,
+                                i18n::t("search.prev_found"),
+                                "Shift+F7",
+                                cmds,
+                                Command::GotoPrevFound,
+                            );
+                            item(
+                                ui,
+                                i18n::t("search.focus_results"),
+                                "",
+                                cmds,
+                                Command::FocusResultsWindow,
+                            );
+                            ui.separator();
                             item(
                                 ui,
                                 i18n::t("charrange.menu"),
