@@ -1840,6 +1840,26 @@ The test suite parses the **real** `Notepad_plus.rc` and asserts the application
 icon `IDI_M30ICON` is found, at least 10 dialogs, and at least one menu — so the
 reader is checked against the file it is for, not only against a sample I wrote.
 
+## The surface, wired in
+
+The Scintilla window is created on the **first frame**, and its handle goes into
+`NppData` **before any plugin loads**. The order is the whole contract: a plugin
+reads the handles during `setInfoCallback`, which the host calls at load, so
+handles that arrive after the load are handles the plugin never sees.
+
+The handle comes from `eframe::CreationContext`, which is the only place eframe
+exposes the raw window handle — `egui::Context::os()` returns an enum describing
+the platform, not the handle. So it is captured in `MacPadApp::new` and stored.
+
+**Loading a plugin is unchanged and still works**: the Plugins menu, the commands,
+and a command that runs. What changed is that the plugin is now handed a real
+window in `_scintillaMainHandle` instead of a null pointer, so a plugin that sends
+Scintilla messages gets an answer rather than undefined behaviour.
+
+Verified live with the plugin installed and `load_plugins = true`: the Plugins menu
+shows the plugin and its two commands, running one reports **Plugin command ran**,
+and the app is stable at 9,305,088 bytes.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

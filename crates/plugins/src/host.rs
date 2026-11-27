@@ -89,6 +89,16 @@ impl PluginHost {
         }
     }
 
+    /// Replace the handles handed to plugins.
+    ///
+    /// The host is built before the window exists, and `NppData` is only useful
+    /// once it does: a plugin reads the handles during `setInfoCallback`, which
+    /// happens at load. So the handles are set after the window is created and
+    /// before any plugin is loaded, and the order is the whole contract.
+    pub fn set_npp_data(&mut self, npp_data: NppData) {
+        self.npp_data = npp_data;
+    }
+
     pub fn plugins(&self) -> &[Plugin] {
         &self.plugins
     }

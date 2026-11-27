@@ -19,6 +19,7 @@ dirs = "7.0.0"
 # the Linux backends, which cost nothing on our two targets. `accesskit` is the
 # screen-reader bridge - measured at 132 KB of binary, which is worth paying,
 # so it stays.
+raw-window-handle = "0.6"
 eframe = { version = "0.32.3", default-features = false, features = [
     "accesskit",
     "default_fonts",
@@ -30,6 +31,7 @@ egui = "0.32.3"
 macpad-core = { version = "0.1.0", path = "../crates/core" }
 macpad-plugins = { version = "0.1.0", path = "../crates/plugins" }
 macpad-search = { version = "0.1.0", path = "../crates/search" }
+macpad-scintilla = { version = "0.1.0", path = "../crates/scintilla" }
 macpad-syntax = { version = "0.1.0", path = "../crates/syntax" }
 rfd = "0.17.2"
 serde = "1.0.229"

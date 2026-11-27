@@ -955,6 +955,14 @@ const ENGLISH: &[(&str, &str)] = &[
         "Save the file first: path completion needs a folder.",
     ),
     ("complete.no_tags", "No tags file next to this document."),
+    (
+        "msg.no_scintilla",
+        "This build has no native Scintilla, so plugins that message the editor will not work.",
+    ),
+    (
+        "msg.scintilla_failed",
+        "Could not create the native editor surface.",
+    ),
     ("verdict.menu", "Plugin Compatibility..."),
     ("verdict.title", "Plugin Compatibility"),
     ("verdict.pick", "Choose a plugin DLL..."),

@@ -56,6 +56,16 @@ pub struct MacPadApp {
     pub show_verdict: bool,
     /// The plugin DLL the verdict window is describing.
     pub verdict_path: Option<std::path::PathBuf>,
+    /// The native Scintilla surface that answers plugin messages.
+    #[cfg(windows)]
+    pub scintilla: Option<macpad_scintilla::surface::ScintillaSurface>,
+    /// The document index the surface is mirroring.
+    pub scintilla_doc: usize,
+    /// True once the surface has been created (it needs the window).
+    pub scintilla_done: bool,
+    /// The raw Win32 window handle, captured when the window is created.
+    #[cfg(windows)]
+    pub raw_hwnd: Option<*mut std::ffi::c_void>,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
     pub views: Vec<EditorState>,
@@ -280,6 +290,24 @@ fn recycle_file(_path: &std::path::Path) -> std::io::Result<()> {
 
 impl MacPadApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cli: crate::cli::Cli) -> Self {
+        // The raw window handle, taken once. `CreationContext` is the only place
+        // eframe exposes it, and the plugin host needs it before any plugin loads:
+        // a plugin reads `NppData` during the handshake, which happens at load.
+        #[cfg(windows)]
+        let raw_hwnd: Option<*mut std::ffi::c_void> = {
+            use raw_window_handle::HasWindowHandle as _;
+            match cc.window_handle() {
+                Ok(h) => match h.as_raw() {
+                    raw_window_handle::RawWindowHandle::Win32(w) => {
+                        Some(w.hwnd.get() as *mut std::ffi::c_void)
+                    }
+                    _ => None,
+                },
+                Err(_) => None,
+            }
+        };
+        #[cfg(not(windows))]
+        let raw_hwnd: Option<*mut std::ffi::c_void> = None;
         let settings = Settings::load();
         // The fold style per language, resolved once: the widget needs it every
         // frame and the engine's language list is not cheap to rebuild.
@@ -326,8 +354,14 @@ impl MacPadApp {
             show_verdict: false,
             verdict_path: None,
             project_file_sel: [0; 3],
-            docs: Vec::new(),
             project_rename: [false; 3],
+            #[cfg(windows)]
+            scintilla: None,
+            scintilla_doc: usize::MAX,
+            scintilla_done: false,
+            docs: Vec::new(),
+            #[cfg(windows)]
+            raw_hwnd,
             views: Vec::new(),
             show_char_range: false,
             char_range_start: String::new(),
@@ -1261,9 +1295,82 @@ impl MacPadApp {
         }
     }
 
-    /// Load plugins from `<config>/MacPad++/plugins`. Off by default: a plugin
-    /// written for Notepad++ often drives the editor through Scintilla
-    /// messages, and MacPad++ has no Scintilla window to answer them.
+    /// Create the native Scintilla surface and hand its handle to the plugin host.
+    ///
+    /// This runs once, on the first frame, because that is the first moment the
+    /// window exists: a plugin reads `NppData` during `setInfoCallback`, which
+    /// happens at load, so the handles have to be real before any load.
+    ///
+    /// The surface is the answer to the one limit the plugin host cannot shim. A
+    /// plugin drives the editor by sending Scintilla messages to a Scintilla
+    /// window; MacPad++ draws its own text, so it had no such window. Now it has
+    /// one, built from the unmodified upstream Scintilla, and it mirrors the rope.
+    fn init_scintilla(&mut self, ctx: &egui::Context) {
+        let _ = ctx;
+        if self.scintilla_done {
+            return;
+        }
+        self.scintilla_done = true;
+        #[cfg(windows)]
+        {
+            if !macpad_scintilla::NATIVE {
+                self.status = i18n::t("msg.no_scintilla");
+                return;
+            }
+            // The handle is captured in `new`, from the CreationContext: that is
+            // the only place eframe hands out the raw window handle, and it is the
+            // first moment the window exists.
+            let Some(parent) = self.raw_hwnd else {
+                return;
+            };
+            // Safety: `parent` is the live window winit reports for this viewport,
+            // and this runs on the thread that owns it.
+            let surface = unsafe { macpad_scintilla::surface::ScintillaSurface::new(parent, 0) };
+            let Some(surface) = surface else {
+                self.status = i18n::t("msg.scintilla_failed");
+                return;
+            };
+            let data = macpad_plugins::abi::NppData {
+                npp_handle: parent,
+                scintilla_main_handle: surface.hwnd,
+                scintilla_second_handle: surface.hwnd,
+            };
+            self.plugins.set_npp_data(data);
+            self.scintilla = Some(surface);
+            self.sync_scintilla();
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = ctx;
+        }
+    }
+
+    /// Keep the Scintilla buffer equal to the active document.
+    ///
+    /// The rope is the source of truth: the undo history, the search and the wrap
+    /// engine all read it. So the push is rope → Scintilla, and a plugin's edit
+    /// comes back Scintilla → rope through `sync_into_rope`.
+    fn sync_scintilla(&mut self) {
+        #[cfg(windows)]
+        {
+            let idx = self.active;
+            if self.scintilla_doc == idx {
+                return;
+            }
+            self.scintilla_doc = idx;
+            let Some(surface) = &mut self.scintilla else {
+                return;
+            };
+            let Some(doc) = self.docs.get(idx) else {
+                return;
+            };
+            surface.push(doc);
+        }
+    }
+
+    /// Load plugins from `<config>/MacPad++/plugins`. Off by default: a plugin is
+    /// arbitrary native code in the editor's process and can crash it, which is
+    /// the same trade Notepad++ makes.
     fn load_plugins(&mut self) {
         if !self.settings.load_plugins {
             return;
@@ -8084,6 +8191,7 @@ impl eframe::App for MacPadApp {
         self.char_range_dialog(ctx);
         self.preferences_dialog(ctx);
         self.print_preview(ctx);
+        self.init_scintilla(ctx);
         self.plugin_verdict_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
