@@ -29,6 +29,18 @@ $fnames = @([regex]::Matches($appRs, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEa
 $fns = @{}
 foreach ($f in $fnames) { $fns[$f] = $true }
 
+# The labels the menus actually show, and the identifiers the app source uses for
+# them. A feature wired inline in a menu is not a Command and not a function, so
+# the two inventories above cannot see it - and the classifier that wrote the map
+# could not either. IDM_SETTING_SHORTCUT_MAPPER was recorded as "no way to edit
+# the keymap from the app" while the Shortcut Mapper dialog was openable from the
+# Settings menu. The label is the evidence, so the label is in the inventory.
+$i18nRs = [System.IO.File]::ReadAllText("$MacpadRoot\app\src\i18n.rs")
+$i18nKeys = @([regex]::Matches($i18nRs, '(?m)^\s*\(\s*"([a-z_]+\.[a-z_0-9]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+# Every identifier the app source mentions, which includes the label keys it uses.
+$appIdents = @([regex]::Matches($appRs, '"([a-z_]+\.[a-z_0-9]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+$usedKeys = @($appIdents | Where-Object { $i18nKeys -contains $_ })
+
 $rows = Import-Csv -Path $MapPath -Delimiter "`t" -Header @('id', 'verdict', 'command', 'note')
 $rows = @($rows | Where-Object { $_.id -and -not $_.id.StartsWith('#') })
 
@@ -105,6 +117,21 @@ foreach ($r in $rows) {
         if ($flat.Length -ge 6 -and $rest.StartsWith($flat)) {
             $suspect.Add("$($r.id): gap, but line op '$li' is a prefix of the id")
             break
+        }
+    }
+    # The label test: the words of the upstream id against the words of a label
+    # key the app uses. SHORTCUT_MAPPER matches menu.shortcut_mapper. This catches
+    # the inline-menu class of false gap, which no command-name test can see. The
+    # words come from the id's own parts, not from $rest: $rest is joined with no
+    # separator, so splitting it finds one long word and the test never fires.
+    $idWords = @($parts | ForEach-Object { $_.ToLower() } | Where-Object { $_.Length -gt 3 })
+    if ($idWords.Count -ge 2) {
+        foreach ($k in $usedKeys) {
+            $kw = @((($k -split '\.')[1] -split '_') | Where-Object { $_.Length -gt 3 })
+            if ($kw.Count -ge 2 -and @($idWords | Where-Object { $kw -contains $_ }).Count -eq $kw.Count) {
+                $suspect.Add("$($r.id): gap, but the app uses the label key '$k' whose words all appear in the id")
+                break
+            }
         }
     }
 }

@@ -326,7 +326,7 @@ IDM_SYSTRAYPOPUP_OPENFILE	impl	Open
 IDM_LANGSTYLE_CONFIG_DLG	impl	StyleConfigurator	
 IDM_SETTING_EDITCONTEXTMENU	gap		Edit the right-click context menu entries.
 IDM_SETTING_PREFERENCE	impl	Preferences	
-IDM_SETTING_SHORTCUT_MAPPER	gap		A dialog for editing the keymap. MacPad++ has the keymap engine, the file format and the loader, and no way to edit it from the app.
+IDM_SETTING_SHORTCUT_MAPPER	impl_ui	keymap_window	The Shortcut Mapper dialog exists and opens from Settings (menu.shortcut_mapper -> show_keymap -> keymap_window). An earlier pass called it missing because the feature is wired inline in the menu and so names no Command; the label check in verify_parity.ps1 caught the misclassification.
 IDM_SETTING_IMPORTPLUGIN	gap		Install a plugin from a file.
 IDM_SETTING_IMPORTSTYLETHEMES	impl	ImportStyleTheme	
 IDM_TOOL_MD5_GENERATE	impl	HashGenerate	The three entries per algorithm map to the hash dialog's own three actions.
