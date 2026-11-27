@@ -947,6 +947,50 @@ still does not produce a tint — the last click appears to land in the submenu
 region without activating the item. This is a harness problem, not a known
 product problem, and it is the one item-3 claim I cannot make.
 
+## The Search Results window and the Window menu
+
+**Search Results window** (Find in Files). It was already a docked bottom panel
+with clickable results that jump to the match; what was missing were
+Notepad++'s controls on it, and they are there now: **Copy** the list, **Save to
+file…**, **Clear**, and **2-line display** — the location on one row and the
+whole matching line underneath, so a long line is not cut off at the panel edge.
+Copy and Save write Notepad++'s own shape, `file:line:col  text`, one hit per
+line, so a result list pasted anywhere reads the same as upstream's.
+
+**Window menu**, in Notepad++'s position between Encoding and Settings:
+
+- **Document List** — a docked panel of every open document, the active one
+  highlighted, each row clickable to switch and each with a close button.
+- **Sort By** — all ten of Notepad++'s orders: Name, Path, Type, Content Length
+  and Modified Time, each ascending and descending.
+- **Windows…** — the dialog listing every document with its path and size, and
+  buttons to activate or close it.
+- **Recent Window** — the most-recently-used list, every document that is not
+  the active one.
+
+Two things worth knowing about how this behaves:
+
+**Sort By sorts the Document List, not the tab strip.** That is what Notepad++
+does, and it is the right call: the tab order is where your hands are, and
+reordering it under someone mid-edit is a trap.
+
+**An unsaved buffer has no modified time.** The sort key is the file's
+timestamp on disk, so a buffer that has never been saved has none — it sorts
+last ascending, first descending. Notepad++ has the same blind spot; here it is
+at least a type (`Option<SystemTime>`) rather than a silent zero.
+
+The sort key lives in the core (`doc_sort_key`) with tests, not in the widget
+code, because the interesting cases are the empty ones: no path, no extension,
+no file on disk, a path with mixed case.
+
+**A bug the live test caught.** The first version remapped the split panes'
+`active` field through the sort permutation. `Pane::active` is an **index into
+the pane's own `docs` list**, not a document id — `Pane::select` does
+`docs.position(|d| d == doc)` — and the sort remaps the list's *values* without
+reordering it, so the index was already correct. Remapping it jumped the user
+from `Mid.txt` to `alpha.rs` on a sort. The screenshot caught it; the unit tests
+would not have, because it is about the relationship between two containers.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.
@@ -1426,7 +1470,9 @@ Packaging, as far as it has been proven:
   matching, indent guides, the Style Configurator, Export to HTML/RTF, overwrite
   mode, the paste history, the character panel, portable mode, Ctrl+click to
   open a URL, synchronised scrolling, word completion and call tips, the full
-  Bookmark menu, change history and the five mark styles are done;
+  Bookmark menu, change history, the five mark styles, the Search Results
+  window controls and the Window menu (Document List, Sort By, Windows…, Recent
+  Window) are done;
   the rest of the app is not.
   Still missing, roughly in the order users miss them:
   a **paginated print preview** (Print is a hand-off to the OS, see **Export to

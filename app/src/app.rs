@@ -57,6 +57,9 @@ pub struct MacPadApp {
     pub func_at: Option<Instant>,
     /// Notepad++'s Document Map panel.
     pub show_doc_map: bool,
+    /// Notepad++'s View > Document List panel, and the Window > Windows dialog.
+    pub show_doc_list: bool,
+    pub show_window_dialog: bool,
     /// The Run dialog (F5): the command line, the saved runs, and the history.
     pub show_run: bool,
     /// Notepad++'s Style Configurator.
@@ -242,6 +245,8 @@ impl MacPadApp {
             func_focus: false,
             func_at: None,
             show_doc_map: false,
+            show_doc_list: false,
+            show_window_dialog: false,
             show_run: false,
             show_style_config: false,
             show_char_map: false,
@@ -3220,6 +3225,28 @@ impl MacPadApp {
                     self.status = i18n::t("style.copied");
                 }
             }
+            Command::DocList => {
+                self.show_doc_list = !self.show_doc_list;
+                ctx.request_repaint();
+            }
+            Command::WindowDialog => {
+                self.show_window_dialog = true;
+                ctx.request_repaint();
+            }
+            Command::SortDocs(order) => self.sort_docs(order),
+            Command::SelectDoc(n) => {
+                if n < self.docs.len() {
+                    self.active = n;
+                    let focused = self.split.focused;
+                    if let Some(p) = self.split.pane_mut(focused) {
+                        p.select(n);
+                    }
+                    if let Some(v) = self.views.get_mut(n) {
+                        v.wants_focus = true;
+                    }
+                    ctx.request_repaint();
+                }
+            }
             Command::CopyBookmarkedLines => {
                 let text = self
                     .docs
@@ -3407,6 +3434,59 @@ impl MacPadApp {
         Some(doc.rope.slice(r))
     }
 
+    /// Notepad++'s Window > Sort By. The active document follows its tab, and
+    /// the split's panes are remapped through the same permutation.
+    fn sort_docs(&mut self, order: crate::commands::DocSort) {
+        use crate::commands::DocSort::*;
+        use macpad_core::document::{DocSortOrder, doc_sort_key};
+        let active = self.active;
+        let base = match order {
+            NameAsc | NameDesc => DocSortOrder::Name,
+            PathAsc | PathDesc => DocSortOrder::Path,
+            TypeAsc | TypeDesc => DocSortOrder::Type,
+            SizeAsc | SizeDesc => DocSortOrder::Size,
+            ModifiedAsc | ModifiedDesc => DocSortOrder::Modified,
+        };
+        let desc = matches!(
+            order,
+            NameDesc | PathDesc | TypeDesc | SizeDesc | ModifiedDesc
+        );
+        let mut keyed: Vec<(usize, Document)> = self.docs.drain(..).enumerate().collect();
+        keyed.sort_by(|(_, a), (_, b)| {
+            let ord = doc_sort_key(a, base).cmp(&doc_sort_key(b, base));
+            if desc { ord.reverse() } else { ord }
+        });
+        // new index -> old index, and its inverse. The split's panes hold
+        // document indices, so they have to be remapped through the same
+        // permutation or a sorted list leaves the right pane showing a
+        // document the user can no longer see in the tab strip.
+        let perm: Vec<usize> = keyed.iter().map(|(old, _)| *old).collect();
+        let mut inv = vec![0usize; perm.len()];
+        for (new, old) in perm.iter().enumerate() {
+            inv[*old] = new;
+        }
+        let remap_pane = |pane: &mut crate::split::Pane, inv: &[usize]| {
+            for d in pane.docs.iter_mut() {
+                *d = inv.get(*d).copied().unwrap_or(*d);
+            }
+            // `active` is deliberately NOT remapped. It is an index into the
+            // pane's own `docs` list (Pane::select does
+            // docs.position(|d| d == doc)), not a document id, and this sort
+            // remaps the values without reordering the list - so the index is
+            // already correct. Remapping it moved the user to another document.
+        };
+        remap_pane(&mut self.split.left, &inv);
+        if let Some(right) = self.split.right.as_mut() {
+            remap_pane(right, &inv);
+        }
+        self.docs = keyed.into_iter().map(|(_, d)| d).collect();
+        self.active = inv
+            .get(active.min(inv.len().saturating_sub(1)))
+            .copied()
+            .unwrap_or(0);
+        self.status = i18n::t("window.sorted");
+    }
+
     /// What "Style All Occurrences of Token" should highlight: the selection,
     /// else the pattern in the Find box, else the word under the caret. That is
     /// the order Notepad++ implies when the Mark dialog is open, closed, and
@@ -3464,6 +3544,142 @@ impl MacPadApp {
             view.wants_focus = true;
         }
         self.status = i18n::t("change.goto");
+    }
+
+    /// Notepad++'s View > Document List: every open document, the active one
+    /// marked, each row clickable to switch and each with a close button.
+    fn doc_list_panel(&mut self, ctx: &egui::Context) {
+        if !self.show_doc_list {
+            return;
+        }
+        let mut pick: Option<usize> = None;
+        let mut close: Option<usize> = None;
+        let rows: Vec<(String, String, bool)> = self
+            .docs
+            .iter()
+            .map(|d| {
+                (
+                    d.display_name(),
+                    d.path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| i18n::t("file.untitled")),
+                    d.is_modified(),
+                )
+            })
+            .collect();
+        egui::SidePanel::right("doc_list")
+            .default_width(240.0)
+            .min_width(160.0)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(i18n::t("window.doc_list")).strong());
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (n, (name, path, dirty)) in rows.iter().enumerate() {
+                            let active = n == self.active;
+                            let label = format!("{}{}", name, if *dirty { " *" } else { "" });
+                            let row = ui
+                                .selectable_label(active, RichText::new(label))
+                                .on_hover_text(path);
+                            if row.clicked() {
+                                pick = Some(n);
+                            }
+                            if ui
+                                .small_button("×")
+                                .on_hover_text(i18n::t("dlg.close"))
+                                .clicked()
+                            {
+                                close = Some(n);
+                            }
+                        }
+                    });
+            });
+        if let Some(n) = pick {
+            self.active = n;
+            let focused = self.split.focused;
+            if let Some(p) = self.split.pane_mut(focused) {
+                p.select(n);
+            }
+            if let Some(v) = self.views.get_mut(n) {
+                v.wants_focus = true;
+            }
+        }
+        if let Some(n) = close {
+            self.request_close(n);
+        }
+    }
+
+    /// Notepad++'s Window > Windows… dialog: every document, its path, its
+    /// size, and buttons to activate or close it.
+    fn window_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_window_dialog {
+            return;
+        }
+        let mut pick: Option<usize> = None;
+        let mut close: Option<usize> = None;
+        let rows: Vec<(String, String, String, bool)> = self
+            .docs
+            .iter()
+            .map(|d| {
+                (
+                    d.display_name(),
+                    d.path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| i18n::t("file.untitled")),
+                    format!("{} B", d.len()),
+                    d.is_modified(),
+                )
+            })
+            .collect();
+        egui::Window::new(i18n::t("window.dialog"))
+            .open(&mut self.show_window_dialog)
+            .default_size((620.0, 380.0))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (n, (name, path, size, dirty)) in rows.iter().enumerate() {
+                            let label = format!("{}{}", name, if *dirty { " *" } else { "" });
+                            let row = ui
+                                .horizontal(|ui| {
+                                    let sel = ui
+                                        .selectable_label(
+                                            n == self.active,
+                                            RichText::new(label).strong(),
+                                        )
+                                        .on_hover_text(path);
+                                    ui.label(RichText::new(size).weak());
+                                    let act = ui.button(i18n::t("window.activate")).clicked();
+                                    let cls = ui.button(i18n::t("dlg.close")).clicked();
+                                    (sel.clicked() || act, cls)
+                                })
+                                .inner;
+                            if row.0 {
+                                pick = Some(n);
+                            }
+                            if row.1 {
+                                close = Some(n);
+                            }
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("window.sort_by"));
+                });
+            });
+        if let Some(n) = pick {
+            self.active = n;
+            let focused = self.split.focused;
+            if let Some(p) = self.split.pane_mut(focused) {
+                p.select(n);
+            }
+        }
+        if let Some(n) = close {
+            self.request_close(n);
+        }
     }
 
     fn active_lines(&self) -> usize {
@@ -4355,6 +4571,58 @@ impl MacPadApp {
                     });
                 }
 
+                // Notepad++'s Window menu: the document list, the Windows
+                // dialog, the ten sort orders, and the most-recently-used list.
+                ui.menu_button(i18n::t("menu.window"), |ui| {
+                    item(ui, i18n::t("window.doc_list"), "", cmds, Command::DocList);
+                    ui.menu_button(i18n::t("window.sort_by"), |ui| {
+                        use crate::commands::DocSort::*;
+                        for order in [
+                            NameAsc,
+                            NameDesc,
+                            PathAsc,
+                            PathDesc,
+                            TypeAsc,
+                            TypeDesc,
+                            SizeAsc,
+                            SizeDesc,
+                            ModifiedAsc,
+                            ModifiedDesc,
+                        ] {
+                            item(
+                                ui,
+                                i18n::t(order.label_key()),
+                                "",
+                                cmds,
+                                Command::SortDocs(order),
+                            );
+                        }
+                    });
+                    item(
+                        ui,
+                        i18n::t("window.dialog"),
+                        "",
+                        cmds,
+                        Command::WindowDialog,
+                    );
+                    ui.separator();
+                    // The most-recently-used list: every document that is not
+                    // the active one, in tab order.
+                    if self.docs.len() > 1 {
+                        ui.menu_button(i18n::t("window.recent"), |ui| {
+                            for (n, d) in self.docs.iter().enumerate() {
+                                if n == self.active {
+                                    continue;
+                                }
+                                let name = d.display_name();
+                                item(ui, name, "", cmds, Command::SelectDoc(n));
+                            }
+                        });
+                    } else {
+                        ui.add_enabled(false, egui::Button::new(i18n::t("window.recent")));
+                    }
+                });
+
                 ui.menu_button(i18n::t("menu.settings"), |ui| {
                     item(
                         ui,
@@ -4872,6 +5140,8 @@ impl eframe::App for MacPadApp {
         self.sync_function_list();
         self.function_list_panel(ctx);
         self.doc_map_panel(ctx);
+        self.doc_list_panel(ctx);
+        self.window_dialog(ctx);
         self.editor_panes(ctx, &mut cmds);
         let global = self.global_accelerators(ctx, &mut cmds);
 

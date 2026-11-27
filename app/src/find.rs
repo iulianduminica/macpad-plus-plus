@@ -53,6 +53,9 @@ pub struct FindState {
     pub exclude: String,
     pub recursive: bool,
     pub show_results: bool,
+    /// Notepad++'s "Display 2 lines in results": the location on one row and
+    /// the matching line underneath it, so a long line is not cut off.
+    pub results_two_lines: bool,
     pub results: Vec<FileMatch>,
     pub scanning: bool,
     pub scanned_files: usize,
@@ -112,6 +115,7 @@ impl Default for FindState {
             exclude: String::new(),
             recursive: true,
             show_results: false,
+            results_two_lines: false,
             results: Vec::new(),
             scanning: false,
             scanned_files: 0,
@@ -416,6 +420,45 @@ impl MacPadApp {
                     self.find.scanning = false;
                     break;
                 }
+            }
+        }
+    }
+
+    /// The results as plain text, in Notepad++'s shape: one line per hit,
+    /// `file:line:col  text`.
+    fn results_as_text(&self) -> String {
+        let mut out = String::new();
+        for hit in &self.find.results {
+            let name = hit
+                .path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "{}:{}:{}  {}\n",
+                name,
+                hit.line + 1,
+                hit.col + 1,
+                hit.text.trim_end()
+            ));
+        }
+        out
+    }
+
+    /// Save the result list to a file the user picks.
+    fn save_results_to_file(&mut self) {
+        let text = self.results_as_text();
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t("fif.save"))
+            .set_file_name("search-results.txt")
+            .save_file()
+        else {
+            return;
+        };
+        match std::fs::write(&path, text) {
+            Ok(()) => self.find.status = i18n::t("fif.saved"),
+            Err(e) => {
+                self.find.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]);
             }
         }
     }
@@ -937,6 +980,25 @@ impl MacPadApp {
                         if ui.button(i18n::t("fif.hide")).clicked() {
                             open = false;
                         }
+                        // Notepad++'s Search Results window controls. Copy and
+                        // Clear act on the list; Save writes it out so a big
+                        // Find-in-Files run can be read somewhere else.
+                        if ui.button(i18n::t("fif.clear")).clicked() {
+                            self.find.results.clear();
+                        }
+                        if ui.button(i18n::t("fif.copy")).clicked() && !self.find.results.is_empty()
+                        {
+                            let text = self.results_as_text();
+                            ctx.copy_text(text.clone());
+                            if let Some(clip) = self.clipboard.as_mut() {
+                                let _ = clip.set_text(text);
+                            }
+                        }
+                        if ui.button(i18n::t("fif.save")).clicked() && !self.find.results.is_empty()
+                        {
+                            self.save_results_to_file();
+                        }
+                        ui.toggle_value(&mut self.find.results_two_lines, i18n::t("fif.two_lines"));
                     });
                 });
                 ui.separator();
@@ -949,17 +1011,31 @@ impl MacPadApp {
                                 .file_name()
                                 .map(|n| n.to_string_lossy().into_owned())
                                 .unwrap_or_default();
-                            let label = format!(
-                                "{}:{}:{}  {}",
-                                name,
-                                hit.line + 1,
-                                hit.col + 1,
-                                hit.text.trim_end()
-                            );
-                            let row = ui
-                                .selectable_label(false, RichText::new(label).monospace())
-                                .on_hover_text(hit.path.display().to_string());
-                            if row.clicked() {
+                            let head = format!("{}:{}:{}", name, hit.line + 1, hit.col + 1);
+                            let body = hit.text.trim_end();
+                            let clicked_here = if self.find.results_two_lines {
+                                // Notepad++'s two-line mode: the location on
+                                // one row, the whole matching line under it, so
+                                // a long line is not cut off at the panel edge.
+                                let row = ui
+                                    .selectable_label(
+                                        false,
+                                        RichText::new(head).monospace().strong(),
+                                    )
+                                    .on_hover_text(hit.path.display().to_string());
+                                let row2 = ui
+                                    .selectable_label(false, RichText::new(body).monospace())
+                                    .on_hover_text(hit.path.display().to_string());
+                                ui.add_space(4.0);
+                                row.clicked() || row2.clicked()
+                            } else {
+                                let label = format!("{head}  {body}");
+                                let row = ui
+                                    .selectable_label(false, RichText::new(label).monospace())
+                                    .on_hover_text(hit.path.display().to_string());
+                                row.clicked()
+                            };
+                            if clicked_here {
                                 clicked = Some(i);
                             }
                         }

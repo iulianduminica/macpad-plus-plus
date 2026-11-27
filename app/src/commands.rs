@@ -11,6 +11,38 @@
 
 use std::fmt;
 
+/// Notepad++'s Window ▸ Sort By orders. Ten of them, because the menu has ten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum DocSort {
+    NameAsc,
+    NameDesc,
+    PathAsc,
+    PathDesc,
+    TypeAsc,
+    TypeDesc,
+    SizeAsc,
+    SizeDesc,
+    ModifiedAsc,
+    ModifiedDesc,
+}
+
+impl DocSort {
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::NameAsc => "window.sort_name_az",
+            Self::NameDesc => "window.sort_name_za",
+            Self::PathAsc => "window.sort_path_az",
+            Self::PathDesc => "window.sort_path_za",
+            Self::TypeAsc => "window.sort_type_az",
+            Self::TypeDesc => "window.sort_type_za",
+            Self::SizeAsc => "window.sort_size_asc",
+            Self::SizeDesc => "window.sort_size_desc",
+            Self::ModifiedAsc => "window.sort_date_asc",
+            Self::ModifiedDesc => "window.sort_date_desc",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     New,
@@ -151,6 +183,13 @@ pub enum Command {
     CopyStyledText(usize),
     ClearAllStyles,
     CopyStyledTextAll,
+    /// Notepad++'s Window menu: the document list, the Windows dialog, the
+    /// sort orders, and the most-recently-used list.
+    DocList,
+    WindowDialog,
+    SortDocs(DocSort),
+    /// Activate a document by index, from the Window menu's recent list.
+    SelectDoc(usize),
 
     /// Search > Mark: mark every line with a match, and the operations over
     /// the marked lines.
@@ -291,6 +330,10 @@ impl fmt::Display for Command {
             Self::CopyStyledText(_) => "Copy Styled Text",
             Self::ClearAllStyles => "Clear all Styles",
             Self::CopyStyledTextAll => "Copy Styled Text, All Styles",
+            Self::DocList => "Document List",
+            Self::WindowDialog => "Windows...",
+            Self::SortDocs(_) => "Sort By",
+            Self::SelectDoc(_) => "Recent Window",
             Self::MarkDialog => "Mark",
             Self::MarkAll => "Mark All",
             Self::ClearMarks => "Clear All Marks",

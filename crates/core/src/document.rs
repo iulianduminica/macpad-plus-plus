@@ -135,6 +135,10 @@ impl BlockSel {
 pub struct Document {
     pub rope: Rope,
     pub path: Option<PathBuf>,
+    /// When this document was opened. Notepad++'s Window menu sorts by modified
+    /// time; for a file on disk that is the file's own timestamp, and for an
+    /// unsaved buffer this is the fallback.
+    pub opened_at: Instant,
     pub encoding: TextEncoding,
     pub eol: Eol,
     pub undo: UndoStack,
@@ -186,6 +190,7 @@ impl Document {
         Self {
             rope: Rope::new(),
             path: None,
+            opened_at: Instant::now(),
             encoding: TextEncoding::Utf8,
             eol: Eol::default(),
             undo: UndoStack::new(),
@@ -1517,6 +1522,54 @@ impl Document {
     }
 }
 
+/// Notepad++'s Window ▸ Sort By orders, as a key the app can sort on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocSortOrder {
+    Name,
+    Path,
+    Type,
+    Size,
+    Modified,
+}
+
+/// The comparable key for one document under one order. Ascending is the
+/// natural direction; the caller reverses for descending.
+///
+/// The time is the file's own modification time, and `None` for a document with
+/// no file — an unsaved buffer has no timestamp on disk, which is a real blind
+/// spot in Notepad++'s list too, and is easier to see stated as a type.
+pub fn doc_sort_key(
+    d: &Document,
+    order: DocSortOrder,
+) -> (String, usize, Option<std::time::SystemTime>) {
+    let text = |s: String| (s.to_lowercase(), 0usize, None);
+    match order {
+        DocSortOrder::Name => text(d.display_name()),
+        DocSortOrder::Path => text(
+            d.path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        ),
+        DocSortOrder::Type => text(
+            d.path
+                .as_ref()
+                .and_then(|p| p.extension())
+                .map(|e| e.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        ),
+        DocSortOrder::Size => (String::new(), d.len(), None),
+        DocSortOrder::Modified => (
+            String::new(),
+            0,
+            d.path
+                .as_ref()
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok()),
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2023,6 +2076,51 @@ mod tests {
         d.style_all("cat", 0, true, true);
         assert_eq!(d.styled_text(0), "cat\ncat");
         assert_eq!(d.styled_text_all(), "cat\ncat", "all slots, in slot order");
+    }
+
+    #[test]
+    fn sort_keys_name_path_type_and_size() {
+        let mut d = Document::new();
+        assert_eq!(
+            doc_sort_key(&d, DocSortOrder::Name).0,
+            d.display_name().to_lowercase(),
+            "an untitled buffer sorts under its tab name"
+        );
+        assert_eq!(
+            doc_sort_key(&d, DocSortOrder::Path).0,
+            "",
+            "no path, no key"
+        );
+        assert_eq!(doc_sort_key(&d, DocSortOrder::Type).0, "", "no extension");
+        d.set_text("hello", Instant::now());
+        assert_eq!(doc_sort_key(&d, DocSortOrder::Size).1, 5);
+        d.path = Some(std::path::PathBuf::from(r"C:\tmp\MAIN.RS"));
+        assert_eq!(doc_sort_key(&d, DocSortOrder::Type).0, "rs", "lowercased");
+        assert_eq!(
+            doc_sort_key(&d, DocSortOrder::Path).0,
+            r"c:\tmp\main.rs",
+            "lowercased"
+        );
+    }
+
+    #[test]
+    fn the_modified_key_is_none_without_a_file_and_some_with_one() {
+        let mut d = Document::new();
+        assert_eq!(
+            doc_sort_key(&d, DocSortOrder::Modified).2,
+            None,
+            "an unsaved buffer has no timestamp on disk"
+        );
+        let dir = std::env::temp_dir().join("macpad-sort-key-test");
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("known.txt");
+        std::fs::write(&file, "x").expect("write the probe file");
+        d.path = Some(file.clone());
+        assert!(
+            doc_sort_key(&d, DocSortOrder::Modified).2.is_some(),
+            "a file on disk has one"
+        );
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]
