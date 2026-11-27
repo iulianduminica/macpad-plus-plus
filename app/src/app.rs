@@ -38,7 +38,8 @@ pub struct MacPadApp {
     /// Tab index whose unsaved changes need confirming.
     pub close_target: Option<usize>,
     pub untitled_seq: usize,
-    pub startup_files: Vec<PathBuf>,
+    /// The parsed command line, applied once at startup.
+    pub cli: crate::cli::Cli,
     /// Find / Replace / Find-in-Files state.
     pub find: FindState,
     /// Grammars and theme for syntax highlighting.
@@ -245,7 +246,7 @@ fn recycle_file(_path: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl MacPadApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, cli: crate::cli::Cli) -> Self {
         let settings = Settings::load();
         // The fold style per language, resolved once: the widget needs it every
         // frame and the engine's language list is not cheap to rebuild.
@@ -288,7 +289,7 @@ impl MacPadApp {
             goto_focus: false,
             close_target: None,
             untitled_seq: 0,
-            startup_files,
+            cli,
             find: FindState::default(),
             engine,
             fold_styles,
@@ -368,8 +369,10 @@ impl MacPadApp {
         app.load_udls();
         app.load_plugins();
         // Files given on the command line win over the saved session; with
-        // none, restore what was open last time.
-        let restored = if app.startup_files.is_empty() && app.settings.restore_session {
+        // none, restore what was open last time. `-nosession` says do not.
+        let cli = app.cli.clone();
+        let want_session = cli.files.is_empty() && !cli.no_session && app.settings.restore_session;
+        let restored = if want_session {
             app.restore_session(Session::load())
         } else {
             0
@@ -377,8 +380,66 @@ impl MacPadApp {
         if restored == 0 {
             app.new_doc();
         }
-        for path in std::mem::take(&mut app.startup_files) {
-            app.open_path(&path);
+        for path in &cli.files {
+            app.open_path(path);
+        }
+        // `-s <session>`: load a named session file instead of the autosave.
+        if let Some(s) = &cli.session {
+            if let Ok(text) = std::fs::read_to_string(s) {
+                if let Ok(sess) = toml::from_str::<Session>(&text) {
+                    let n = app.restore_session(sess);
+                    app.status = i18n::trf("file.session_loaded", &[("n", &n.to_string())]);
+                }
+            }
+        }
+        // `-ro`: the files open read-only.
+        if cli.read_only {
+            for d in app.docs.iter_mut() {
+                d.read_only = true;
+            }
+        }
+        // `-l <language>`: force the syntax on the active document.
+        if let Some(lang) = &cli.language {
+            if let Some(idx) = app
+                .engine
+                .languages()
+                .iter()
+                .find(|l| l.name.eq_ignore_ascii_case(lang))
+                .map(|l| l.index)
+            {
+                app.set_syntax(idx, lang);
+            }
+        }
+        // `-n` / `-L` and `-c`: jump to the position in the first file.
+        if cli.line.is_some() || cli.column.is_some() {
+            let i = app.active.min(app.docs.len().saturating_sub(1));
+            let line = cli.line.unwrap_or(1).saturating_sub(1);
+            let col = cli.column.unwrap_or(1).saturating_sub(1);
+            let last = app.docs[i].line_count().saturating_sub(1);
+            let start = app.docs[i].rope.line_start(line.min(last));
+            if let Some(start) = start {
+                app.docs[i].set_caret(start + col);
+                if let Some(v) = app.views.get_mut(i) {
+                    v.top_line = line.saturating_sub(4);
+                    v.wants_focus = true;
+                }
+            }
+        }
+        // `-F`: put the string in the Find box and open it.
+        if let Some(f) = cli.find {
+            app.find.pattern = f;
+            app.find.panel = crate::find::FindPanel::Find;
+            app.find.focus_pattern = true;
+        }
+        // `-f <dir>` (with `-r`): start a Find in Files.
+        if let Some(dir) = cli.find_in_files {
+            app.find.folder = dir;
+            app.find.recursive = cli.recursive;
+            if app.find.pattern.is_empty() {
+                app.find.pattern = " ".to_string();
+            }
+            app.find.panel = crate::find::FindPanel::FindInFiles;
+            app.do_find_in_files();
         }
         if restored > 0 {
             app.status = i18n::trf("msg.session_restored", &[("n", &restored.to_string())]);

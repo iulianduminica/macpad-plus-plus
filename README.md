@@ -1272,6 +1272,52 @@ has one caret and one scroll position, not two. Upstream keeps per-view state
 for a clone; that needs the view state to be keyed by pane as well as document,
 which is a larger change than the command.
 
+## The command line
+
+`macpad [options] [files...]`, with Notepad++'s switches:
+
+```
+-n{line} / -L{line}   go to a line        -c{column}     go to a column
+-p{x,y}               window position     -F{what}       find this string
+-f{dir} [-r]          find in files       -l{language}   force this syntax
+-s{session}           load a session      -ro            open read-only
+-nosession            do not restore      -noPlugin      do not load plugins
+-notabbar             no tab bar          -systemtray    start hidden
+-multiInst            new instance        -help          print the usage
+```
+
+Parsing is a pure function over the argument list, in `app/src/cli.rs`, with
+eleven tests — because the interesting cases are all parsing:
+
+**`-L42` and `-lRust` are different switches that differ only by case**, as are
+`-F` (find string) and `-f` (find in files). The name is matched
+case-insensitively and the case of the first letter is kept for exactly these.
+
+**A value may be glued to the switch (`-n42`) or be the next argument (`-n 42`).**
+The value keeps its original case: search strings, languages and file names are
+not case-insensitive, even though the switches are.
+
+**Switch names are matched by longest known prefix.** Taking "the longest run of
+letters" reads `-FMySecret` as a switch called `fmysecret`, `-smy.session.toml`
+as `smy`, and `-ro` as `r` with an `o` glued on.
+
+**An unrecognised switch is ignored, not opened as a file.** `-settingsDir` is a
+real upstream switch we do not implement; treating it as a file name would open
+nothing and say nothing.
+
+**`-help` from a GUI app needs the console handle, and the constant is easy to
+get wrong.** MacPad++ is a windows-subsystem app: it starts with no console, and
+Rust caches the standard handles at startup, so `println!` goes nowhere. The fix
+is to use a redirected stdout handle when there is one, otherwise attach to the
+parent's console and write to the handle it hands back. The first version used
+`0xFFFF_FFF1` for `STD_OUTPUT_HANDLE`; the real value is `-11` = `0xFFFF_FFF5`.
+`GetStdHandle` returned an invalid handle, the code took its fallback branch, and
+the usage silently appeared on stderr instead of stdout. Verified: 18 lines on
+stdout, 0 on stderr.
+
+Verified live: `macpad -n3 -c5 file.txt` opened with the caret at **Ln 3, Col 5**;
+`macpad -ro file.txt` showed **Read Only** in the status bar.
+
 ## Size
 
 Space was one reason for the rewrite, so the numbers are measured, not estimated.

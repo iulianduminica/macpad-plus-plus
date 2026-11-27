@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the MacPad++ contributors
+
+//! Notepad++'s command line.
+//!
+//! Upstream's switches are documented and people rely on them: `notepad++ -n42
+//! file.txt` jumps to line 42, `-f` starts a Find in Files, `-ro` opens
+//! read-only. Parsing is kept here, as a pure function over the argument list,
+//! because the interesting cases are all parsing: `-n42` and `-n 42`, a switch
+//! that takes a value glued to it, a file that does not exist, and a bare `-`
+//! that is a file named `-` in nobody's world and should be ignored.
+
+use std::path::PathBuf;
+
+/// What the command line asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cli {
+    /// Files to open, in the order given.
+    pub files: Vec<PathBuf>,
+    /// `-n` / `-L`: the line to jump to in the first file, 1-based.
+    pub line: Option<usize>,
+    /// `-c`: the column, 1-based.
+    pub column: Option<usize>,
+    /// `-F`: the string to find.
+    pub find: Option<String>,
+    /// `-f`: the directory to search in.
+    pub find_in_files: Option<String>,
+    /// `-r`: search subdirectories.
+    pub recursive: bool,
+    /// `-l`: the syntax to force.
+    pub language: Option<String>,
+    /// `-s`: a session file to load.
+    pub session: Option<PathBuf>,
+    /// `-ro` / `--ro`: open the files read-only.
+    pub read_only: bool,
+    /// `-nosession`: do not restore the previous session.
+    pub no_session: bool,
+    /// `-noPlugin`: do not load plugins.
+    pub no_plugin: bool,
+    /// `-notabbar`: start without the tab bar.
+    pub no_tab_bar: bool,
+    /// `-systemtray`: start hidden in the tray.
+    pub minimised: bool,
+    /// `-multiInst`: force a new instance.
+    pub multi_instance: bool,
+    /// `-p`: the window position, in the `x,y` form upstream uses.
+    pub position: Option<(i32, i32)>,
+    /// `-help`: print the usage and exit.
+    pub help: bool,
+}
+
+/// The usage text, in the shape upstream's `--help` presents.
+pub const USAGE: &str = "\
+MacPad++ [options] [files...]
+
+  -n{line}        go to line (1-based) in the first file
+  -L{line}        same as -n
+  -c{column}      go to column (1-based)
+  -p{x,y}         window position
+  -F{findWhat}    find this string
+  -f{directory}   find in files, in this directory
+  -r              search subdirectories
+  -l{language}    force this syntax
+  -s{session}     load this session file
+  -ro             open the files read-only
+  -nosession      do not restore the previous session
+  -noPlugin       do not load plugins
+  -notabbar       start without the tab bar
+  -systemtray     start hidden in the tray
+  -multiInst      force a new instance
+  -help           show this help
+";
+
+/// The switch names, longest first in effect: matching takes the longest known
+/// prefix. Single-letter switches take their value glued to them (`-n42`,
+/// `-Fsecret`), so the prefix cannot be "the longest run of letters".
+const SWITCHES: &[&str] = &[
+    "systemtray",
+    "multiinst",
+    "nosession",
+    "noplugin",
+    "notabbar",
+    "settingsdir",
+    "help",
+    "ro",
+    "n",
+    "l",
+    "c",
+    "p",
+    "f",
+    "s",
+    "r",
+];
+
+fn switch_name(body: &str) -> Option<(&'static str, usize)> {
+    SWITCHES
+        .iter()
+        .filter(|s| body.starts_with(**s))
+        .max_by_key(|s| s.len())
+        .map(|s| (*s, s.len()))
+}
+
+fn digits(s: &str) -> Option<usize> {
+    (!s.is_empty()).then(|| s.parse::<usize>().ok())?
+}
+
+fn position(s: &str) -> Option<(i32, i32)> {
+    let (a, b) = s.split_once(',')?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+}
+
+/// Parse an argument list (without the program name).
+///
+/// Switches are matched case-insensitively, as upstream's are. A value may be
+/// glued to the switch (`-n42`, `-Fsecret`) or given in the next argument
+/// (`-n 42`); the value keeps its original case, because search strings,
+/// languages and file names are not case-insensitive even though the switches
+/// are.
+pub fn parse<I, S>(args: I) -> Cli
+where
+    I: IntoIterator<Item = S>,
+    S: Into<std::ffi::OsString>,
+{
+    let mut out = Cli::default();
+    let raw: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+    let mut i = 0;
+    while i < raw.len() {
+        let a = raw[i].to_string_lossy().into_owned();
+        let lower = a.to_lowercase();
+        if !lower.starts_with('-') && !lower.starts_with('/') {
+            out.files.push(PathBuf::from(&a));
+            i += 1;
+            continue;
+        }
+        // The switch name is the longest known prefix; the rest is a glued
+        // value. Matching by longest prefix is what makes `-ro` read as `ro`
+        // and not as `r` with an `o` glued on, `-nosession` not as `n`, and
+        // `-FMySecret` not as a switch called `fmysecret`.
+        let body = &lower[1..];
+        let Some((name, len)) = switch_name(body) else {
+            // Not a switch we know. Upstream has switches we do not implement
+            // (`-settingsDir`); they are ignored rather than opened as a file,
+            // because treating them as a file name would open nothing and say
+            // nothing.
+            i += 1;
+            continue;
+        };
+        let glued_value = a[1 + len..].to_string();
+        // `-L42` (line 42) and `-lRust` (the Rust syntax mode) are different
+        // switches that differ only by case, so the case of the first letter is
+        // kept while the rest of the name is matched case-insensitively.
+        let first_upper = a[1..2].chars().next().is_some_and(|c| c.is_uppercase());
+        let mut consumed_next = false;
+        let value = if glued_value.trim().is_empty() {
+            if i + 1 < raw.len() {
+                consumed_next = true;
+                raw[i + 1].to_string_lossy().into_owned()
+            } else {
+                String::new()
+            }
+        } else {
+            glued_value
+        };
+        match name {
+            "help" | "?" => out.help = true,
+            "n" => out.line = digits(&value),
+            // -L is a line, -l is a language.
+            "l" if first_upper => out.line = digits(&value),
+            "l" => out.language = Some(value.clone()),
+            "c" => out.column = digits(&value),
+            "p" => out.position = position(&value),
+            // -F is a find string, -f is find in files.
+            "f" if first_upper => out.find = Some(value.clone()),
+            "f" => out.find_in_files = Some(value.clone()),
+            "s" => out.session = Some(PathBuf::from(&value)),
+            "r" if value.is_empty() => out.recursive = true,
+            "ro" => out.read_only = true,
+            "nosession" => out.no_session = true,
+            "noplugin" => out.no_plugin = true,
+            "notabbar" => out.no_tab_bar = true,
+            "systemtray" => out.minimised = true,
+            "multiinst" => out.multi_instance = true,
+            // An unrecognised switch is ignored rather than opened as a file:
+            // `-settingsDir` is a real upstream switch we do not implement, and
+            // treating it as a file name would open nothing and say nothing.
+            _ => {}
+        }
+        // A value was only consumed for the switches that take one.
+        let takes_value = matches!(name, "n" | "l" | "c" | "p" | "f" | "s");
+        if takes_value && consumed_next && !value.trim().is_empty() {
+            i += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_arguments_are_files_in_order() {
+        let c = parse(["a.txt", "b.txt"]);
+        assert_eq!(
+            c.files,
+            vec![PathBuf::from("a.txt"), PathBuf::from("b.txt")]
+        );
+        assert_eq!(c.line, None);
+    }
+
+    #[test]
+    fn a_line_switch_glued_to_its_number_is_parsed() {
+        assert_eq!(parse(["-n42", "a.txt"]).line, Some(42));
+        assert_eq!(parse(["-L7", "a.txt"]).line, Some(7));
+        assert_eq!(parse(["-c13", "a.txt"]).column, Some(13));
+    }
+
+    #[test]
+    fn a_line_switch_with_its_number_in_the_next_argument_is_parsed() {
+        let c = parse(["-n", "42", "a.txt"]);
+        assert_eq!(c.line, Some(42));
+        assert_eq!(c.files, vec![PathBuf::from("a.txt")]);
+    }
+
+    #[test]
+    fn switches_are_case_insensitive_like_upstreams() {
+        assert_eq!(parse(["-N42"]).line, Some(42));
+        assert!(parse(["-RO"]).read_only);
+        assert!(parse(["-nosession"]).no_session);
+        assert!(parse(["-NoSession"]).no_session);
+        assert!(parse(["-systemtray"]).minimised);
+        assert!(parse(["-multiInst"]).multi_instance);
+        assert!(parse(["-help"]).help);
+    }
+
+    #[test]
+    fn find_and_find_in_files_take_a_value() {
+        let c = parse(["-Fsecret", "a.txt"]);
+        assert_eq!(c.find.as_deref(), Some("secret"));
+        let c = parse(["-f", r"C:\src", "-r"]);
+        assert_eq!(c.find_in_files.as_deref(), Some(r"C:\src"));
+        assert!(c.recursive);
+    }
+
+    #[test]
+    fn a_value_glued_to_a_switch_keeps_its_case() {
+        // The switch is case-insensitive; the value is not.
+        let c = parse(["-FMySecret", "-lRust"]);
+        assert_eq!(c.find.as_deref(), Some("MySecret"));
+        assert_eq!(c.language.as_deref(), Some("Rust"));
+    }
+
+    #[test]
+    fn a_session_file_is_taken() {
+        let c = parse(["-smy.session.toml"]);
+        assert_eq!(c.session, Some(PathBuf::from("my.session.toml")));
+    }
+
+    #[test]
+    fn a_window_position_is_parsed_from_the_comma_form() {
+        assert_eq!(parse(["-p100,200"]).position, Some((100, 200)));
+        assert_eq!(parse(["-p", "5,9"]).position, Some((5, 9)));
+        assert_eq!(parse(["-pnonsense"]).position, None);
+    }
+
+    #[test]
+    fn an_unrecognised_switch_is_not_treated_as_a_file() {
+        let c = parse(["-settingsDir", "a.txt"]);
+        assert_eq!(c.files, vec![PathBuf::from("a.txt")]);
+    }
+
+    #[test]
+    fn a_switch_with_a_bogus_number_is_ignored_not_panicked() {
+        let c = parse(["-nabc", "a.txt"]);
+        assert_eq!(c.line, None);
+        assert_eq!(c.files, vec![PathBuf::from("a.txt")]);
+    }
+
+    #[test]
+    fn everything_can_be_combined() {
+        let c = parse(["-n10", "-c3", "-ro", "-nosession", "a.txt", "b.txt"]);
+        assert_eq!(c.line, Some(10));
+        assert_eq!(c.column, Some(3));
+        assert!(c.read_only);
+        assert!(c.no_session);
+        assert_eq!(c.files.len(), 2);
+    }
+}
