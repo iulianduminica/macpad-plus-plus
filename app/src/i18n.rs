@@ -913,6 +913,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("msg.session_saved", "A plugin saved the session to {path}"),
     ("msg.plugin_routed", "A plugin sent a message to"),
     ("msg.plugin_unknown", "No plugin is loaded with the name"),
+    (
+        "cli.plugin_message",
+        "A plugin message arrived at startup: {msg}",
+    ),
     ("prefs.multi_instance", "Multi-instance"),
     ("prefs.multi_mono", "Default (mono-instance)"),
     ("prefs.multi_always", "Always in multi-instance mode"),

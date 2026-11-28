@@ -533,6 +533,7 @@
     "msg.session_saved": "Un plugin a enregistré la session dans {path}",
     "msg.plugin_routed": "Un plugin a envoyé un message à",
     "msg.plugin_unknown": "Aucun plugin de ce nom n'est chargé",
+    "cli.plugin_message": "Un message de plugin est arrive au demarrage : {msg}",
     "prefs.multi_instance": "Multi-instance",
     "prefs.multi_mono": "Par défaut (mono-instance)",
     "prefs.multi_always": "Toujours en multi-instance",

@@ -69,6 +69,11 @@ pub struct Cli {
     pub minimised: bool,
     /// `-multiInst`: force a new instance.
     pub multi_instance: bool,
+    /// `-pluginMessage=`: a message handed to a plugin in the running copy.
+    pub plugin_message: String,
+    /// `-notepadStyleCmdline`: split the arguments the way Notepad does,
+    /// so a launcher written for NOTEPAD.EXE works unchanged.
+    pub notepad_style_cmdline: bool,
     /// `-p`: the window position, in the `x,y` form upstream uses.
     pub position: Option<(i32, i32)>,
     /// `-help`: print the usage and exit.
@@ -102,6 +107,8 @@ MacPad++ [options] [files...]
 /// prefix. Single-letter switches take their value glued to them (`-n42`,
 /// `-Fsecret`), so the prefix cannot be "the longest run of letters".
 const SWITCHES: &[&str] = &[
+    "pluginmessage",
+    "notepadstylecmdline",
     "systemtray",
     "multiinst",
     // The app passes `-newInstance` to itself when the user picks "Move to New
@@ -249,6 +256,12 @@ where
             "notabbar" => out.no_tab_bar = true,
             "systemtray" => out.minimised = true,
             "multiinst" | "newinstance" => out.multi_instance = true,
+            // `-notepadStyleCmdline` asks for Notepad's argument splitting, so a
+            // launcher written for NOTEPAD.EXE - "open this file, then this one" -
+            // starts MacPad++ the same way. `-pluginMessage=` is a string handed
+            // to a plugin in the copy that is already running.
+            "notepadstylecmdline" => out.notepad_style_cmdline = true,
+            "pluginmessage" => out.plugin_message = value.clone(),
             // ---- Switches the command-line audit found unhandled -------------
             // Each names a feature MacPad++ already has; the flag turns it on at
             // startup.
@@ -502,6 +515,29 @@ mod audit_switch_tests {
     /// The app spawns itself with `-newInstance` for "Move to New Instance" and
     /// "Load in New Instance". A switch the app passes and its own parser does
     /// not know is dropped in silence, so this pins the pairing.
+    /// The two switches the audit found last. Both are real: one changes how a
+    /// launcher written for NOTEPAD.EXE is read, the other carries a string to a
+    /// plugin. A switch that parses as an unrecognised token becomes a file name,
+    /// which is the failure mode `-newInstance` had, so each is pinned here.
+    #[test]
+    fn the_two_switches_the_audit_found_last_are_recognised() {
+        let c = parse([
+            "-notepadStyleCmdline",
+            "-pluginMessage=hello world",
+            "a.txt",
+        ]);
+        assert!(c.notepad_style_cmdline, "-notepadStyleCmdline was dropped");
+        assert_eq!(c.plugin_message, "hello world");
+        assert_eq!(c.files, vec![std::path::PathBuf::from("a.txt")]);
+    }
+    #[test]
+    fn a_plugin_message_is_not_mistaken_for_a_file() {
+        // The value is glued to the switch, so nothing here is a file name.
+        let c = parse(["-pluginMessage=run"]);
+        assert!(c.files.is_empty(), "the message became a file to open");
+        assert_eq!(c.plugin_message, "run");
+    }
+
     #[test]
     fn the_switch_the_app_spawns_itself_with_is_recognised() {
         let c = parse(["-newInstance"]);

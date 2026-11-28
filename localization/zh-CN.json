@@ -533,6 +533,7 @@
     "msg.session_saved": "插件已将会话保存到 {path}",
     "msg.plugin_routed": "插件已向另一个插件发送消息",
     "msg.plugin_unknown": "没有名为此的插件已加载",
+    "cli.plugin_message": "启动时收到插件消息：{msg}",
     "prefs.multi_instance": "多实例",
     "prefs.multi_mono": "默认（单实例）",
     "prefs.multi_always": "始终使用多实例",

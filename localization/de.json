@@ -533,6 +533,7 @@
     "msg.session_saved": "Ein Plugin hat die Sitzung unter {path} gespeichert",
     "msg.plugin_routed": "Ein Plugin hat eine Nachricht gesendet an",
     "msg.plugin_unknown": "Kein Plugin mit diesem Namen ist geladen",
+    "cli.plugin_message": "Beim Start kam eine Plugin-Nachricht: {msg}",
     "prefs.multi_instance": "Mehrfachinstanz",
     "prefs.multi_mono": "Standard (Mono-Instanz)",
     "prefs.multi_always": "Immer im Mehrfachinstanz-Modus",

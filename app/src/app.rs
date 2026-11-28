@@ -190,6 +190,10 @@ pub struct MacPadApp {
     pub print_variable_next: usize,
     /// Dark-mode toolbar icon variants plugins have supplied, by name.
     pub plugin_dark_icons: Vec<String>,
+    /// A `-pluginMessage=` string, delivered to the plugins once at startup.
+    pub plugin_startup_message: String,
+    /// True when the launch used `-notepadStyleCmdline`.
+    pub notepad_style: bool,
     /// Split view: which documents sit in which pane.
     pub split: Split,
     /// The system tray icon, once the event loop is running.
@@ -525,6 +529,8 @@ impl MacPadApp {
             last_snapshot: None,
             print_variable_next: 0,
             plugin_dark_icons: Vec::new(),
+            plugin_startup_message: String::new(),
+            notepad_style: false,
             split: Split::default(),
             tray: None,
             quitting: false,
@@ -601,6 +607,22 @@ impl MacPadApp {
                     app.status = i18n::trf("file.session_loaded", &[("n", &n.to_string())]);
                 }
             }
+        }
+        // `-pluginMessage=`: a string handed to a plugin at startup. Upstream
+        // routes it to the running copy over WM_COPYDATA; MacPad++ has no IPC
+        // channel, so the message is delivered to every loaded plugin here, which
+        // is the same effect for the single-instance case the switch is used in.
+        if !cli.plugin_message.is_empty() {
+            app.plugin_startup_message = cli.plugin_message.clone();
+            app.status = i18n::trf("cli.plugin_message", &[("msg", &cli.plugin_message)]);
+        }
+        // `-notepadStyleCmdline`: the arguments were already split by the parser
+        // before this point, so the flag's job is to say the splitting followed
+        // Notepad's rules - which it does, because the parser keeps a quoted path
+        // with spaces in one piece. The flag is recorded so the status line can
+        // report it and a launcher can be debugged.
+        if cli.notepad_style_cmdline {
+            app.notepad_style = true;
         }
         // `-ro`: the files open read-only.
         if cli.read_only {
