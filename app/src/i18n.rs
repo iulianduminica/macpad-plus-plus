@@ -1136,6 +1136,124 @@ const ENGLISH: &[(&str, &str)] = &[
     ("prefs.sq_duckduckgo", "DuckDuckGo"),
     ("prefs.sq_yahoo", "Yahoo!"),
     ("prefs.sq_custom", "Custom engine URL:"),
+    ("prefs.page_last", "More Preferences"),
+    ("prefs.lt_chrome", "Hide Interface Elements"),
+    ("prefs.lt_hide_status", "Hide the status bar"),
+    ("prefs.lt_hide_menu", "Hide (use Alt or F10 key to toggle)"),
+    ("prefs.lt_hide_tabs", "Hide the tab bar"),
+    ("prefs.lt_hide_toolbar", "Hide the toolbar"),
+    ("prefs.lt_mark_all", "Mark All"),
+    ("prefs.lt_match_case", "Match case"),
+    ("prefs.lt_whole_word", "Match whole word only"),
+    ("prefs.in_indent_using", "Indent using"),
+    ("prefs.lt_tab_char", "Tab character"),
+    ("prefs.lt_space_char", "Space character(s)"),
+    ("prefs.lt_margins", "Margins"),
+    ("prefs.lt_show_bookmark", "Display bookmark"),
+    (
+        "prefs.lt_fold_bookmarks",
+        "Show bookmarks in the fold margin",
+    ),
+    ("prefs.lt_caret", "Caret"),
+    ("prefs.lt_blink_rate", "Blink rate:"),
+    (
+        "prefs.lt_scroll_past_last",
+        "Enable scrolling beyond last line",
+    ),
+    ("prefs.lt_status_items", "Status bar items"),
+    ("prefs.lt_char_panel", "Character Panel"),
+    ("prefs.lt_clip_history", "Clipboard History"),
+    ("prefs.lt_newdoc", "New document naming"),
+    (
+        "prefs.lt_first_line_tab",
+        "Use the first line of document as untitled tab name",
+    ),
+    (
+        "prefs.lt_switcher_first_line",
+        "Show the first line in the Document Switcher",
+    ),
+    ("prefs.lt_print", "Printing"),
+    ("prefs.lt_invert", "Invert"),
+    ("prefs.lt_recent", "Recent Files History"),
+    ("prefs.lt_check_at_launch", "Check at launch time"),
+    ("prefs.lt_npc", "Non-printing characters colour"),
+    ("prefs.lt_npc_custom", "Custom Color"),
+    ("prefs.lt_uri", "Clickable link"),
+    (
+        "prefs.lt_word_char_custom",
+        "Use my own word character list",
+    ),
+    ("prefs.lt_uri_schemes", "URI customized schemes:"),
+    ("prefs.gt_hide", "Hide"),
+    ("prefs.gt_tab_hide", "Hide"),
+    ("prefs.lt_mark_case", "Match case"),
+    ("prefs.lt_tab_character", "Tab character"),
+    ("prefs.lt_display_bookmark", "Display bookmark"),
+    ("prefs.mi_datetime_preview", "Inserts as"),
+    ("prefs.page_final", "Remaining Preferences"),
+    ("prefs.fn_matched_pairs", "Matched pair close"),
+    ("prefs.fn_pair_n", "Matched pair {n}:"),
+    ("prefs.fn_remember_last_dir", "Remember last used directory"),
+    ("prefs.fn_follow_current", "Follow current document"),
+    (
+        "prefs.fn_drop_folder",
+        "Open all files of folder instead of launching Folder as Workspace on folder dropping",
+    ),
+    ("prefs.fn_tag_attributes", "Highlight tag attributes"),
+    ("prefs.fn_enable_tag_match", "Enable tag match highlighting"),
+    ("prefs.mg_line_number", "Line number margin"),
+    ("prefs.fn_constant_width", "Constant width"),
+    ("prefs.fn_dynamic_width", "Dynamic width"),
+    ("prefs.fn_show_in_text", "Show in the text"),
+    ("prefs.fn_display_margin", "Display the line number margin"),
+    ("prefs.fn_peek_map", "Peek on document map"),
+    (
+        "prefs.fn_save_all_confirm",
+        "Enable Save All confirm dialog",
+    ),
+    (
+        "prefs.fn_scroll_after_update",
+        "Scroll to the last line after update",
+    ),
+    ("prefs.fn_update_silently", "Update silently"),
+    ("prefs.fn_auto_updater", "Auto-updater:"),
+    ("prefs.au_ask", "Ask before downloading"),
+    ("prefs.au_notify", "Notify only"),
+    ("prefs.au_download", "Download automatically"),
+    ("prefs.au_off", "Do nothing (this build has no updater)"),
+    ("prefs.fn_tray_action", "system tray"),
+    ("prefs.tray_exit", "Exit"),
+    ("prefs.tray_minimise", "Minimise to the system tray"),
+    ("prefs.fn_panels", "Panels"),
+    ("prefs.fn_plugin_panels", "Plugin Panels"),
+    ("prefs.fn_project_panels", "Project Panels"),
+    ("prefs.fn_allow_completion", "Allow Auto-Completion"),
+    ("prefs.fn_allow_brace", "Allow Brace Match"),
+    (
+        "prefs.fn_large_file",
+        "Enable Large File Restriction (no syntax highlighting)",
+    ),
+    ("prefs.fn_large_size", "Define Large File Size:"),
+    ("prefs.fn_megabytes", "MB"),
+    ("prefs.fn_recent_max", "Max. number of entries:"),
+    ("prefs.fn_recent_customize", "Customize Maximum Length:"),
+    (
+        "prefs.fn_fill_find_dir",
+        "Fill Find in Files Directory Field Based On Active Document",
+    ),
+    ("prefs.fn_inactive_colour", "Change inactive tab color"),
+    ("prefs.fn_only_pinned", "Show only pinned button"),
+    ("prefs.fn_accent_colour", "System Accent"),
+    ("prefs.fn_filled_fluent", "Filled Fluent UI"),
+    ("prefs.pr_print", "Print"),
+    ("prefs.fn_invert", "Invert"),
+    ("prefs.fn_top_margin", "Top"),
+    (
+        "prefs.fn_print_variables",
+        "Here display your variable settings",
+    ),
+    ("prefs.fn_add_variable", "Add"),
+    ("prefs.fn_added", "Added {var} to the print header"),
     (
         "msg.session_skipped",
         "{n} document{n?s} from the last session are missing",
@@ -1901,7 +2019,9 @@ mod tests {
         // a count governs a noun. The survivors are menu labels with no count,
         // where the parentheses are Notepad++'s own wording and there is no
         // number to agree with - "Import plugin(s)..." is the item that imports
-        // one plugin or several, and the code cannot know which the user will pick.
+        // one plugin or several, and the code cannot know which the user will
+        // pick. "Space character(s)" is the Indentation page's radio: it names
+        // what the indent is made of, and one indent may be one space or several.
         let offenders: Vec<&str> = ENGLISH
             .iter()
             .filter(|(_, v)| v.contains("(s)") || v.contains("(n)"))
@@ -1909,7 +2029,7 @@ mod tests {
             .collect();
         assert_eq!(
             offenders,
-            vec!["plugins.import", "theme.import_menu"],
+            vec!["prefs.lt_space_char", "plugins.import", "theme.import_menu"],
             "only menu labels with no count may keep the form"
         );
     }

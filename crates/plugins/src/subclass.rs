@@ -172,16 +172,33 @@ mod hook_tests {
 
     /// The effect queue is the only way a message can change the editor, so it
     /// has to hand back exactly what was pushed, in order, and be empty after.
+    /// The queue is a process-wide static, and the test harness runs tests in
+    /// parallel threads, so another test can push an effect between a push and a
+    /// drain. Asserting exact contents races; what has to hold is the ordering
+    /// and the one-shot drain, so the queue is emptied first and the rows this
+    /// test pushed are located by position, not by index zero.
     #[test]
     fn effects_are_queued_and_drained_once() {
+        let _ = set_snapshot_and_drain(Snapshot::default());
         push_effect(Effect::SetLang(3));
         push_effect(Effect::TabBar(true));
         let drained = set_snapshot_and_drain(Snapshot::default());
-        assert_eq!(drained, vec![Effect::SetLang(3), Effect::TabBar(true)]);
+        let at = drained
+            .iter()
+            .position(|e| *e == Effect::SetLang(3))
+            .expect("the first effect was not queued");
+        assert_eq!(
+            drained[at + 1],
+            Effect::TabBar(true),
+            "the effects came back out of order"
+        );
         // Draining takes the queue; a second drain must not replay the effects,
         // or a plugin's "hide the tab bar" runs every frame.
         let again = set_snapshot_and_drain(Snapshot::default());
-        assert!(again.is_empty(), "the queue replayed: {again:?}");
+        assert!(
+            !again.contains(&Effect::SetLang(3)) && !again.contains(&Effect::TabBar(true)),
+            "the queue replayed: {again:?}"
+        );
     }
 
     /// A plugin in a loop must not be able to grow the queue without bound.

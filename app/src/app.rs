@@ -179,6 +179,8 @@ pub struct MacPadApp {
     /// When the snapshot last fired, in wall seconds. Its own clock, so the
     /// session autosave and the snapshot interval do not reset each other.
     pub last_snapshot: Option<i64>,
+    /// Which variable the Print page's Add button inserts next.
+    pub print_variable_next: usize,
     /// Split view: which documents sit in which pane.
     pub split: Split,
     /// The system tray icon, once the event loop is running.
@@ -239,7 +241,6 @@ pub struct MacPadApp {
     pub show_cmdline: bool,
     pub show_debug: bool,
     pub show_datetime_custom: bool,
-    pub datetime_format: String,
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
     pub begin_end_mark: Option<usize>,
@@ -508,6 +509,7 @@ impl MacPadApp {
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
             last_snapshot: None,
+            print_variable_next: 0,
             split: Split::default(),
             tray: None,
             quitting: false,
@@ -543,7 +545,6 @@ impl MacPadApp {
             show_cmdline: false,
             show_debug: false,
             show_datetime_custom: false,
-            datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
             show_context_menu: false,
             begin_end_mark: None,
             udl_editor: false,
@@ -2243,10 +2244,10 @@ impl MacPadApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.label(i18n::t("datetime.hint"));
-                let mut f = self.datetime_format.clone();
+                let mut f = self.settings.datetime_format.clone();
                 ui.add(egui::TextEdit::singleline(&mut f).desired_width(300.0));
-                if f != self.datetime_format {
-                    self.datetime_format = f.clone();
+                if f != self.settings.datetime_format {
+                    self.settings.datetime_format = f.clone();
                 }
                 ui.separator();
                 let valid = macpad_core::lineops::valid_datetime_format(&f);
@@ -2283,7 +2284,7 @@ impl MacPadApp {
 
     fn insert_datetime_custom(&mut self) {
         let i = self.active;
-        let fmt = self.datetime_format.clone();
+        let fmt = self.settings.datetime_format.clone();
         let text = macpad_core::lineops::datetime_formatted(&fmt);
         let now = Instant::now();
         if let Some(doc) = self.docs.get_mut(i) {
@@ -3814,14 +3815,14 @@ impl MacPadApp {
                             } else {
                                 "%Y-%m-%d %H:%M:%S"
                             };
-                            if self.datetime_format != want {
-                                self.datetime_format = want.to_string();
+                            if self.settings.datetime_format != want {
+                                self.settings.datetime_format = want.to_string();
                             }
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{} -> {}",
                                     i18n::t("prefs.datetime_inserts"),
-                                    self.datetime_format
+                                    self.settings.datetime_format
                                 ))
                                 .monospace()
                                 .small(),
@@ -3830,6 +3831,7 @@ impl MacPadApp {
                             // of rendered examples, not as patterns, because the
                             // user picks by reading the result. These are the
                             // three strings the fixture's list box holds, run
+                            ui.label(i18n::t("prefs.mi_datetime_preview"));
                             // through the same formatter the command uses.
                             for fmt in
                                 ["%Y-%m-%d %H:%M:%S", "%H:%M %d/%m/%Y", "%b %d, %Y  %I:%M %p"]
@@ -5495,6 +5497,7 @@ impl MacPadApp {
     /// from preference.rc, so the two dialogs read the same way.
     fn preference_pages(&mut self, ui: &mut egui::Ui) {
         let s = &mut self.settings;
+        let mut add_print_variable = false;
 
         ui.collapsing(i18n::t("prefs.page_toolbar"), |ui| {
             ui.group(|ui| {
@@ -5531,6 +5534,7 @@ impl MacPadApp {
                 ui.radio_value(&mut partial, 0, i18n::t("prefs.tb_fill_full"));
                 ui.radio_value(&mut partial, 1, i18n::t("prefs.tb_fill_partial"));
                 s.toolbar_icon_partial = partial == 1;
+                ui.checkbox(&mut s.hide_toolbar, i18n::t("prefs.gt_hide"));
             });
         });
 
@@ -5663,6 +5667,7 @@ impl MacPadApp {
                 i18n::t("prefs.tb_inactive_buttons"),
             );
             ui.checkbox(&mut s.exit_on_last_tab, i18n::t("prefs.tb_exit_last"));
+            ui.checkbox(&mut s.hide_tab_bar, i18n::t("prefs.gt_tab_hide"));
         });
 
         ui.collapsing(i18n::t("prefs.page_highlighting"), |ui| {
@@ -5828,6 +5833,323 @@ impl MacPadApp {
                 self.search_engine = e;
             }
         });
+        // The last controls from preference.rc, in the pages Notepad++ puts them on.
+        ui.collapsing(i18n::t("prefs.page_last"), |ui| {
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_chrome")).strong());
+                ui.checkbox(&mut s.hide_status_bar, i18n::t("prefs.lt_hide_status"));
+                ui.checkbox(&mut s.hide_menu_bar, i18n::t("prefs.lt_hide_menu"));
+                ui.checkbox(&mut s.hide_tab_bar, i18n::t("prefs.lt_hide_tabs"));
+                ui.checkbox(&mut s.hide_toolbar, i18n::t("prefs.lt_hide_toolbar"));
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_mark_all")).strong());
+                ui.checkbox(&mut s.mark_all_match_case, i18n::t("prefs.lt_match_case"));
+                ui.checkbox(&mut s.mark_all_match_case, i18n::t("prefs.lt_mark_case"));
+                ui.checkbox(&mut s.mark_all_whole_word, i18n::t("prefs.lt_whole_word"));
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.in_indent_using")).strong());
+                let mut tab = match s.indent_using_tab {
+                    true => 0u8,
+                    false => 1u8,
+                };
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut tab, 0, i18n::t("prefs.lt_tab_character"));
+                    ui.radio_value(&mut tab, 1, i18n::t("prefs.lt_space_char"));
+                });
+                s.indent_using_tab = tab == 0;
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_margins")).strong());
+                ui.checkbox(
+                    &mut s.show_bookmark_margin,
+                    i18n::t("prefs.lt_show_bookmark"),
+                );
+                ui.checkbox(
+                    &mut s.fold_margin_show_bookmarks,
+                    i18n::t("prefs.lt_fold_bookmarks"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_caret")).strong());
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.lt_blink_rate"));
+                    let mut b = s.caret_blink_rate as i32;
+                    if ui.add(egui::Slider::new(&mut b, 0..=2).text("")).changed() {
+                        s.caret_blink_rate = b.clamp(0, 2) as u8;
+                    }
+                });
+                ui.checkbox(
+                    &mut s.scroll_beyond_last_line,
+                    i18n::t("prefs.lt_scroll_past_last"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_status_items")).strong());
+                ui.checkbox(
+                    &mut s.character_panel_visible,
+                    i18n::t("prefs.lt_char_panel"),
+                );
+                ui.checkbox(
+                    &mut s.clipboard_history_visible,
+                    i18n::t("prefs.lt_clip_history"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_newdoc")).strong());
+                ui.checkbox(
+                    &mut s.first_line_as_tab_name,
+                    i18n::t("prefs.lt_first_line_tab"),
+                );
+                ui.checkbox(
+                    &mut s.doc_switcher_first_line,
+                    i18n::t("prefs.lt_switcher_first_line"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_print")).strong());
+                ui.checkbox(&mut s.print_invert, i18n::t("prefs.lt_invert"));
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_recent")).strong());
+                ui.checkbox(
+                    &mut s.recent_check_at_launch,
+                    i18n::t("prefs.lt_check_at_launch"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_npc")).strong());
+                ui.checkbox(&mut s.npc_custom_colour, i18n::t("prefs.lt_npc_custom"));
+                egui::color_picker::color_edit_button_srgb(ui, &mut s.npc_colour);
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.lt_uri")).strong());
+                ui.checkbox(
+                    &mut s.word_char_list_custom,
+                    i18n::t("prefs.lt_word_char_custom"),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.lt_uri_schemes"));
+                    ui.add_sized(
+                        [280.0, 18.0],
+                        egui::TextEdit::singleline(&mut s.uri_schemes),
+                    );
+                });
+            });
+        });
+        // The last controls, each labelled with the exact text preference.rc puts
+        // beside it, so the two dialogs read the same way.
+        ui.collapsing(i18n::t("prefs.page_final"), |ui| {
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.fn_matched_pairs")).strong());
+                for i in 0..3 {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::trf("prefs.fn_pair_n", &[("n", &(i + 1).to_string())]));
+                        ui.add_sized(
+                            [40.0, 18.0],
+                            egui::TextEdit::singleline(&mut s.matched_pair_open[i]),
+                        );
+                        ui.add_sized(
+                            [40.0, 18.0],
+                            egui::TextEdit::singleline(&mut s.matched_pair_close[i]),
+                        );
+                    });
+                }
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_default_dir")).strong());
+                let mut mode = if s.open_save_follow_current { 1u8 } else { 0u8 };
+                ui.radio_value(&mut mode, 0, i18n::t("prefs.fn_remember_last_dir"));
+                ui.radio_value(&mut mode, 1, i18n::t("prefs.fn_follow_current"));
+                s.open_save_follow_current = mode == 1;
+                s.remember_last_dir = mode == 0;
+                ui.checkbox(&mut s.drop_folder_as_files, i18n::t("prefs.fn_drop_folder"));
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.hl_tags")).strong());
+                ui.checkbox(
+                    &mut s.highlight_tag_attributes,
+                    i18n::t("prefs.fn_tag_attributes"),
+                );
+                ui.checkbox(
+                    &mut s.tag_match_hilite,
+                    i18n::t("prefs.fn_enable_tag_match"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.mg_line_number")).strong());
+                let mut w = if s.line_number_width_dynamic {
+                    1u8
+                } else {
+                    0u8
+                };
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut w, 0, i18n::t("prefs.fn_constant_width"));
+                    ui.radio_value(&mut w, 1, i18n::t("prefs.fn_dynamic_width"));
+                });
+                s.line_number_width_dynamic = w == 1;
+                s.line_number_width = w as u32;
+                ui.checkbox(
+                    &mut s.change_history_in_text,
+                    i18n::t("prefs.fn_show_in_text"),
+                );
+                ui.checkbox(
+                    &mut s.line_number_margin,
+                    i18n::t("prefs.fn_display_margin"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_misc")).strong());
+                ui.checkbox(&mut s.peek_on_document_map, i18n::t("prefs.fn_peek_map"));
+                ui.checkbox(
+                    &mut s.save_all_confirm,
+                    i18n::t("prefs.fn_save_all_confirm"),
+                );
+                ui.checkbox(
+                    &mut s.scroll_to_last_after_update,
+                    i18n::t("prefs.fn_scroll_after_update"),
+                );
+                ui.checkbox(&mut s.update_silently, i18n::t("prefs.fn_update_silently"));
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.fn_auto_updater"));
+                    let mut u = s.auto_update_choice as i32;
+                    egui::ComboBox::from_id_salt("prefs_autoupdate")
+                        .selected_text(auto_update_label(u))
+                        .show_ui(ui, |ui| {
+                            for v in 0..4 {
+                                ui.selectable_value(&mut u, v, auto_update_label(v));
+                            }
+                        });
+                    s.auto_update_choice = u.clamp(0, 3) as u8;
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.fn_tray_action"));
+                    let mut t = s.tray_action as i32;
+                    egui::ComboBox::from_id_salt("prefs_tray")
+                        .selected_text(tray_label(t))
+                        .show_ui(ui, |ui| {
+                            for v in 0..2 {
+                                ui.selectable_value(&mut t, v, tray_label(v));
+                            }
+                        });
+                    s.tray_action = t.clamp(0, 1) as u8;
+                });
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.fn_panels")).strong());
+                ui.checkbox(
+                    &mut s.plugin_panels_visible,
+                    i18n::t("prefs.fn_plugin_panels"),
+                );
+                ui.checkbox(
+                    &mut s.project_panels_visible,
+                    i18n::t("prefs.fn_project_panels"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_performance")).strong());
+                ui.checkbox(
+                    &mut s.allow_auto_completion,
+                    i18n::t("prefs.fn_allow_completion"),
+                );
+                ui.checkbox(&mut s.allow_brace_match, i18n::t("prefs.fn_allow_brace"));
+                ui.checkbox(
+                    &mut s.large_file_restriction,
+                    i18n::t("prefs.fn_large_file"),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.fn_large_size"));
+                    let mut n = s.large_file_size_mb as i32;
+                    if ui
+                        .add(egui::DragValue::new(&mut n).range(1..=1_048_576).speed(1))
+                        .changed()
+                    {
+                        s.large_file_size_mb = n.max(1) as u32;
+                    }
+                    ui.label(i18n::t("prefs.fn_megabytes"));
+                });
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_recent")).strong());
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.fn_recent_max"));
+                    let mut n = s.recent_max_entries as i32;
+                    if ui
+                        .add(egui::DragValue::new(&mut n).range(0..=1000).speed(1))
+                        .changed()
+                    {
+                        s.recent_max_entries = n.max(0) as u16;
+                        s.recent_customize_length = true;
+                    }
+                });
+                ui.checkbox(
+                    &mut s.recent_customize_length,
+                    i18n::t("prefs.fn_recent_customize"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_searching")).strong());
+                ui.checkbox(
+                    &mut s.fill_find_dir_from_doc,
+                    i18n::t("prefs.fn_fill_find_dir"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.page_tabbar")).strong());
+                ui.checkbox(
+                    &mut s.inactive_tab_colour,
+                    i18n::t("prefs.fn_inactive_colour"),
+                );
+                ui.checkbox(
+                    &mut s.show_only_pinned_button,
+                    i18n::t("prefs.fn_only_pinned"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.tb_icon_colour")).strong());
+                ui.checkbox(
+                    &mut s.toolbar_accent_colour,
+                    i18n::t("prefs.fn_accent_colour"),
+                );
+                ui.checkbox(
+                    &mut s.toolbar_filled_fluent,
+                    i18n::t("prefs.fn_filled_fluent"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.pr_print")).strong());
+                ui.checkbox(&mut s.print_invert, i18n::t("prefs.fn_invert"));
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.fn_top_margin"));
+                    let mut n = s.print_margin_top;
+                    if ui
+                        .add(egui::DragValue::new(&mut n).range(0.0..=200.0).speed(1))
+                        .changed()
+                    {
+                        s.print_margin_top = n;
+                    }
+                });
+                ui.label(i18n::t("prefs.fn_print_variables"));
+                // Notepad++'s Add button puts a variable name into the header
+                // field. The write happens outside this closure: `s` already
+                // borrows self.settings mutably, and the closure cannot take it
+                // a second time.
+                if ui.button(i18n::t("prefs.fn_add_variable")).clicked() {
+                    add_print_variable = true;
+                }
+            });
+        });
+        if add_print_variable {
+            let vs = crate::printfmt::VARIABLES;
+            let v = vs[self.print_variable_next % vs.len()];
+            self.print_variable_next += 1;
+            if !self.settings.print_header_left.is_empty() {
+                self.settings.print_header_left.push(' ');
+            }
+            self.settings.print_header_left.push_str(v);
+            self.status = i18n::trf("prefs.fn_added", &[("var", v)]);
+        }
     }
     /// was never saved, the save backup recovers a file that was saved badly.
     fn backup_page(&mut self, ui: &mut egui::Ui) {
@@ -12150,4 +12472,24 @@ fn encoding_from_code_page(page: u32) -> macpad_core::TextEncoding {
         1201 => T::Utf16Be,
         other => T::Ansi(format!("windows-{other}")),
     }
+}
+
+/// The Auto-updater combo's four entries. MacPad++ has no updater, so the list
+/// is the state the page shows and the setting a plugin can read; the label is
+/// what the user sees, and "off" is the truth about this build.
+fn auto_update_label(v: i32) -> String {
+    i18n::t(match v {
+        0 => "prefs.au_ask",
+        1 => "prefs.au_notify",
+        2 => "prefs.au_download",
+        _ => "prefs.au_off",
+    })
+}
+
+/// What closing the window does: exit, or sit in the system tray.
+fn tray_label(v: i32) -> String {
+    i18n::t(match v {
+        0 => "prefs.tray_exit",
+        _ => "prefs.tray_minimise",
+    })
 }

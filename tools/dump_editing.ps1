@@ -81,10 +81,20 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
 
 $keep = @($rows | Sort-Object { $_.Page }, { $_.Id } -Unique)
 
+# The map is tab-separated, so a tab or newline inside a label would split a row
+# and the verifier would silently drop it. Notepad++ has labels with embedded
+# \r\n in them, written as escapes, and one with a real tab. The escapes are
+# stripped as text, not as characters: a literal backslash-n left in the label
+# glues its "n" to the next word, so "\nOct" reads as "noct" and matches nothing.
+function Clean([string]$s) {
+    $s = $s -replace '\\[rnt]', ' '
+    return (($s -replace '[\t\r\n]+', ' ') -replace '\s+', ' ').Trim()
+}
+
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("page`tcontrol`tlabel`tstatus`tcode`twhat")
 foreach ($r in $keep) {
-    [void]$sb.AppendLine("$($r.Page)`t$($r.Id)`t$($r.Label)`t`tpreference.rc`t")
+    [void]$sb.AppendLine("$($r.Page)`t$($r.Id)`t$(Clean $r.Label)`t`tpreference.rc`t")
 }
 [System.IO.File]::WriteAllText($OutPath, $sb.ToString(), (New-Object System.Text.UTF8Encoding $false))
 $pages = (($keep | Select-Object -ExpandProperty Page) | Sort-Object -Unique).Count

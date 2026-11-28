@@ -262,6 +262,98 @@ pub struct Settings {
     pub word_chars_custom: String,
     /// Open and save in the last directory used.
     pub remember_last_dir: bool,
+    // ---- The last controls from preference.rc ---------------------------
+    /// Notepad++'s General page hides the status bar; the plugin messages read the state back.
+    pub hide_status_bar: bool,
+    /// Hide the menu bar, with Alt or F10 to bring it back.
+    pub hide_menu_bar: bool,
+    /// Hide the tab bar, the Tab Bar page's own tick.
+    pub hide_tab_bar: bool,
+    /// Hide the toolbar, the Toolbar page's own tick.
+    pub hide_toolbar: bool,
+    /// Mark All matches case sensitively.
+    pub mark_all_match_case: bool,
+    /// Mark All matches whole words only.
+    pub mark_all_whole_word: bool,
+    /// Indent with a tab character, not spaces.
+    pub indent_using_tab: bool,
+    /// Display the bookmark margin.
+    pub show_bookmark_margin: bool,
+    /// Use the document's first line as an untitled tab's name.
+    pub first_line_as_tab_name: bool,
+    /// Invert the colours when printing.
+    pub print_invert: bool,
+    /// Check the recent files exist when the editor starts.
+    pub recent_check_at_launch: bool,
+    /// The Character Panel status-bar item.
+    pub character_panel_visible: bool,
+    /// The Clipboard History status-bar item.
+    pub clipboard_history_visible: bool,
+    /// The Document Switcher shows the first line of each document.
+    pub doc_switcher_first_line: bool,
+    /// Show bookmarks in the fold margin.
+    pub fold_margin_show_bookmarks: bool,
+    /// The caret blink rate, the page's slider: 0 off, 1 slow, 2 fast.
+    pub caret_blink_rate: u8,
+    /// Scroll past the last line, so the last line can sit at the top.
+    pub scroll_beyond_last_line: bool,
+    /// A custom colour for the non-printing characters.
+    pub npc_custom_colour: bool,
+    /// Use a custom word-character list instead of the default.
+    pub word_char_list_custom: bool,
+    /// The schemes a clickable link recognises.
+    pub uri_schemes: String,
+    // ---- The last controls from preference.rc ---------------------------
+    /// The opening side of the three matched pairs Auto-Completion completes.
+    pub matched_pair_open: [String; 3],
+    /// The closing side of the same three pairs.
+    pub matched_pair_close: [String; 3],
+    /// Open and save in the current document's directory.
+    pub open_save_follow_current: bool,
+    /// Dropping a folder opens its files as tabs, not Folder as Workspace.
+    pub drop_folder_as_files: bool,
+    /// Highlight the attributes inside a tag.
+    pub highlight_tag_attributes: bool,
+    /// The line-number margin grows with the document, the page's Dynamic width radio.
+    pub line_number_width_dynamic: bool,
+    /// Peek at a document from the Document Map.
+    pub peek_on_document_map: bool,
+    /// Ask before Save All writes every dirty buffer.
+    pub save_all_confirm: bool,
+    /// Jump to the last line when a file grows underneath the editor.
+    pub scroll_to_last_after_update: bool,
+    /// Reload a file that changed on disk without asking.
+    pub update_silently: bool,
+    /// The Auto-updater combo: 0 ask, 1 notify, 2 download, 3 off.
+    pub auto_update_choice: u8,
+    /// What closing the window does: 0 exit, 1 go to the system tray.
+    pub tray_action: u8,
+    /// The Performance page's switch for Auto-Completion.
+    pub allow_auto_completion: bool,
+    /// The Performance page's switch for brace matching.
+    pub allow_brace_match: bool,
+    /// Treat a file over the size below as large: no syntax highlighting.
+    pub large_file_restriction: bool,
+    /// The size at which a file counts as large.
+    pub large_file_size_mb: u32,
+    /// How many files the File menu lists.
+    pub recent_max_entries: u16,
+    /// Use that number instead of Notepad++'s default.
+    pub recent_customize_length: bool,
+    /// Fill Find in Files' directory from the active document.
+    pub fill_find_dir_from_doc: bool,
+    /// Draw an inactive tab in a different colour.
+    pub inactive_tab_colour: bool,
+    /// Show only the pin button on a tab, not the close box.
+    pub show_only_pinned_button: bool,
+    /// Tint the toolbar icons with the system accent colour.
+    pub toolbar_accent_colour: bool,
+    /// The filled Fluent UI icon set, large or small.
+    pub toolbar_filled_fluent: bool,
+    /// The Plugin Panels status-bar item: the docked panels a plugin opens.
+    pub plugin_panels_visible: bool,
+    /// The Project Panels status-bar item.
+    pub project_panels_visible: bool,
     /// Show a system tray icon with a menu.
     pub tray_enabled: bool,
     /// The window's close button hides it to the tray instead of quitting.
@@ -332,6 +424,11 @@ pub struct Settings {
     /// "Reverse default date time order (short && long formats)", the second
     /// group of the same page.
     pub datetime_reverse_order: bool,
+    /// The pattern Insert Date Time writes. Notepad++ keeps this on the
+    /// Multi-instance page and persists it, so the format a user picks survives
+    /// a restart; the reverse-order tick above swaps between the two families of
+    /// pattern this one is drawn from.
+    pub datetime_format: String,
     // ---- Flags the plugin message surface exposes ---------------------------
     // Notepad++'s Editing page has "Enable smooth font display" and the margins
     // page has the editor border; the plugin messages NPPM_SETSMOOTHFONT and
@@ -471,6 +568,51 @@ impl Default for Settings {
             recent_in_submenu: false,
             word_chars_custom: String::new(),
             remember_last_dir: true,
+            hide_status_bar: false,
+            hide_menu_bar: false,
+            hide_tab_bar: false,
+            hide_toolbar: false,
+            mark_all_match_case: false,
+            mark_all_whole_word: false,
+            indent_using_tab: true,
+            show_bookmark_margin: true,
+            first_line_as_tab_name: false,
+            print_invert: false,
+            recent_check_at_launch: true,
+            character_panel_visible: false,
+            clipboard_history_visible: false,
+            doc_switcher_first_line: false,
+            fold_margin_show_bookmarks: true,
+            caret_blink_rate: 1,
+            scroll_beyond_last_line: false,
+            npc_custom_colour: false,
+            word_char_list_custom: false,
+            uri_schemes: "http;https;file;ftp;sftp;mailto".to_string(),
+            matched_pair_open: ["(".to_string(), "[".to_string(), "{".to_string()],
+            matched_pair_close: [")".to_string(), "]".to_string(), "}".to_string()],
+            open_save_follow_current: false,
+            drop_folder_as_files: false,
+            highlight_tag_attributes: false,
+            line_number_width_dynamic: false,
+            peek_on_document_map: false,
+            save_all_confirm: true,
+            scroll_to_last_after_update: false,
+            update_silently: false,
+            auto_update_choice: 0,
+            tray_action: 0,
+            allow_auto_completion: true,
+            allow_brace_match: true,
+            large_file_restriction: false,
+            large_file_size_mb: 2048,
+            recent_max_entries: 20,
+            recent_customize_length: false,
+            fill_find_dir_from_doc: false,
+            inactive_tab_colour: false,
+            show_only_pinned_button: false,
+            toolbar_accent_colour: false,
+            toolbar_filled_fluent: false,
+            project_panels_visible: true,
+            plugin_panels_visible: true,
             tray_enabled: true,
             close_to_tray: false,
             load_plugins: false,
@@ -507,6 +649,7 @@ impl Default for Settings {
             toolbar_small_icons: false,
             multi_instance_mode: 0,
             datetime_reverse_order: false,
+            datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
             smooth_font: true,
             editor_border: true,
             auto_indent: true,

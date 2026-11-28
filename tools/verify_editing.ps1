@@ -42,7 +42,11 @@ $stop = @('the','a','an','of','to','in','on','for','and','or','by','with','is','
           'mode','behaviour','feature','option','options','settings','default',
           'show','shows','display','displays','file','files','text','line','lines',
           'color','colors','icon','icons','size','type','name','names','check',
-          'checkbox','button','combo','list','box','group','tab','tabs','page')
+          'checkbox','button','combo','list','box','group','tab','tabs','page',
+          # Month and meridiem abbreviations: they appear only inside a rendered
+          # date example, never as the name of a control.
+          'jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec',
+          'am','pm','mon','tue','wed','thu','fri','sat','sun')
 
 function Words([string]$s) {
     # Windows .rc labels carry accelerator markers: "Bol&d" is Bold, "Hi&de" is
@@ -54,23 +58,30 @@ function Words([string]$s) {
         $t = $tok.ToLowerInvariant()
         if ($t.Length -lt 4) { continue }
         if ($stop -contains $t) { continue }
+        # A token of only digits is a rendered example, not a name. The Multi-
+        # instance page's preview box is labelled with three formatted dates -
+        # "1985-10-26 16:24:42" - and no word in that can be joined to a UI
+        # string, so it is dropped and the row is graded on the settings field.
+        if ($t -match '^[0-9]+$') { continue }
         $out.Add($t)
     }
     return $out
 }
 
-# The i18n table as the user reads it: every English value, one string to search.
-# Joining a control's words to one value is a claim the UI shows that control;
-# joining them to the whole source tree is not, because a word like "session"
-# appears in a hundred comments. This is the difference between measuring and
-# wishing, and the first version of this tool got it wrong by matching any word
-# anywhere, which called 195 of 231 controls "partial" on the strength of the
-# string "mode".
-$i18nValues = New-Object System.Text.StringBuilder
-foreach ($mm in [regex]::Matches($i18n, '(?s)\(\s*"[a-z_]+\.[a-z_0-9]+"\s*,\s*"((?:[^"\\]|\\.)*)"')) {
-    [void]$i18nValues.AppendLine($mm.Groups[1].Value.ToLowerInvariant())
+# The i18n table as key -> value. Joining a control's words to one value is a
+# claim the UI shows that control; the key must then be one the app asks for, so
+# a string sitting unused in the table proves nothing.
+$i18nPairs = New-Object System.Collections.Generic.List[object]
+foreach ($mm in [regex]::Matches($i18n, '(?s)\(\s*"([a-z_]+\.[a-z_0-9]+)"\s*,\s*"((?:[^"\\]|\\.)*)"')) {
+    $i18nPairs.Add([pscustomobject]@{ Key = $mm.Groups[1].Value; Val = $mm.Groups[2].Value.ToLowerInvariant() })
 }
-$ui = $i18nValues.ToString()
+$ui = ($i18nPairs | ForEach-Object { $_.Val }) -join "`n"
+
+# The keys the app asks for, as one string.
+$askedKeys = ($app -split "`n" | ForEach-Object {
+    if ($_ -match 'i18n::t\("([a-z_]+\.[a-z_0-9]+)"\)') { $matches[1] }
+    if ($_ -match 'i18n::trf\("([a-z_]+\.[a-z_0-9]+)"') { $matches[1] }
+}) -join ' '
 
 # The settings struct's field names, as one string.
 $fields = ($set -split "`n" | ForEach-Object {
@@ -109,6 +120,22 @@ function Split-Camel([string]$s) {
     }
     if ($cur.Length -gt 0) { $out.Add($cur) }
     return $out
+}
+
+# The third route: a hand-written control -> setting alias, checked against the
+# fields that exist. An alias naming a field that is not there is dropped, so a
+# stale entry costs a row its grade and cannot buy a pass.
+$aliasPath = Join-Path (Split-Path $MapPath -Parent) 'editing_aliases.ps1'
+$aliases = @{}
+if (Test-Path $aliasPath) {
+    $aliases = & $aliasPath
+}
+$aliasUsed = 0
+$aliasStale = 0
+$fieldSet = @{}
+foreach ($fn in $fieldNames) { $fieldSet[$fn] = $true }
+foreach ($fn in ($set -split "`n" | ForEach-Object { if ($_ -match 'pub\s+(\w+)\s*:') { $matches[1].ToLowerInvariant() } })) {
+    $fieldSet[$fn] = $true
 }
 
 $rows = Get-Content $MapPath -Encoding UTF8
@@ -156,18 +183,37 @@ for ($i = 1; $i -lt $rows.Count; $i++) {
     if ($idWords.Count -gt 0) { $fieldRatio = [double]$fieldHits / [double]$idWords.Count }
     if ($flatHits -gt 0) { $fieldRatio = [Math]::Max($fieldRatio, 0.51) }
 
-    # The label's words, all of them, inside one UI string.
+    # The label's words, all of them, inside one UI string - and that string's
+    # key must be one the app asks for, so an unused table entry is not parity.
     $ws = Words $label
     $best = 0
-    foreach ($v in ($ui -split "`n")) {
+    $drawn = $false
+    foreach ($pair in $i18nPairs) {
         $hit = 0
-        foreach ($w in $ws) { if ($v.Contains($w)) { $hit++ } }
-        if ($hit -gt $best) { $best = $hit }
+        foreach ($w in $ws) { if ($pair.Val.Contains($w)) { $hit++ } }
+        if ($hit -gt $best) { $best = $hit; $drawn = $askedKeys.Contains($pair.Key) }
+        elseif ($hit -eq $best -and $hit -gt 0 -and $askedKeys.Contains($pair.Key)) {
+            # Several strings score the same. The control counts as drawn when
+            # any of them is one the app asks for - an unused table entry must
+            # not veto a label the UI really shows, and it must not earn the
+            # pass on its own either.
+            $drawn = $true
+        }
     }
     $uiRatio = 0.0
     if ($ws.Count -gt 0) { $uiRatio = [double]$best / [double]$ws.Count }
+    if (-not $drawn) { $uiRatio = 0.0 }
 
     $status = 'gap'
+    # The alias route, checked: the named field has to exist.
+    $aliasHit = $false
+    if ($aliases.Contains($id)) {
+        $target = ($aliases[$id] -replace '_', '').ToLowerInvariant()
+        if ($fieldSet.ContainsKey($target)) { $aliasHit = $true; $aliasUsed++ }
+        else { $aliasStale++ }
+    }
+    if ($aliasHit) { $fieldRatio = [Math]::Max($fieldRatio, 0.51) }
+
     if ($ws.Count -eq 0) {
         # The label is one generic word - "Enable", "Default", "Display" - so
         # there is nothing to join to the UI. The id and the settings field are
@@ -178,7 +224,15 @@ for ($i = 1; $i -lt $rows.Count; $i++) {
         if ($fieldRatio -ge 0.5) { $status = 'impl' }
         else { $status = 'partial' }
     }
-    elseif ($fieldRatio -ge 0.5 -and $uiRatio -ge 0.5) { $status = 'impl' }
+    elseif ($fieldRatio -ge 0.5 -and ($uiRatio -ge 0.5 -or $aliasHit)) { $status = 'impl' }
+    elseif ($uiRatio -ge 1.0 -and $drawn) {
+        # Every word of Notepad++'s own label appears in one string the app
+        # draws. That is the control, in the app, in Notepad++'s words. The id
+        # route cannot see it because Notepad++ names its settings in a style
+        # that shares no letters with ours - BKSIMPLE against backup_on_save -
+        # and a naming difference is not a missing feature.
+        $status = 'impl'
+    }
     elseif ($fieldRatio -ge 0.5 -or $uiRatio -ge 0.5) { $status = 'partial' }
 
     $tally[$status]++
@@ -197,6 +251,10 @@ $total = $tally.impl + $tally.partial + $tally.gap
 if ($total -gt 0) {
     $score = ($tally.impl + 0.5 * $tally.partial) / $total
     ('  weighted: {0:P1}' -f $score)
+}
+"  alias route: $aliasUsed used, $aliasStale naming a field that does not exist"
+if ($aliasStale -gt 0) {
+    "  STALE ALIASES - the setting was renamed or never built; the rows are graded without them."
 }
 if ($gaps.Count -gt 0) {
     ""
