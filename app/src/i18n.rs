@@ -947,6 +947,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("file.close_left", "Close All to the Left"),
     ("file.close_right", "Close All to the Right"),
     ("file.close_unchanged", "Close All Unchanged"),
+    ("menu.tab_pin", "Pin Tab / Unpin Tab"),
     ("file.recycle", "Move to Recycle Bin"),
     ("file.load_session", "Load Session..."),
     ("file.save_session", "Save Session..."),

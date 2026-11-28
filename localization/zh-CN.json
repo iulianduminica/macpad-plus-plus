@@ -557,6 +557,7 @@
     "file.close_left": "关闭左侧",
     "file.close_right": "关闭右侧",
     "file.close_unchanged": "关闭未修改的",
+    "menu.tab_pin": "固定标签 / 取消固定",
     "file.recycle": "移到回收站",
     "file.load_session": "载入会话…",
     "file.save_session": "保存会话…",

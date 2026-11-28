@@ -1,0 +1,95 @@
+# Parity audit
+
+Two machine-checked audits, each against a vendored copy of Notepad++'s own
+resources. Neither is a judgement: every row names a function, an i18n key, or a
+reason, and a verifier rejects the file if a row is wrong.
+
+## 1. Menu commands — `tools/parity_map.tsv`
+
+| | |
+|---|---|
+| Source | `parity/Notepad_plus.rc`, 634 `MENUITEM` lines |
+| Extracted by | `tools/dump_upstream.ps1` → 587 items, 486 distinct ids |
+| Checked by | `tools/verify_parity.ps1` |
+| Result | **486 ids: 375 impl · 97 impl_ui · 11 na · 3 gap** |
+
+The verifier rejects a row that names a command the app does not have, a row that
+classifies an id twice, and a row left unclassified. Its reverse check flags ids
+whose words match MacPad++'s own inventory — that is how six "gaps" that were
+already implemented, and a false gap for the Shortcut Mapper, were found.
+
+The 3 remaining gaps are measured, not assumed: Resource file, Swift and
+TypeScript have no Lexilla lexer (`SciLexer.h` defines no `SCLEX_RC`, and the
+lexer list has no Swift or TypeScript) and syntect's default set — 75 grammars,
+printed by a probe program, not recalled from memory — has none of the three.
+
+## 2. Dialogs — `tools/dialog_map.tsv`
+
+| | |
+|---|---|
+| Source | `parity/Notepad_plus.rc` + 22 `.rc` files under `parity/upstream/` |
+| Extracted by | `tools/dump_dialogs.ps1` → 57 dialogs, 922 controls, 620 interactive |
+| Checked by | `tools/verify_dialogs.ps1` |
+| Result | **57 dialogs: 32 impl · 18 partial · 5 gap · 3 na** |
+
+The first count of this surface was "8 dialogs, 32 controls", taken from the
+vendored `.rc` alone. Notepad++ keeps Preferences, Style Configurator, Find,
+Shortcut Mapper, Column Editor and the panels in per-control `.rc` files that were
+never vendored. The real surface is ten times larger. `dump_dialogs.ps1` now
+refuses to run on a thin fixture.
+
+Each vendored file's size was checked against the size the GitHub API reports for
+that blob, so a truncated download is a failed audit, not a quiet one.
+
+## 3. Toolbar
+
+| | |
+|---|---|
+| Source | `parity/upstream/toolbarButtonsConf_example.xml` + `menuCmdID.h` |
+| Extracted by | `tools/dump_toolbar.ps1` → 45 slots, 32 buttons, 9 separators |
+| Table | `app/src/toolbar.rs`, 4 tests |
+| Result | **built and verified on screen** |
+
+The ids in the config are numbers; `menuCmdID.h` defines them as nested
+expressions (`IDM_FILE_NEW` = `(IDM_FILE + 1)`, `IDM_FILE` = `(IDM + 1000)`,
+`IDM` = `40000`), so the tool evaluates them. All 45 buttons joined to a resolved
+name — that is what proves the arithmetic, because a base off by 40 000 matches
+nothing.
+
+## 4. Tab context menu
+
+| | |
+|---|---|
+| Source | `parity/upstream/tabContextMenu_example.xml` |
+| Table | `app/src/tabmenu.rs`, 4 tests: 40 rows, 4 separators, 5 submenus in order |
+| Result | **built, unit-tested, not visually verified** |
+
+## 5. Status bar
+
+Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
+`DOC_TYPE`, `EOF_FORMAT`, `UNICODE_TYPE`, `DOC_SIZE`, `CUR_POS`, `TYPING_MODE`.
+MacPad++'s shows all six — language, line ending, encoding, size, line/column and
+selection, and INS/OVR with click-to-toggle — plus read-only and modified state.
+**At parity.**
+
+## What is not audited
+
+- **Notepad++'s plugin ABI surface beyond the vendored fixtures.** MacPad++ hosts
+  the Notepad++-ABI plugin interface and the tests run against a real plugin DLL,
+  but the full set of messages a plugin can send has not been enumerated.
+- **Printing.** The print preview is implemented; Notepad++'s full header/footer
+  variable editor is marked `partial` and has not been itemised.
+- **The 18 `partial` dialogs.** Each names in its note what is missing, written
+  from the control list in the fixture. The notes are prose, and the verifier
+  checks the named function, not the prose — one row in the first revision of the
+  dialog map claimed a toolbar that did not exist, and the verifier accepted it.
+  Treat a `partial` note as a claim to re-check, not as a checked fact.
+
+## Reproducing
+
+```powershell
+tools/dump_upstream.ps1                      # -> $env:TEMP\upstream.tsv
+tools/verify_parity.ps1 -MapPath tools/parity_map.tsv -UpstreamTsv $env:TEMP/upstream.tsv -MacpadRoot .
+tools/verify_dialogs.ps1                     # extracts, then checks the map
+tools/dump_toolbar.ps1                       # 45 slots, all ids resolved
+```

@@ -557,6 +557,7 @@
     "file.close_left": "Alle links schließen",
     "file.close_right": "Alle rechts schließen",
     "file.close_unchanged": "Alle unveränderten schließen",
+    "menu.tab_pin": "Pin-Tab / Pin-Tab aufheben",
     "file.recycle": "In den Papierkorb verschieben",
     "file.load_session": "Sitzung laden…",
     "file.save_session": "Sitzung speichern…",

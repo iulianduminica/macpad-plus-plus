@@ -557,6 +557,7 @@
     "file.close_left": "Fermer à gauche",
     "file.close_right": "Fermer à droite",
     "file.close_unchanged": "Fermer les inchangés",
+    "menu.tab_pin": "Épingler / Désépingler l'onglet",
     "file.recycle": "Mettre à la corbeille",
     "file.load_session": "Charger la session…",
     "file.save_session": "Enregistrer la session…",

@@ -25,6 +25,7 @@ mod printpreview;
 mod session;
 mod settings;
 mod split;
+mod tabmenu;
 mod textarea;
 mod toolbar;
 mod toolbarstrip;

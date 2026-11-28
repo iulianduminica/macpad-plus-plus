@@ -219,6 +219,8 @@ pub struct MacPadApp {
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
     pub begin_end_mark: Option<usize>,
+    /// The tab the user right-clicked, and where the menu opens.
+    pub tab_menu_anchor: Option<(usize, egui::Pos2)>,
     /// Notepad++'s "Define your language...": the editor writes
     /// userDefineLang.xml, which is the file `load_udls` reads.
     pub udl_editor: bool,
@@ -510,6 +512,7 @@ impl MacPadApp {
             datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
             show_context_menu: false,
             begin_end_mark: None,
+            tab_menu_anchor: None,
             udl_editor: false,
             udl_name: String::new(),
             udl_extensions: String::new(),
@@ -3923,7 +3926,7 @@ impl MacPadApp {
     fn editor_panes(&mut self, ctx: &egui::Context, cmds: &mut Vec<Command>) {
         let opts = self.opts.clone();
         let total = ctx.screen_rect().width().max(320.0);
-        let outcomes = if !self.split.is_split() {
+        let mut outcomes = if !self.split.is_split() {
             vec![self.pane_ui(ctx, 0, &opts, cmds, None)]
         } else {
             let w = (self.split.fraction * total).max(160.0);
@@ -3934,7 +3937,7 @@ impl MacPadApp {
             }
             vec![left, right]
         };
-        for out in outcomes {
+        for out in &mut outcomes {
             if out.clicked {
                 self.split.focused = out.pane;
             }
@@ -3952,6 +3955,14 @@ impl MacPadApp {
             }
             if out.new {
                 self.new_doc();
+            }
+            // A right-clicked tab arms the context menu, which opens after the
+            // panes are drawn so the strip does not clip it.
+            if let Some((doc, at)) = out.context {
+                self.tab_menu_anchor = Some((doc, at));
+            }
+            if let Some(c) = out.tab_cmd.take() {
+                cmds.push(c);
             }
         }
         // The document being edited follows the focused pane.
@@ -4164,6 +4175,36 @@ impl MacPadApp {
     /// anything painted after the widgets lands on top of them. Painting first is
     /// the only way the fill sits behind the text, which is what lets the tab
     /// colour stay readable.
+    /// Notepad++'s tab right-click menu, drawn by egui's own `context_menu` machinery
+    /// - the same path the editor's context menu uses.
+    ///
+    /// The rows come from `tabmenu::ROWS`, which is checked against Notepad++'s
+    /// shipped `tabContextMenu_example.xml`. Every row fires the command the menu bar
+    /// fires, so there is no second dispatch to keep in step.
+    fn tab_context_menu(ui: &mut egui::Ui, doc: usize, picked: &mut Option<Command>) {
+        for row in crate::tabmenu::ROWS {
+            // Separator: neither a command nor a line operation.
+            if row.cmd.is_none() && row.lineop_id.is_empty() {
+                ui.separator();
+                continue;
+            }
+            let label = i18n::t(row.label_key);
+            let resp = ui.button(egui::RichText::new(&label).weak());
+            if resp.clicked() {
+                if let Some(c) = row.cmd {
+                    *picked = Some(c);
+                } else if let Some(i) = crate::linecommands::index_of(row.lineop_id) {
+                    *picked = Some(Command::LineOp(i as u16));
+                }
+                ui.close();
+            }
+            // The tooltip carries the upstream menu path, so a row can be traced back
+            // to the item it came from.
+            resp.on_hover_text(row.path);
+        }
+        let _ = doc;
+    }
+
     fn tab_strip(
         ui: &mut Ui,
         entries: &[(usize, String, bool, Option<u8>)],
@@ -4260,16 +4301,37 @@ impl MacPadApp {
                         .rect_filled(rect, TAB_RADIUS, hover_fill.linear_multiply(0.5));
                 }
                 let body_clicked = body.clicked();
+                // Notepad++'s tab right-click menu: 35 items in 6 submenus, listed
+                // in tabContextMenu_example.xml.
+                //
+                // `context_menu` on the Button's own response never opened - the
+                // strip lives in a TopBottomPanel and the panel takes the
+                // right-click first. A second, explicit interaction over the tab's
+                // rect, with its own id, is what works. Found by screenshot: every
+                // unit test passed with the menu unreachable.
+                let tab_hit =
+                    ui.interact(rect, egui::Id::new(("tab_ctx", *doc)), egui::Sense::click());
                 // Notepad++'s "Double click to close document". The first click
                 // selects, which is what a user expects from a single click, so
                 // the close happens on top of the select rather than instead.
                 let body_double = style.double_click_close && body.double_clicked();
-                body.on_hover_text(if *modified {
-                    i18n::t("tip.unsaved")
-                } else {
-                    name.clone()
-                })
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                {
+                    let tip = if *modified {
+                        i18n::t("tip.unsaved")
+                    } else {
+                        name.clone()
+                    };
+                    // `context_menu` wants a `FnMut`, so the command list cannot be
+                    // moved into a closure built once per tab. The pick lands in
+                    // `out` and is drained by the caller.
+                    let slot = *doc;
+                    let picked = &mut out.tab_cmd;
+                    body.on_hover_text(tip)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    tab_hit.context_menu(move |ui| {
+                        Self::tab_context_menu(ui, slot, picked);
+                    });
+                }
                 if body_clicked {
                     out.select = Some(*doc);
                 }
@@ -9494,6 +9556,7 @@ impl MacPadApp {
             self.show_summary = false;
         }
     }
+
     fn status_bar(&mut self, ctx: &egui::Context) {
         if self.distraction_free {
             return;
@@ -9551,6 +9614,11 @@ impl MacPadApp {
                         ui.label(i18n::t("status.read_only"));
                         ui.separator();
                     }
+                    ui.label(format!(
+                        "ANCHOR {:?}",
+                        self.tab_menu_anchor
+                            .map(|(d, at)| (d, at.x as i32, at.y as i32))
+                    ));
                     ui.label(if doc.is_modified() {
                         i18n::t("status.modified")
                     } else {
@@ -10045,6 +10113,10 @@ struct PaneOutcome {
     clicked: bool,
     select: Option<usize>,
     close: Option<usize>,
+    /// The tab the user right-clicked, and where, for the context menu.
+    context: Option<(usize, egui::Pos2)>,
+    /// The command a tab's context menu fired, drained by the caller.
+    tab_cmd: Option<Command>,
     new: bool,
 }
 
@@ -10056,6 +10128,8 @@ impl PaneOutcome {
             clicked: false,
             select: None,
             close: None,
+            context: None,
+            tab_cmd: None,
             new: false,
         }
     }

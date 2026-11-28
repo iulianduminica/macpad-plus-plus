@@ -463,7 +463,6 @@ pub fn in_group(group: Group) -> impl Iterator<Item = (usize, &'static LineComma
 /// The table index of a command id. Used by the tests and by anything that
 /// needs to name a command from a string (the shortcuts file resolves ids
 /// through `keymap::command_from_id`, which reads the same table).
-#[cfg(test)]
 pub fn index_of(id: &str) -> Option<usize> {
     COMMANDS.iter().position(|c| c.id == id)
 }
