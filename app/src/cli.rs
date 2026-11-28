@@ -104,6 +104,11 @@ MacPad++ [options] [files...]
 const SWITCHES: &[&str] = &[
     "systemtray",
     "multiinst",
+    // The app passes `-newInstance` to itself when the user picks "Move to New
+    // Instance" or "Load in New Instance". It was not in this table, so the
+    // switch was parsed as unrecognised and dropped: the file argument did the
+    // work, so nothing visibly broke, and that is exactly why nobody noticed.
+    "newinstance",
     "nosession",
     "noplugin",
     "plugin-report",
@@ -243,7 +248,7 @@ where
             "noplugin" => out.no_plugin = true,
             "notabbar" => out.no_tab_bar = true,
             "systemtray" => out.minimised = true,
-            "multiinst" => out.multi_instance = true,
+            "multiinst" | "newinstance" => out.multi_instance = true,
             // ---- Switches the command-line audit found unhandled -------------
             // Each names a feature MacPad++ already has; the flag turns it on at
             // startup.
@@ -492,6 +497,24 @@ mod audit_switch_tests {
                 c.files
             );
         }
+    }
+
+    /// The app spawns itself with `-newInstance` for "Move to New Instance" and
+    /// "Load in New Instance". A switch the app passes and its own parser does
+    /// not know is dropped in silence, so this pins the pairing.
+    #[test]
+    fn the_switch_the_app_spawns_itself_with_is_recognised() {
+        let c = parse(["-newInstance"]);
+        assert!(c.multi_instance, "-newInstance is not recognised");
+        assert!(
+            c.files.is_empty(),
+            "-newInstance invented a file: {:?}",
+            c.files
+        );
+        // And with a file, which is how the app actually calls it.
+        let c = parse(["a.txt", "-newInstance"]);
+        assert!(c.multi_instance);
+        assert_eq!(c.files, vec![std::path::PathBuf::from("a.txt")]);
     }
 
     #[test]

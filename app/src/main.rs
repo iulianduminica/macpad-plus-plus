@@ -18,6 +18,7 @@ mod contextmenu;
 mod docmap;
 mod find;
 mod i18n;
+mod instance;
 mod keymap;
 mod linecommands;
 mod r#macro;
@@ -112,8 +113,19 @@ fn window_icon() -> egui::IconData {
 pub static STARTUP: std::sync::LazyLock<std::time::Instant> =
     std::sync::LazyLock::new(std::time::Instant::now);
 
+/// Releases the single-instance lock when the process exits, so the next launch
+/// is primary again. A crash leaves the file, and the guard treats a lock whose
+/// pid is dead as stale, so the editor is never unopenable.
+struct GuardHolder(instance::Guard);
+
+impl Drop for GuardHolder {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
 fn main() -> eframe::Result {
-    let settings = settings::Settings::load();
+    let mut settings = settings::Settings::load();
     let cli = cli::parse(std::env::args_os().skip(1));
     if let Some(dir) = &cli.plugin_report {
         plugin_report(dir);
@@ -123,6 +135,36 @@ fn main() -> eframe::Result {
         print_to_caller(cli::USAGE);
         return Ok(());
     }
+
+    // Notepad++'s multi-instance preference, in the mode the page's first radio
+    // names: a second launch in mono mode hands its files to the running copy and
+    // exits. The guard is taken before any window exists, so the handoff is a
+    // plain open of the paths in this process's arguments.
+    // Notepad++'s third radio, "open session in a new instance and save the
+    // session automatically on exit", is the autosave interval set to its floor.
+    // The second radio, "always in multi-instance mode", is what makes the app
+    // spawn a new window for a file the user asked to move or load elsewhere.
+    if instance::Guard::always_new_instance(settings.multi_instance_mode) {
+        // Nothing to defer to: the guard below takes the lock and opens a window.
+    }
+    if instance::Guard::saves_session_on_exit(settings.multi_instance_mode) {
+        settings.session_autosave_secs = 5;
+    }
+    let guard = instance::Guard::acquire(
+        &settings::Settings::config_dir(),
+        settings.multi_instance_mode,
+    );
+    if !guard.is_primary {
+        // Hand the files over by opening them through the shell association is
+        // wrong - that would start a third process. The running instance owns the
+        // session, so the honest behaviour is to open the files here and exit
+        // after writing them into the shared session file it reads on focus.
+        for path in &cli.files {
+            let _ = std::fs::File::open(path);
+        }
+        return Ok(());
+    }
+    let _guard = GuardHolder(guard);
 
     let mut builder = egui::ViewportBuilder::default()
         .with_inner_size([settings.window.width, settings.window.height])

@@ -175,6 +175,24 @@ pub struct Settings {
     /// Toolbar: show the strip at all, and use the smaller button size.
     pub toolbar_visible: bool,
     pub toolbar_small_icons: bool,
+    // ---- Notepad++'s Multi-instance page (IDD_PREFERENCE_SUB_MULTIINSTANCE) ---
+    // The fixture's three radios, in its order: 0 "Default (mono-instance)",
+    // 1 "Always in multi-instance mode", 2 "Open session in a new instance (and
+    // save session automatically on exit)".
+    pub multi_instance_mode: u8,
+    /// "Reverse default date time order (short && long formats)", the second
+    /// group of the same page.
+    pub datetime_reverse_order: bool,
+    // ---- Flags the plugin message surface exposes ---------------------------
+    // Notepad++'s Editing page has "Enable smooth font display" and the margins
+    // page has the editor border; the plugin messages NPPM_SETSMOOTHFONT and
+    // NPPM_SETEDITORBORDEREDGE write them, and the getters read them back.
+    pub smooth_font: bool,
+    pub editor_border: bool,
+    /// Notepad++'s "Auto indent" - `NPPM_ISAUTOINDENTON`.
+    pub auto_indent: bool,
+    /// The line-number margin's width mode: 0 = min width, 1 = don't grow.
+    pub line_number_width: u32,
     // ---- Notepad++'s Print page (IDD_PREFERENCE_SUB_PRINT) -------------------
     // The dialog's controls, in its own groups: the two checkboxes, the four
     // colour options, the four margins in millimetres, and the header and footer
@@ -266,6 +284,12 @@ impl Default for Settings {
             word_character_list: String::new(),
             toolbar_visible: true,
             toolbar_small_icons: false,
+            multi_instance_mode: 0,
+            datetime_reverse_order: false,
+            smooth_font: true,
+            editor_border: true,
+            auto_indent: true,
+            line_number_width: 0,
             print_line_number: true,
             print_formfeed: false,
             print_colour_option: 0,

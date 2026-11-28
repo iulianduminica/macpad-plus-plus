@@ -882,6 +882,46 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("msg.settings_path", "Settings: {path}"),
     ("msg.session_restored", "Restored {n} document{n?s}"),
+    ("relocate.title", "Change file full path name"),
+    (
+        "relocate.intro",
+        "These files from the session were not found. Point each one at where it is now, or pick the folder they moved to.",
+    ),
+    ("relocate.pick_folder", "Pick the folder they moved to"),
+    (
+        "relocate.folder_hint",
+        "Each missing name is looked for in the folder you pick.",
+    ),
+    ("relocate.new_path", "New path:"),
+    ("relocate.found", "found"),
+    ("relocate.not_found", "not found"),
+    ("relocate.skip", "leave this one"),
+    ("relocate.open", "Open the ones that exist"),
+    (
+        "relocate.done",
+        "Relocalized {n} document{n?s} from the session",
+    ),
+    (
+        "msg.shortcut_removed",
+        "A plugin removed a keyboard shortcut",
+    ),
+    ("prefs.multi_instance", "Multi-instance"),
+    ("prefs.multi_mono", "Default (mono-instance)"),
+    ("prefs.multi_always", "Always in multi-instance mode"),
+    (
+        "prefs.multi_session",
+        "Open session in a new instance (and save session automatically on exit)",
+    ),
+    (
+        "prefs.multi_instance_note",
+        "Mono-instance hands a new launch's files to the running copy.",
+    ),
+    ("prefs.datetime_format", "Customize insert Date Time"),
+    (
+        "prefs.datetime_reverse",
+        "Reverse default date time order (short && long formats)",
+    ),
+    ("prefs.datetime_inserts", "Inserts as"),
     (
         "msg.session_skipped",
         "{n} document{n?s} from the last session are missing",

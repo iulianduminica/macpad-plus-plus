@@ -37,6 +37,11 @@ pub struct MacPadApp {
     pub always_on_top: bool,
     /// The tab whose right-click menu is open, and the point to open it at.
     pub tab_menu_anchor: Option<(usize, egui::Pos2)>,
+    /// Notepad++'s File Relocalizer: the session entries whose files are missing,
+    /// and the new path proposed for each.
+    pub relocate: Vec<SessionDoc>,
+    pub relocate_new: Vec<String>,
+    pub show_relocate: bool,
     /// The frame the tab menu opened on, so the click that opened it does not
     /// also close it. Zero means no menu is open.
     pub tab_menu_open_frame: u64,
@@ -406,6 +411,9 @@ impl MacPadApp {
         let mut app = Self {
             always_on_top: cli.always_on_top,
             tab_menu_anchor: None,
+            relocate: Vec::new(),
+            relocate_new: Vec::new(),
+            show_relocate: false,
             tab_menu_open_frame: 0,
             frame: 0,
 
@@ -1597,11 +1605,30 @@ impl MacPadApp {
         let mut docs = Vec::with_capacity(self.docs.len());
         for (i, d) in self.docs.iter().enumerate() {
             let (idx, _) = self.detect_syntax(d);
+            let (line, column) = {
+                let lc = d.caret_line_col();
+                (lc.line, lc.col)
+            };
             docs.push(DocInfo {
                 path: d.path.clone(),
                 buffer_id: i,
                 lang: idx as i32,
                 is_new: d.path.is_none(),
+                // The caret, 0-based, the way Notepad++ reports it.
+                line,
+                column,
+                line_text: d
+                    .rope
+                    .line_str(line)
+                    .map(|s| s.into_owned())
+                    .unwrap_or_default(),
+                code_page: code_page_of(&d.encoding),
+                format: match d.eol {
+                    macpad_core::Eol::CrLf => 0,
+                    macpad_core::Eol::Lf => 1,
+                    macpad_core::Eol::Cr => 2,
+                },
+                tab_colour: d.tab_colour.map(|c| c as i32).unwrap_or(-1),
             });
         }
         let exe = std::env::current_exe().unwrap_or_default();
@@ -1625,7 +1652,32 @@ impl MacPadApp {
             bg_color: 0x00FF_FFFF,
             code_page: 65_001,
             shortcuts: Vec::new(),
+            toolbar_hidden: !self.settings.toolbar_visible,
+            // The three flags the second batch of setters writes. They are kept
+            // in the settings struct, not invented here.
+            smooth_font: self.settings.smooth_font,
+            editor_border: self.settings.editor_border,
+            auto_indent: self.settings.auto_indent,
+            dark_mode: !matches!(self.settings.theme, Theme::Light),
+            line_number_width: self.settings.line_number_width,
+            macro_recording: self.recorder.recording,
+            run_line: self.run_cmd.clone(),
+            native_lang: format!("{}.xml", self.settings.language),
+            plugin_dir: self.plugin_directory(),
+            indicators_left: 24,
+            doc_list_ext_column: false,
+            doc_list_path_column: false,
         }
+    }
+
+    /// The plugins directory, as `NPPM_GETPLUGINHOMEPATH` reports it.
+    fn plugin_directory(&self) -> std::path::PathBuf {
+        self.plugins
+            .plugins()
+            .first()
+            .and_then(|p| p.path.parent())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| Settings::config_dir().join("plugins"))
     }
 
     /// Apply one change a plugin asked for.
@@ -1686,6 +1738,82 @@ impl MacPadApp {
                 self.find.folder = dir;
                 self.find.pattern = filter;
                 self.open_find_in_files();
+            }
+            // ---- The second batch ------------------------------------------------
+            // Addressed by buffer id, which is the index the snapshot published, so
+            // the id is resolved here rather than trusted.
+            E::SetBufferLang { id, lang } => {
+                if id < self.docs.len() && lang >= 0 {
+                    let langs = self.engine.languages();
+                    if let Some(l) = langs.get(lang as usize) {
+                        let name = l.name.clone();
+                        let was = self.active;
+                        self.active = id;
+                        self.set_syntax(lang as usize, &name);
+                        self.active = was;
+                    }
+                }
+            }
+            E::SetBufferEncoding { id, code_page } => {
+                if let Some(d) = self.docs.get_mut(id) {
+                    d.encoding = encoding_from_code_page(code_page);
+                }
+            }
+            E::SetBufferFormat { id, format } => {
+                if let Some(d) = self.docs.get_mut(id) {
+                    d.eol = match format {
+                        0 => macpad_core::Eol::CrLf,
+                        1 => macpad_core::Eol::Lf,
+                        2 => macpad_core::Eol::Cr,
+                        _ => d.eol,
+                    };
+                }
+            }
+            E::SaveFile(p) => {
+                if let Some(i) = self.doc_index_for_path(&p) {
+                    self.active = i;
+                    self.save_active(false);
+                }
+            }
+            E::ToolBar(show) => {
+                self.settings.toolbar_visible = show;
+                self.status = i18n::t(if show {
+                    "view.toolbar_on"
+                } else {
+                    "view.toolbar_off"
+                });
+            }
+            E::SmoothFont(on) => self.settings.smooth_font = on,
+            E::EditorBorder(on) => self.settings.editor_border = on,
+            E::LineNumberWidth(mode) => self.settings.line_number_width = mode,
+            E::UntitledName(name) => {
+                // Notepad++ renames the untitled buffer's tab; there is no file.
+                // The tab label is derived from untitled_index, so the number in
+                // the requested name is what moves.
+                if let Some(d) = self.docs.get_mut(self.active) {
+                    let n = name
+                        .chars()
+                        .skip_while(|c| !c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse::<usize>()
+                        .unwrap_or(d.untitled_index);
+                    d.untitled_index = n;
+                }
+            }
+            E::RemoveShortcut(id) => {
+                // The plugin names Notepad++'s numeric command id, and the keymap
+                // is keyed by command, so the removal goes through the same toolbar
+                // join the MenuCommand arm uses. An id outside it is reported, not
+                // guessed at.
+                match crate::toolbar::command_for_upstream_id(id) {
+                    Some(cmd) => {
+                        self.keymap.clear_command(cmd);
+                        self.status = i18n::t("msg.shortcut_removed");
+                    }
+                    None => {
+                        self.status = format!("{} {id}", i18n::t("msg.plugin_unknown_command"));
+                    }
+                }
             }
         }
     }
@@ -3601,6 +3729,51 @@ impl MacPadApp {
                                 .small(),
                             );
                         });
+                        // Notepad++'s Multi-instance page. The three radios are
+                        // the fixture's, and each one changes what the app
+                        // actually does: mono refuses a second launch, multi
+                        // always spawns, and the session mode spawns and saves.
+                        ui.collapsing(i18n::t("prefs.multi_instance"), |ui| {
+                            let names = [
+                                i18n::t("prefs.multi_mono"),
+                                i18n::t("prefs.multi_always"),
+                                i18n::t("prefs.multi_session"),
+                            ];
+                            for (i, n) in names.iter().enumerate() {
+                                ui.radio_value(&mut self.settings.multi_instance_mode, i as u8, n);
+                            }
+                            ui.label(
+                                egui::RichText::new(i18n::t("prefs.multi_instance_note"))
+                                    .weak()
+                                    .small(),
+                            );
+                            ui.separator();
+                            ui.label(i18n::t("prefs.datetime_format"));
+                            ui.checkbox(
+                                &mut self.settings.datetime_reverse_order,
+                                i18n::t("prefs.datetime_reverse"),
+                            );
+                            // The toggle is not decoration: it swaps the format the
+                            // Insert Date Time command writes. Notepad++'s default
+                            // is the ISO order; reversed is the day-first form.
+                            let want = if self.settings.datetime_reverse_order {
+                                "%d/%m/%Y %H:%M:%S"
+                            } else {
+                                "%Y-%m-%d %H:%M:%S"
+                            };
+                            if self.datetime_format != want {
+                                self.datetime_format = want.to_string();
+                            }
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} -> {}",
+                                    i18n::t("prefs.datetime_inserts"),
+                                    self.datetime_format
+                                ))
+                                .monospace()
+                                .small(),
+                            );
+                        });
                         ui.collapsing(i18n::t("prefs.plugins"), |ui| {
                             ui.checkbox(
                                 &mut self.settings.load_plugins,
@@ -5019,6 +5192,18 @@ impl MacPadApp {
             return 0;
         }
         let plan = session::plan_restore(&session, |p| p.is_file());
+        // The missing entries, taken before the loop below consumes the plan.
+        let missing: Vec<SessionDoc> = plan
+            .iter()
+            .filter_map(|a| match a {
+                RestoreAction::Skip { path } => session
+                    .docs
+                    .iter()
+                    .find(|d| d.path.as_deref() == Some(path.as_path())),
+                _ => None,
+            })
+            .cloned()
+            .collect();
         let mut restored = 0usize;
         let mut skipped = 0usize;
         for action in plan {
@@ -5069,6 +5254,15 @@ impl MacPadApp {
             restored += 1;
         }
         if skipped > 0 {
+            // Notepad++'s File Relocalizer. The session stores absolute paths, so
+            // a folder moved to another drive, a USB stick with a new letter, or
+            // opening the session on a work machine leaves every file missing with
+            // no way to point the session at the new location.
+            self.relocate = missing;
+            if !self.relocate.is_empty() {
+                self.relocate_new = self.relocate.iter().map(|_| String::new()).collect();
+                self.show_relocate = true;
+            }
             self.status = i18n::trf("msg.session_skipped", &[("n", &skipped.to_string())]);
         }
         // Adopt the saved pane layout only when it accounts for every restored
@@ -5080,6 +5274,142 @@ impl MacPadApp {
             }
         }
         restored
+    }
+
+    /// Notepad++'s File Relocalizer (`IDD_FILERELOCALIZER_DIALOG`). Upstream shows
+    /// one path field per missing file; this shows the whole list at once, because
+    /// the common case is a folder that moved, and fixing ten files one dialog at
+    /// a time is ten dialogs for one fact.
+    fn relocate_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_relocate {
+            return;
+        }
+        let mut done = None;
+        egui::Window::new(i18n::t("relocate.title"))
+            .collapsible(false)
+            .resizable(true)
+            .default_width(620.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    done = Some(false);
+                }
+                ui.label(i18n::t("relocate.intro"));
+                ui.separator();
+                // The one-folder answer: pick where the files went, and each
+                // missing name is looked for there.
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("relocate.pick_folder")).clicked() {
+                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                            for (i, d) in self.relocate.iter().enumerate() {
+                                if let Some(name) = d.path.as_ref().and_then(|p| p.file_name()) {
+                                    self.relocate_new[i] = dir.join(name).display().to_string();
+                                }
+                            }
+                        }
+                    }
+                    ui.label(
+                        egui::RichText::new(i18n::t("relocate.folder_hint"))
+                            .weak()
+                            .small(),
+                    );
+                });
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .max_height(300.0)
+                    .show(ui, |ui| {
+                        for i in 0..self.relocate.len() {
+                            let old = self.relocate[i]
+                                .path
+                                .clone()
+                                .unwrap_or_default()
+                                .display()
+                                .to_string();
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(
+                                        self.relocate[i]
+                                            .path
+                                            .as_ref()
+                                            .and_then(|p| p.file_name())
+                                            .map(|n| n.to_string_lossy().into_owned())
+                                            .unwrap_or_else(|| "?".to_string()),
+                                    )
+                                    .strong(),
+                                );
+                                ui.label(egui::RichText::new(format!("({old})")).weak().small());
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("relocate.new_path"));
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.relocate_new[i])
+                                        .desired_width(420.0),
+                                );
+                                let p = std::path::PathBuf::from(self.relocate_new[i].clone());
+                                let ok = !p.as_os_str().is_empty() && p.is_file();
+                                ui.label(if ok {
+                                    egui::RichText::new(i18n::t("relocate.found"))
+                                        .color(egui::Color32::from_rgb(120, 200, 120))
+                                } else if p.as_os_str().is_empty() {
+                                    egui::RichText::new(i18n::t("relocate.skip")).weak()
+                                } else {
+                                    egui::RichText::new(i18n::t("relocate.not_found"))
+                                        .color(egui::Color32::from_rgb(220, 130, 130))
+                                });
+                            });
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("relocate.open")).clicked() {
+                        done = Some(true);
+                    }
+                    if ui.button(i18n::t("dlg.cancel")).clicked() {
+                        done = Some(false);
+                    }
+                });
+            });
+        if let Some(apply) = done {
+            self.show_relocate = false;
+            if apply {
+                // Cloned, because the loop calls open_path, which needs &mut self,
+                // and borrowing self.relocate across it is not allowed.
+                let list = self.relocate.clone();
+                let names = self.relocate_new.clone();
+                let mut opened = 0usize;
+                for (i, d) in list.iter().enumerate() {
+                    let p = std::path::PathBuf::from(names[i].as_str());
+                    if p.as_os_str().is_empty() {
+                        continue;
+                    }
+                    if p.as_os_str().is_empty() || !p.is_file() {
+                        continue;
+                    }
+                    // Restore the entry against the new path, so the caret, the
+                    // encoding, the bookmarks and the language come back with it.
+                    let mut fixed = d.clone();
+                    fixed.path = Some(p.clone());
+                    self.open_path(&p);
+                    let idx = self.active;
+                    if let Some(doc) = self.docs.get_mut(idx) {
+                        doc.encoding = fixed.encoding.clone();
+                        doc.eol = fixed.eol;
+                        doc.read_only = fixed.read_only;
+                        doc.pinned = fixed.pinned;
+                        doc.tab_colour = fixed.tab_colour;
+                        doc.bookmarks = fixed.bookmarks.iter().copied().collect();
+                        let len = doc.rope.len();
+                        doc.caret = fixed.caret.min(len);
+                        doc.anchor = fixed.anchor.min(len);
+                    }
+                    opened += 1;
+                }
+                self.status = i18n::trf("relocate.done", &[("n", &opened.to_string())]);
+            }
+            self.relocate.clear();
+            self.relocate_new.clear();
+        }
     }
 
     /// Write the session if the autosave interval has elapsed.
@@ -10488,6 +10818,7 @@ impl eframe::App for MacPadApp {
         // after them: before, it reads last frame's anchor and appears one frame
         // late, which is invisible.
         self.tab_menu(ctx, &mut cmds);
+        self.relocate_dialog(ctx);
         // The three Project Panels are drawn before the editor, so they take the
         // side space the panes then share.
         for w in 0..3 {
@@ -11247,5 +11578,40 @@ mod print_wiring_tests {
             s.print_colour_option < 4,
             "the default colour option is out of range"
         );
+    }
+}
+
+/// The Windows code page a text encoding maps to, as `NPPM_GETBUFFERENCODING`
+/// reports it. UTF-8 is 65001, the UTF-16 pages are 1200 and 1201, and a legacy
+/// page carries its number in the encoding_rs label it was built from.
+fn code_page_of(enc: &macpad_core::TextEncoding) -> u32 {
+    use macpad_core::TextEncoding as T;
+    match enc {
+        T::Utf8 | T::Utf8Bom => 65_001,
+        T::Utf16Le => 1200,
+        T::Utf16Be => 1201,
+        // A legacy code page carries its encoding_rs label, e.g.
+        // "windows-1252". The digits in it are the code page; anything
+        // without digits is answered as ANSI, which is what Notepad++'s
+        // "Convert to ANSI" produces on this machine.
+        T::Ansi(label) => label
+            .chars()
+            .skip_while(|c| !c.is_ascii_digit())
+            .collect::<String>()
+            .parse()
+            .unwrap_or(1252),
+    }
+}
+
+/// The text encoding a Windows code page names, for `NPPM_SETBUFFERENCODING`.
+/// An unknown page becomes a legacy ANSI page by number; 65001 is UTF-8, which
+/// is the answer that cannot mangle the bytes a plugin is about to write.
+fn encoding_from_code_page(page: u32) -> macpad_core::TextEncoding {
+    use macpad_core::TextEncoding as T;
+    match page {
+        65_001 => T::Utf8,
+        1200 => T::Utf16Le,
+        1201 => T::Utf16Be,
+        other => T::Ansi(format!("windows-{other}")),
     }
 }

@@ -54,4 +54,8 @@ winapi = { version = "0.3.9", features = [
     "winbase",
     "windef",
     "winnt",
+    # The single-instance guard asks the OS whether the pid in the lock file is
+    # alive, so a crash does not leave the editor unopenable.
+    "processthreadsapi",
+    "handleapi",
 ] }

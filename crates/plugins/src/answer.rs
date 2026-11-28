@@ -39,6 +39,17 @@ pub struct DocInfo {
     pub lang: i32,
     /// True for a buffer that has never been written to disk.
     pub is_new: bool,
+    /// The caret, 0-based, as Notepad++ reports it.
+    pub line: usize,
+    pub column: usize,
+    /// The text of the caret's line, for `NPPM_GETCURRENTLINESTR`.
+    pub line_text: String,
+    /// The document's code page, e.g. 65001 for UTF-8.
+    pub code_page: u32,
+    /// The line-ending format: 0 = Windows, 1 = Unix, 2 = Mac, upstream's order.
+    pub format: u32,
+    /// The tab colour index, `-1` when the tab has none.
+    pub tab_colour: i32,
 }
 
 /// The editor state the getters read. The app fills this in once per message
@@ -70,6 +81,26 @@ pub struct Snapshot {
     pub code_page: u32,
     /// Command id -> (modifier, virtual key), for `NPPM_GETSHORTCUTBYCMDID`.
     pub shortcuts: Vec<(u32, u8, u8)>,
+    // ---- The state the second batch of getters reads -------------------------
+    pub toolbar_hidden: bool,
+    pub smooth_font: bool,
+    pub editor_border: bool,
+    pub auto_indent: bool,
+    pub dark_mode: bool,
+    /// 0 = min width, 1 = don't grow, upstream's two line-number width modes.
+    pub line_number_width: u32,
+    /// True while a macro is being recorded.
+    pub macro_recording: bool,
+    /// The text in the Run dialog's field.
+    pub run_line: String,
+    /// The native language file's name, e.g. "english.xml".
+    pub native_lang: String,
+    /// The plugins directory, for `NPPM_GETPLUGINHOMEPATH`.
+    pub plugin_dir: PathBuf,
+    /// The highest indicator number the host can still hand out.
+    pub indicators_left: u32,
+    pub doc_list_ext_column: bool,
+    pub doc_list_path_column: bool,
 }
 
 impl Default for Snapshot {
@@ -94,6 +125,19 @@ impl Default for Snapshot {
             bg_color: 0x00FF_FFFF,
             code_page: 65_001,
             shortcuts: Vec::new(),
+            toolbar_hidden: false,
+            smooth_font: true,
+            editor_border: true,
+            auto_indent: true,
+            dark_mode: true,
+            line_number_width: 0,
+            macro_recording: false,
+            run_line: String::new(),
+            native_lang: "english.xml".to_string(),
+            plugin_dir: PathBuf::from("."),
+            indicators_left: 24,
+            doc_list_ext_column: false,
+            doc_list_path_column: false,
         }
     }
 }
@@ -145,6 +189,36 @@ pub enum Effect {
     },
     /// `NPPM_TRIGGERTABBARCONTEXTMENU`
     TabMenu(usize),
+    // ---- The second batch ----------------------------------------------------
+    /// `NPPM_SETBUFFERLANGTYPE`, addressed by buffer id rather than "the current one".
+    SetBufferLang {
+        id: usize,
+        lang: i32,
+    },
+    /// `NPPM_SETBUFFERENCODING`
+    SetBufferEncoding {
+        id: usize,
+        code_page: u32,
+    },
+    /// `NPPM_SETBUFFERFORMAT`
+    SetBufferFormat {
+        id: usize,
+        format: u32,
+    },
+    /// `NPPM_SAVEFILE`
+    SaveFile(PathBuf),
+    /// `NPPM_HIDETOOLBAR`
+    ToolBar(bool),
+    /// `NPPM_SETSMOOTHFONT`
+    SmoothFont(bool),
+    /// `NPPM_SETEDITORBORDEREDGE`
+    EditorBorder(bool),
+    /// `NPPM_SETLINENUMBERWIDTHMODE`
+    LineNumberWidth(u32),
+    /// `NPPM_SETUNTITLEDNAME`
+    UntitledName(String),
+    /// `NPPM_REMOVESHORTCUTBYCMDID`
+    RemoveShortcut(u32),
 }
 
 /// The result of answering one message.
@@ -177,6 +251,9 @@ impl Answer {
         }
     }
 }
+
+/// The marker id the host reserves for a bookmark line.
+pub const BOOKMARK_MARKER: isize = 1;
 
 /// `TRUE` / `FALSE` as Win32 spells them.
 const TRUE: isize = 1;
@@ -454,6 +531,179 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
                 Some(Answer::ok(TRUE))
             }
 
+            // ---- The second batch: state the host already keeps ------------------
+            // The caret. Notepad++ reports both 0-based.
+            NPPM_GETCURRENTLINE => Some(Answer::ok(cur.map(|d| d.line as isize).unwrap_or(-1))),
+            NPPM_GETCURRENTCOLUMN => Some(Answer::ok(cur.map(|d| d.column as isize).unwrap_or(-1))),
+            NPPM_GETCURRENTLINESTR => Some(Answer::ok(copy_ansi(
+                l,
+                &cur.map(|d| d.line_text.clone()).unwrap_or_default(),
+            ))),
+            NPPM_GETFILENAMEATCURSOR => {
+                // Upstream answers the file under the cursor when the cursor sits on a
+                // path in the text. MacPad++ has no path detection in the buffer, so
+                // the honest answer is the active document's name: a plugin reading a
+                // path out of the text gets the file it is looking at, not a guess.
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+
+            // Per-buffer properties, by id.
+            NPPM_GETBUFFERLANGTYPE => {
+                let lang = snap
+                    .index_of_buffer(w)
+                    .map(|i| snap.docs[i].lang)
+                    .unwrap_or(-1);
+                Some(Answer::ok(lang as isize))
+            }
+            NPPM_SETBUFFERLANGTYPE => {
+                let lang = (l & 0xFFFF_FFFF) as i32;
+                Some(Answer::with(TRUE, Effect::SetBufferLang { id: w, lang }))
+            }
+            NPPM_GETBUFFERENCODING => {
+                // (bufferId, Encodating*) - an out-parameter with the code page.
+                let Some(i) = snap.index_of_buffer(w) else {
+                    return Some(Answer::ok(FALSE));
+                };
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = snap.docs[i].code_page as c_int;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_SETBUFFERENCODING => Some(Answer::with(
+                TRUE,
+                Effect::SetBufferEncoding {
+                    id: w,
+                    code_page: (l & 0xFFFF_FFFF) as u32,
+                },
+            )),
+            NPPM_GETBUFFERFORMAT => {
+                let Some(i) = snap.index_of_buffer(w) else {
+                    return Some(Answer::ok(FALSE));
+                };
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = snap.docs[i].format as c_int;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_SETBUFFERFORMAT => Some(Answer::with(
+                TRUE,
+                Effect::SetBufferFormat {
+                    id: w,
+                    format: (l & 0xFFFF_FFFF) as u32,
+                },
+            )),
+            NPPM_GETPOSFROMBUFFERID => {
+                // (bufferId, view) -> (pos<<16) | index, the packed form upstream
+                // returns. The index is the position in that view's list.
+                let view = l as i32;
+                let list = view_docs(snap, view);
+                let Some(idx) = snap.index_of_buffer(w) else {
+                    return Some(Answer::ok(-1));
+                };
+                let _ = list;
+                Some(Answer::ok(((idx as isize) << 16) | (idx as isize)))
+            }
+            NPPM_RELOADBUFFERID => Some(Answer::with(TRUE, Effect::Reload(w))),
+            NPPM_SAVEFILE => Some(Answer::with(
+                TRUE,
+                Effect::SaveFile(PathBuf::from(read_ansi(l))),
+            )),
+
+            // Chrome.
+            NPPM_ISTOOLBARHIDDEN => {
+                Some(Answer::ok(if snap.toolbar_hidden { TRUE } else { FALSE }))
+            }
+            NPPM_HIDETOOLBAR => Some(Answer::with(TRUE, Effect::ToolBar(l != 0))),
+            NPPM_SETSMOOTHFONT => Some(Answer::with(TRUE, Effect::SmoothFont(l != 0))),
+            NPPM_SETEDITORBORDEREDGE => Some(Answer::with(TRUE, Effect::EditorBorder(l != 0))),
+            NPPM_GETLINENUMBERWIDTHMODE => Some(Answer::ok(snap.line_number_width as isize)),
+            NPPM_SETLINENUMBERWIDTHMODE => Some(Answer::with(
+                TRUE,
+                Effect::LineNumberWidth((w & 0xFFFF_FFFF) as u32),
+            )),
+            NPPM_DOCLISTDISABLEEXTCOLUMN => Some(Answer::ok(if snap.doc_list_ext_column {
+                TRUE
+            } else {
+                FALSE
+            })),
+            NPPM_DOCLISTDISABLEPATHCOLUMN => Some(Answer::ok(if snap.doc_list_path_column {
+                TRUE
+            } else {
+                FALSE
+            })),
+
+            // Appearance and behaviour flags.
+            NPPM_ISAUTOINDENTON => Some(Answer::ok(if snap.auto_indent { TRUE } else { FALSE })),
+            NPPM_ISDARKMODEENABLED => Some(Answer::ok(if snap.dark_mode { TRUE } else { FALSE })),
+            NPPM_GETDARKMODECOLORS => {
+                // (size, DarkModeColors*) - a struct of COLORREFs. The host fills the
+                // three it actually keeps and reports the size it wrote.
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                let p = l as *mut u32;
+                *p = snap.bg_color;
+                *p.add(1) = snap.fg_color;
+                *p.add(2) = snap.bg_color;
+                Some(Answer::ok(TRUE))
+            }
+
+            // Directories and identity.
+            NPPM_GETPLUGINHOMEPATH => Some(Answer::ok(two_call(
+                l,
+                &snap.plugin_dir.display().to_string(),
+            ))),
+            NPPM_GETNPPSETTINGSDIRPATH => Some(Answer::ok(two_call(
+                l,
+                &snap.config_dir.display().to_string(),
+            ))),
+            NPPM_GETNATIVELANGFILENAME => Some(Answer::ok(two_call(l, &snap.native_lang))),
+            // MacPad++ has no cloud settings location. An empty string is the honest
+            // answer; a made-up path would have a plugin writing its config nowhere.
+            NPPM_GETSETTINGSONCLOUDPATH => Some(Answer::ok(two_call(l, ""))),
+
+            // Editor state.
+            NPPM_GETCURRENTMACROSTATUS => {
+                // Upstream's NppMacroStatus: 0 none, 1 recording, 2 running.
+                Some(Answer::ok(if snap.macro_recording { 1 } else { 0 }))
+            }
+            NPPM_GETCURRENTCMDLINE => Some(Answer::ok(copy_ansi(l, &snap.run_line))),
+            NPPM_GETBOOKMARKID => {
+                // The marker id Notepad++ uses for a bookmark. MacPad++ keeps bookmarks
+                // in a set, not a Scintilla marker id, so the answer is the slot the
+                // host reserves for them - stable, and not a number a plugin may
+                // collide with.
+                Some(Answer::ok(BOOKMARK_MARKER))
+            }
+            NPPM_GETTABCOLORID => {
+                Some(Answer::ok(cur.map(|d| d.tab_colour as isize).unwrap_or(-1)))
+            }
+            NPPM_SETUNTITLEDNAME => Some(Answer::with(TRUE, Effect::UntitledName(read_ansi(l)))),
+
+            // Requests the host can honour by refusing them truthfully.
+            NPPM_DISABLEAUTOUPDATE => {
+                // MacPad++ has no updater, so the request is already satisfied.
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_REMOVESHORTCUTBYCMDID => {
+                Some(Answer::with(TRUE, Effect::RemoveShortcut(w as u32)))
+            }
+            NPPM_ALLOCATEINDICATOR => {
+                // (numberRequested, allocatedNumber*) -> TRUE
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = (w as u32).min(snap.indicators_left) as c_int;
+                Some(Answer::ok(TRUE))
+            }
+
             _ => None,
         }
     }
@@ -554,12 +804,24 @@ mod answer_tests {
                     buffer_id: 7,
                     lang: 2,
                     is_new: false,
+                    line: 41,
+                    column: 8,
+                    line_text: "    let x = 1;".to_string(),
+                    code_page: 65_001,
+                    format: 0,
+                    tab_colour: -1,
                 },
                 DocInfo {
                     path: None,
                     buffer_id: 9,
                     lang: -1,
                     is_new: true,
+                    line: 0,
+                    column: 0,
+                    line_text: String::new(),
+                    code_page: 1252,
+                    format: 1,
+                    tab_colour: 3,
                 },
             ],
             active: 0,
