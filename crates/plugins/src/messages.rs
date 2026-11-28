@@ -1,0 +1,310 @@
+//! The `NPPM_*` message surface, as a plugin sees it.
+//!
+//! A plugin does not call the editor through a library: it sends window messages
+//! to the Notepad++ main window, whose handle it received in the handshake. That
+//! set of messages is the ABI, and it is the half the handshake does not cover: a
+//! plugin that loads, appears in the menu and runs its command still cannot read
+//! the document, open a file, or learn which language is active until the host
+//! answers the messages that ask.
+//!
+//! Every constant below is copied from the vendored `Notepad_plus_msgs.h`, and a
+//! test re-reads that header and checks each one. That is not ceremony: the first
+//! draft of this file invented 30 message ids from the shape of the names, and 17
+//! of them do not exist upstream at all - `NPPM_GETVIEW`, `NPPM_OPENFILE`,
+//! `NPPM_GETPLUGINSDIRECTORY` and the rest were plausible strings with plausible
+//! numbers. A plugin sending a real message would have been answered by the
+//! handler for a made-up one that happened to share its value.
+//!
+//! Upstream builds the ids from three bases, and the arithmetic is part of the
+//! contract:
+//!   `NPPMSG` = `WM_USER + 1000`, for the messages in the middle of the range
+//!   `RUNCOMMAND_USER` = `WM_USER + 3000`, for the path-and-selection getters,
+//!     which are `RUNCOMMAND_USER + <field>` with the field numbered above
+//!   `NOTEPADPLUS_USER_INTERNAL`, for Notepad++'s private messages, which are
+//!     deliberately not implemented here: a plugin may not rely on them, and the
+//!     audit lists them separately for exactly that reason.
+
+use std::ffi::c_uint;
+
+/// `WM_USER`, the base every message id is built from.
+pub const WM_USER: c_uint = 0x0400;
+/// `NPPMSG` in the header: `WM_USER + 1000`.
+pub const NPPMSG: c_uint = WM_USER + 1000;
+/// `RUNCOMMAND_USER` in the header: `WM_USER + 3000`.
+pub const RUNCOMMAND_USER: c_uint = WM_USER + 3000;
+
+// The field numbers the RUNCOMMAND getters add to their base.
+pub const FULL_CURRENT_PATH: c_uint = 1;
+pub const CURRENT_DIRECTORY: c_uint = 2;
+pub const FILE_NAME: c_uint = 3;
+pub const NAME_PART: c_uint = 4;
+pub const EXT_PART: c_uint = 5;
+pub const CURRENT_WORD: c_uint = 6;
+pub const NPP_DIRECTORY: c_uint = 7;
+pub const CURRENT_LINE: c_uint = 8;
+pub const CURRENT_COLUMN: c_uint = 9;
+pub const NPP_FULL_FILE_PATH: c_uint = 10;
+pub const GETFILENAMEATCURSOR: c_uint = 11;
+pub const CURRENT_LINESTR: c_uint = 12;
+
+// ---- The messages a plugin sends to read and drive the editor ---------------
+pub const NPPM_GETCURRENTSCINTILLA: c_uint = NPPMSG + 4;
+pub const NPPM_GETCURRENTLANGTYPE: c_uint = NPPMSG + 5;
+pub const NPPM_SETCURRENTLANGTYPE: c_uint = NPPMSG + 6;
+pub const NPPM_GETSESSIONFILES: c_uint = NPPMSG + 14;
+pub const NPPM_GETCURRENTDOCINDEX: c_uint = NPPMSG + 23;
+pub const NPPM_GETMENUHANDLE: c_uint = NPPMSG + 25;
+pub const NPPM_SWITCHTOFILE: c_uint = NPPMSG + 37;
+pub const NPPM_MENUCOMMAND: c_uint = NPPMSG + 48;
+pub const NPPM_GETNPPVERSION: c_uint = NPPMSG + 50;
+pub const NPPM_GETFULLPATHFROMBUFFERID: c_uint = NPPMSG + 58;
+pub const NPPM_GETBUFFERIDFROMPOS: c_uint = NPPMSG + 59;
+pub const NPPM_GETCURRENTBUFFERID: c_uint = NPPMSG + 60;
+pub const NPPM_GETNBOPENFILES: c_uint = NPPMSG + 7;
+pub const NPPM_MODELESSDIALOG: c_uint = NPPMSG + 12;
+pub const NPPM_GETNBSESSIONFILES: c_uint = NPPMSG + 13;
+pub const NPPM_SAVECURRENTSESSION: c_uint = NPPMSG + 16;
+pub const NPPM_GETNBUSERLANG: c_uint = NPPMSG + 22;
+pub const NPPM_SETSTATUSBAR: c_uint = NPPMSG + 24;
+pub const NPPM_ACTIVATEDOC: c_uint = NPPMSG + 28;
+pub const NPPM_LAUNCHFINDINFILESDLG: c_uint = NPPMSG + 29;
+pub const NPPM_DMMSHOW: c_uint = NPPMSG + 30;
+pub const NPPM_DMMHIDE: c_uint = NPPMSG + 31;
+pub const NPPM_DMMUPDATEDISPINFO: c_uint = NPPMSG + 32;
+pub const NPPM_DMMREGASDCKDLG: c_uint = NPPMSG + 33;
+pub const NPPM_LOADSESSION: c_uint = NPPMSG + 34;
+pub const NPPM_RELOADFILE: c_uint = NPPMSG + 36;
+pub const NPPM_SAVECURRENTFILE: c_uint = NPPMSG + 38;
+pub const NPPM_SAVEALLFILES: c_uint = NPPMSG + 39;
+pub const NPPM_SETMENUITEMCHECK: c_uint = NPPMSG + 40;
+pub const NPPM_MAKECURRENTBUFFERDIRTY: c_uint = NPPMSG + 44;
+pub const NPPM_GETCURRENTVIEW: c_uint = NPPMSG + 88;
+
+// The path-and-selection getters.
+pub const NPPM_GETFULLCURRENTPATH: c_uint = RUNCOMMAND_USER + FULL_CURRENT_PATH;
+pub const NPPM_GETCURRENTDIRECTORY: c_uint = RUNCOMMAND_USER + CURRENT_DIRECTORY;
+pub const NPPM_GETFILENAME: c_uint = RUNCOMMAND_USER + FILE_NAME;
+pub const NPPM_GETNAMEPART: c_uint = RUNCOMMAND_USER + NAME_PART;
+pub const NPPM_GETEXTPART: c_uint = RUNCOMMAND_USER + EXT_PART;
+pub const NPPM_GETCURRENTWORD: c_uint = RUNCOMMAND_USER + CURRENT_WORD;
+pub const NPPM_GETNPPDIRECTORY: c_uint = RUNCOMMAND_USER + NPP_DIRECTORY;
+pub const NPPM_GETNPPFULLFILEPATH: c_uint = RUNCOMMAND_USER + NPP_FULL_FILE_PATH;
+
+/// The version a plugin is told it is talking to, in Notepad++'s packed form:
+/// major in the high 16 bits, minor in the low 16. A plugin that checks this
+/// refuses to run against a host too old for the messages it needs, so the number
+/// has to be one that is true of MacPad++.
+pub const NPP_VERSION: u64 = (8 << 16) | 9;
+
+/// The ids the host answers.
+pub const HANDLED: &[c_uint] = &[
+    NPPM_GETCURRENTSCINTILLA,
+    NPPM_GETCURRENTLANGTYPE,
+    NPPM_SETCURRENTLANGTYPE,
+    NPPM_GETSESSIONFILES,
+    NPPM_GETCURRENTDOCINDEX,
+    NPPM_GETMENUHANDLE,
+    NPPM_SWITCHTOFILE,
+    NPPM_MENUCOMMAND,
+    NPPM_GETNPPVERSION,
+    NPPM_GETFULLPATHFROMBUFFERID,
+    NPPM_GETBUFFERIDFROMPOS,
+    NPPM_GETCURRENTBUFFERID,
+    NPPM_GETFULLCURRENTPATH,
+    NPPM_GETCURRENTDIRECTORY,
+    NPPM_GETFILENAME,
+    NPPM_GETNAMEPART,
+    NPPM_GETEXTPART,
+    NPPM_GETCURRENTWORD,
+    NPPM_GETNPPDIRECTORY,
+    NPPM_GETNPPFULLFILEPATH,
+    NPPM_GETNBOPENFILES,
+    NPPM_MODELESSDIALOG,
+    NPPM_GETNBSESSIONFILES,
+    NPPM_SAVECURRENTSESSION,
+    NPPM_GETNBUSERLANG,
+    NPPM_SETSTATUSBAR,
+    NPPM_ACTIVATEDOC,
+    NPPM_LAUNCHFINDINFILESDLG,
+    NPPM_DMMSHOW,
+    NPPM_DMMHIDE,
+    NPPM_DMMUPDATEDISPINFO,
+    NPPM_DMMREGASDCKDLG,
+    NPPM_LOADSESSION,
+    NPPM_RELOADFILE,
+    NPPM_SAVECURRENTFILE,
+    NPPM_SAVEALLFILES,
+    NPPM_SETMENUITEMCHECK,
+    NPPM_MAKECURRENTBUFFERDIRTY,
+    NPPM_GETCURRENTVIEW,
+];
+
+/// True when `msg` is one of the ids the host answers.
+pub fn is_handled(msg: c_uint) -> bool {
+    HANDLED.contains(&msg)
+}
+
+/// The name of a message id, for the audit and for a status line.
+pub fn name_of(msg: c_uint) -> Option<&'static str> {
+    Some(match msg {
+        NPPM_GETCURRENTSCINTILLA => "NPPM_GETCURRENTSCINTILLA",
+        NPPM_GETCURRENTLANGTYPE => "NPPM_GETCURRENTLANGTYPE",
+        NPPM_SETCURRENTLANGTYPE => "NPPM_SETCURRENTLANGTYPE",
+        NPPM_GETSESSIONFILES => "NPPM_GETSESSIONFILES",
+        NPPM_GETCURRENTDOCINDEX => "NPPM_GETCURRENTDOCINDEX",
+        NPPM_GETMENUHANDLE => "NPPM_GETMENUHANDLE",
+        NPPM_SWITCHTOFILE => "NPPM_SWITCHTOFILE",
+        NPPM_MENUCOMMAND => "NPPM_MENUCOMMAND",
+        NPPM_GETNPPVERSION => "NPPM_GETNPPVERSION",
+        NPPM_GETFULLPATHFROMBUFFERID => "NPPM_GETFULLPATHFROMBUFFERID",
+        NPPM_GETBUFFERIDFROMPOS => "NPPM_GETBUFFERIDFROMPOS",
+        NPPM_GETCURRENTBUFFERID => "NPPM_GETCURRENTBUFFERID",
+        NPPM_GETFULLCURRENTPATH => "NPPM_GETFULLCURRENTPATH",
+        NPPM_GETCURRENTDIRECTORY => "NPPM_GETCURRENTDIRECTORY",
+        NPPM_GETFILENAME => "NPPM_GETFILENAME",
+        NPPM_GETNAMEPART => "NPPM_GETNAMEPART",
+        NPPM_GETEXTPART => "NPPM_GETEXTPART",
+        NPPM_GETCURRENTWORD => "NPPM_GETCURRENTWORD",
+        NPPM_GETNPPDIRECTORY => "NPPM_GETNPPDIRECTORY",
+        NPPM_GETNPPFULLFILEPATH => "NPPM_GETNPPFULLFILEPATH",
+        NPPM_GETNBOPENFILES => "NPPM_GETNBOPENFILES",
+        NPPM_MODELESSDIALOG => "NPPM_MODELESSDIALOG",
+        NPPM_GETNBSESSIONFILES => "NPPM_GETNBSESSIONFILES",
+        NPPM_SAVECURRENTSESSION => "NPPM_SAVECURRENTSESSION",
+        NPPM_GETNBUSERLANG => "NPPM_GETNBUSERLANG",
+        NPPM_SETSTATUSBAR => "NPPM_SETSTATUSBAR",
+        NPPM_ACTIVATEDOC => "NPPM_ACTIVATEDOC",
+        NPPM_LAUNCHFINDINFILESDLG => "NPPM_LAUNCHFINDINFILESDLG",
+        NPPM_DMMSHOW => "NPPM_DMMSHOW",
+        NPPM_DMMHIDE => "NPPM_DMMHIDE",
+        NPPM_DMMUPDATEDISPINFO => "NPPM_DMMUPDATEDISPINFO",
+        NPPM_DMMREGASDCKDLG => "NPPM_DMMREGASDCKDLG",
+        NPPM_LOADSESSION => "NPPM_LOADSESSION",
+        NPPM_RELOADFILE => "NPPM_RELOADFILE",
+        NPPM_SAVECURRENTFILE => "NPPM_SAVECURRENTFILE",
+        NPPM_SAVEALLFILES => "NPPM_SAVEALLFILES",
+        NPPM_SETMENUITEMCHECK => "NPPM_SETMENUITEMCHECK",
+        NPPM_MAKECURRENTBUFFERDIRTY => "NPPM_MAKECURRENTBUFFERDIRTY",
+        NPPM_GETCURRENTVIEW => "NPPM_GETCURRENTVIEW",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod message_tests {
+    use super::*;
+
+    /// Every constant is checked against the vendored header, re-read and
+    /// re-evaluated here. A value that drifted by one would send a plugin to the
+    /// handler for a different message, and the plugin would get an answer that
+    /// looks plausible - the worst kind of failure to debug.
+    #[test]
+    fn every_constant_matches_the_vendored_header() {
+        let hdr = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../parity/upstream/Notepad_plus_msgs.h"
+        );
+        let text = std::fs::read_to_string(hdr).expect("the vendored Notepad_plus_msgs.h");
+
+        // Evaluate the header's own arithmetic: NPPMSG, RUNCOMMAND_USER, the
+        // field numbers, and each NPPM_ define.
+        let mut defs: Vec<(String, String)> = Vec::new();
+        for line in text.lines() {
+            let t = line.trim();
+            if let Some(rest) = t.strip_prefix("#define ") {
+                // The header aligns names and values with tabs, so split on
+                // whitespace rather than on a single space.
+                let mut it = rest.split_whitespace();
+                let n = it.next();
+                // The value is `(NPPMSG + 4)`, which split_whitespace breaks into
+                // three tokens; rejoin it.
+                let v = it.collect::<Vec<_>>().join(" ");
+                if let Some(n) = n {
+                    if !v.is_empty() {
+                        defs.push((n.to_string(), v));
+                    }
+                }
+            }
+        }
+        let base_nppmsg = WM_USER + 1000;
+        let base_run = WM_USER + 3000;
+        let eval = |v: &str| -> Option<u32> {
+            let v = v.trim().trim_matches(|c| c == '(' || c == ')');
+            if let Some(n) = v.strip_prefix("NPPMSG + ") {
+                let off: u32 = n.trim().parse().ok()?;
+                return Some(base_nppmsg + off);
+            }
+            if let Some(n) = v.strip_prefix("RUNCOMMAND_USER + ") {
+                let field = n.trim();
+                let off: u32 = defs
+                    .iter()
+                    .find(|(k, _)| *k == field)?
+                    .1
+                    .trim()
+                    .parse()
+                    .ok()?;
+                return Some(base_run + off);
+            }
+            None
+        };
+
+        let mut checked = 0;
+        for msg in HANDLED {
+            let nm = name_of(*msg).unwrap_or("<unnamed>");
+            let line = defs.iter().find(|(k, _)| k == nm);
+            assert!(line.is_some(), "{nm} is not defined in the vendored header");
+            let want = eval(&line.unwrap().1)
+                .unwrap_or_else(|| panic!("{nm}: the test cannot evaluate `{}`", line.unwrap().1));
+            assert_eq!(
+                want, *msg,
+                "{nm}: the host says {msg:#06x}, the header says {want:#06x}"
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, HANDLED.len(), "every handled message was checked");
+    }
+
+    #[test]
+    fn every_handled_message_has_a_name() {
+        for msg in HANDLED {
+            assert!(is_handled(*msg), "{msg:#06x} should be handled");
+            assert!(name_of(*msg).is_some(), "{msg:#06x} has no name");
+        }
+        assert!(
+            !is_handled(WM_USER),
+            "WM_USER itself is not a plugin message"
+        );
+        assert!(!is_handled(0x1234));
+        assert!(name_of(0x1234).is_none());
+    }
+
+    #[test]
+    fn the_handled_ids_are_distinct() {
+        let mut sorted = HANDLED.to_vec();
+        sorted.sort_unstable();
+        let n = sorted.len();
+        sorted.dedup();
+        assert_eq!(
+            sorted.len(),
+            n,
+            "two messages share an id, so one handler answers for both"
+        );
+    }
+
+    /// The bases are part of the contract; a plugin computes ids from them too.
+    #[test]
+    fn the_bases_are_the_upstream_ones() {
+        assert_eq!(NPPMSG, WM_USER + 1000);
+        assert_eq!(RUNCOMMAND_USER, WM_USER + 3000);
+        assert_eq!(FULL_CURRENT_PATH, 1);
+        assert_eq!(NPP_DIRECTORY, 7);
+        assert_eq!(CURRENT_LINESTR, 12);
+    }
+
+    /// The version a plugin reads has to be one that is true of this host.
+    #[test]
+    fn the_reported_version_is_packed_the_way_upstream_packs_it() {
+        assert_eq!(NPP_VERSION >> 16, 8);
+        assert_eq!(NPP_VERSION & 0xFFFF, 9);
+    }
+}

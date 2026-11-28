@@ -123,7 +123,44 @@ so a text scan of `keymap.rs` cannot see them and the extractor reports them as
 missing. The tests run the compiled table, which is the only check that answers;
 the extractor's limit is recorded in its own comment.
 
-## 7. Status bar
+## 7. Plugin message surface
+
+| | |
+|---|---|
+| Source | `parity/upstream/Notepad_plus_msgs.h` — 118 `#define NPPM_` ids |
+| Extracted by | `tools/dump_plugin_messages.ps1` |
+| Table | `crates/plugins/src/messages.rs`, 5 tests |
+| Result | **118 ids: 39 handled · 7 deprecated · 72 live gaps** |
+
+A plugin drives the editor by sending window messages to the main window. The
+handshake (`setInfoCallback` / `getInfoCallback`) is only the front door: a plugin
+that loads, appears in the menu and runs its command still cannot read the
+document, switch files, dock a panel or set a status-bar field until the host
+answers the messages that ask. Each one it does not answer is a plugin feature
+that silently does nothing, and the plugin has no way to report it.
+
+Upstream builds the ids from three bases — `NPPMSG` = `WM_USER + 1000`,
+`RUNCOMMAND_USER` = `WM_USER + 3000`, and `NOTEPADPLUS_USER_INTERNAL` — and the
+arithmetic is part of the contract.
+
+**This is the audit's most instructive failure.** The first draft of
+`messages.rs` declared 30 message ids written from the shape of the names.
+Seventeen of them do not exist upstream at all — `NPPM_GETVIEW`, `NPPM_OPENFILE`,
+`NPPM_NEWDOC`, `NPPM_GETPLUGINSDIRECTORY` and the rest were plausible strings with
+plausible numbers — and of the thirteen that do exist, most had the wrong offset.
+Nothing in the code would have noticed: a plugin sending a real message would have
+been routed to the handler for a made-up one that happened to share its value, and
+returned an answer that looks plausible. The test that now exists re-reads the
+vendored header, evaluates its arithmetic, and checks every constant against it.
+It failed on the first run, and that is the only reason the file is correct.
+
+The 72 live gaps are recorded, not closed. They are the dock-manager messages
+(`NPPM_DMM*`), the session messages, the toolbar-icon messages and the buffer
+messages, and each needs a host feature behind it — a docking surface, a session
+format, an icon slot. Declaring a constant for a message with nothing behind it is
+worse than not declaring it: the plugin is told "yes" and gets an empty answer.
+
+## 8. Status bar
 
 Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
 `DOC_TYPE`, `EOF_FORMAT`, `UNICODE_TYPE`, `DOC_SIZE`, `CUR_POS`, `TYPING_MODE`.

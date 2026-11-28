@@ -22,8 +22,10 @@
 pub mod abi;
 pub mod host;
 pub mod imports;
+pub mod messages;
 
 pub use abi::{
     FuncItem, GetInfoCallback, NbFuncItem, NppData, SetInfoCallback, array_str, set_array_str,
 };
 pub use host::{Plugin, PluginCommand, PluginError, PluginHost};
+pub use messages::{NPP_VERSION, is_handled, name_of};
