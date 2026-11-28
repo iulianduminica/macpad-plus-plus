@@ -77,17 +77,23 @@ impl Session {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let path = Self::file_path();
+        self.save_to(&Self::file_path())
+    }
+
+    /// Write the session to a path the caller names. Notepad++'s File > Save
+    /// Session... and a plugin's NPPM_SAVESESSION both do this: the tabs go to a
+    /// file beside the project, not to the autosave. The write is the same
+    /// write-then-rename, so a crash mid-save leaves the previous file.
+    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let body =
             toml::to_string_pretty(self).map_err(|e| std::io::Error::other(e.to_string()))?;
-        // Write-then-rename: a crash mid-write leaves the previous session.
         let tmp = path.with_extension("toml.tmp");
         std::fs::write(&tmp, body)?;
         if path.exists() {
-            std::fs::remove_file(&path).ok();
+            std::fs::remove_file(path).ok();
         }
         std::fs::rename(&tmp, path)
     }

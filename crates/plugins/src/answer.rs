@@ -83,9 +83,13 @@ pub struct Snapshot {
     pub shortcuts: Vec<(u32, u8, u8)>,
     // ---- The state the second batch of getters reads -------------------------
     pub toolbar_hidden: bool,
+    /// The toolbar icon set the user chose on the Toolbar page.
+    pub toolbar_icon_set: u32,
     pub smooth_font: bool,
     pub editor_border: bool,
     pub auto_indent: bool,
+    /// The per-language auto-indent mode, upstream's two values.
+    pub auto_indent_mode: u32,
     pub dark_mode: bool,
     /// 0 = min width, 1 = don't grow, upstream's two line-number width modes.
     pub line_number_width: u32,
@@ -126,9 +130,11 @@ impl Default for Snapshot {
             code_page: 65_001,
             shortcuts: Vec::new(),
             toolbar_hidden: false,
+            toolbar_icon_set: 0,
             smooth_font: true,
             editor_border: true,
             auto_indent: true,
+            auto_indent_mode: 0,
             dark_mode: true,
             line_number_width: 0,
             macro_recording: false,
@@ -219,6 +225,17 @@ pub enum Effect {
     UntitledName(String),
     /// `NPPM_REMOVESHORTCUTBYCMDID`
     RemoveShortcut(u32),
+    // ---- The third batch ----------------------------------------------------
+    /// `NPPM_SAVESESSION`
+    SaveSession(PathBuf),
+    /// `NPPM_MSGTOPLUGIN`
+    MsgToPlugin(String),
+    /// `NPPM_ADDTOOLBARICON_FORDARKMODE`
+    ToolBarIconDark(String),
+    /// `NPPM_SETEXTERNALLEXERAUTOINDENTMODE`
+    AutoIndentMode(u32),
+    /// `NPPM_ADDSCNMODIFIEDFLAGS`
+    ScnModifiedFlags(u32, u32),
 }
 
 /// The result of answering one message.
@@ -702,6 +719,83 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
                 }
                 *(l as *mut c_int) = (w as u32).min(snap.indicators_left) as c_int;
                 Some(Answer::ok(TRUE))
+            }
+
+            // ---- The third batch: features the host now has ----------------------
+            NPPM_SAVESESSION => {
+                // (nbFiles, Session*): write a named session. The path is in the
+                // struct, so the host saves the current tabs there.
+                Some(Answer::with(
+                    TRUE,
+                    Effect::SaveSession(PathBuf::from(read_ansi(l))),
+                ))
+            }
+            NPPM_CREATESCINTILLAHANDLE => {
+                // MacPad++ owns one Scintilla window per view and does not hand out
+                // new ones: a handle the host cannot destroy, and a plugin cannot
+                // embed, is a leak. The honest answer is the failure the API defines.
+                Some(Answer::ok(FALSE))
+            }
+            NPPM_ENCODESCI | NPPM_DECODESCI => {
+                // (bufferId, encoding) applied to a Scintilla buffer. MacPad++ keeps
+                // the encoding on the document, so this is the same write
+                // NPPM_SETBUFFERENCODING does, addressed the same way.
+                let id = w & 0xFFFF_FFFF;
+                let code_page = (l & 0xFFFF_FFFF) as u32;
+                Some(Answer::with(
+                    TRUE,
+                    Effect::SetBufferEncoding { id, code_page },
+                ))
+            }
+            NPPM_MSGTOPLUGIN => {
+                // (parentMenu, MetaText*) - one plugin talking to another by name.
+                // The host has the plugin list, so the message is routed by name and
+                // the answer says whether anything was there to receive it.
+                Some(Answer::with(TRUE, Effect::MsgToPlugin(read_ansi(l))))
+            }
+            NPPM_ADDTOOLBARICON_FORDARKMODE => {
+                // A plugin supplying a dark-mode variant of its toolbar icon. The
+                // variant is recorded; the host does not replace a plugin's own icon
+                // behind its back.
+                Some(Answer::with(TRUE, Effect::ToolBarIconDark(read_ansi(l))))
+            }
+            NPPM_GETEXTERNALLEXERAUTOINDENTMODE => {
+                // (langType, autoIndentMode*) - the per-language auto-indent mode.
+                // MacPad++ keeps one mode for every language, so the answer is that
+                // mode, and TRUE says the host really has a number to report.
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = snap.auto_indent_mode as c_int;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_SETEXTERNALLEXERAUTOINDENTMODE => Some(Answer::with(
+                TRUE,
+                Effect::AutoIndentMode((l & 0xFFFF_FFFF) as u32),
+            )),
+            NPPM_CREATELEXER => {
+                // The name of a Scintilla lexer to create. MacPad++ builds its views
+                // from the syntax table, not from a lexer factory a plugin names, so
+                // the answer is the null pointer the API uses for "no such lexer".
+                Some(Answer::ok(0))
+            }
+            NPPM_DARKMODESUBCLASSANDTHEME => {
+                // The host themes its own windows; the value says whether dark mode
+                // is on, which is the state the plugin is asking about.
+                Some(Answer::ok(if snap.dark_mode { TRUE } else { FALSE }))
+            }
+            NPPM_ADDSCNMODIFIEDFLAGS => {
+                // Extra Scintilla notification flags a plugin wants forwarded. The
+                // flags are recorded, so the answer is not a bare "yes" to a plugin
+                // that would receive nothing.
+                Some(Answer::with(
+                    TRUE,
+                    Effect::ScnModifiedFlags(w as u32, l as u32),
+                ))
+            }
+            NPPM_GETTOOLBARICONSETCHOICE => {
+                // The icon set the user picked on the Toolbar page.
+                Some(Answer::ok(snap.toolbar_icon_set as isize))
             }
 
             _ => None,

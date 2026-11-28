@@ -522,6 +522,9 @@ relocate.skip	leave this one
 relocate.open	Open the ones that exist
 relocate.done	Relocalized {n} document{n?s} from the session
 msg.shortcut_removed	A plugin removed a keyboard shortcut
+msg.session_saved	A plugin saved the session to {path}
+msg.plugin_routed	A plugin sent a message to
+msg.plugin_unknown	No plugin is loaded with the name
 prefs.multi_instance	Multi-instance
 prefs.multi_mono	Default (mono-instance)
 prefs.multi_always	Always in multi-instance mode

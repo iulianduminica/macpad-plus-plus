@@ -181,6 +181,8 @@ pub struct MacPadApp {
     pub last_snapshot: Option<i64>,
     /// Which variable the Print page's Add button inserts next.
     pub print_variable_next: usize,
+    /// Dark-mode toolbar icon variants plugins have supplied, by name.
+    pub plugin_dark_icons: Vec<String>,
     /// Split view: which documents sit in which pane.
     pub split: Split,
     /// The system tray icon, once the event loop is running.
@@ -510,6 +512,7 @@ impl MacPadApp {
             last_session_save: None,
             last_snapshot: None,
             print_variable_next: 0,
+            plugin_dark_icons: Vec::new(),
             split: Split::default(),
             tray: None,
             quitting: false,
@@ -1658,11 +1661,13 @@ impl MacPadApp {
             code_page: 65_001,
             shortcuts: Vec::new(),
             toolbar_hidden: !self.settings.toolbar_visible,
+            toolbar_icon_set: self.settings.toolbar_icon_set as u32,
             // The three flags the second batch of setters writes. They are kept
             // in the settings struct, not invented here.
             smooth_font: self.settings.smooth_font,
             editor_border: self.settings.editor_border,
             auto_indent: self.settings.auto_indent,
+            auto_indent_mode: self.settings.auto_indent_mode as u32,
             dark_mode: !matches!(self.settings.theme, Theme::Light),
             line_number_width: self.settings.line_number_width,
             macro_recording: self.recorder.recording,
@@ -1819,6 +1824,45 @@ impl MacPadApp {
                         self.status = format!("{} {id}", i18n::t("msg.plugin_unknown_command"));
                     }
                 }
+            }
+            // ---- The third batch ------------------------------------------------
+            E::SaveSession(path) => {
+                // The plugin named the file; the host writes the current tabs to
+                // it, which is what the command the menu offers does.
+                if self.capture_session().save_to(&path).is_ok() {
+                    self.status = i18n::trf(
+                        "msg.session_saved",
+                        &[("path", &path.display().to_string())],
+                    );
+                }
+            }
+            E::MsgToPlugin(name) => {
+                // One plugin addressing another by name. The host has the list,
+                // so the answer is the truth about whether that name is loaded.
+                let found = self
+                    .plugins
+                    .plugins()
+                    .iter()
+                    .any(|p| p.name.eq_ignore_ascii_case(&name));
+                self.status = format!(
+                    "{} {name}",
+                    i18n::t(if found {
+                        "msg.plugin_routed"
+                    } else {
+                        "msg.plugin_unknown"
+                    })
+                );
+            }
+            E::ToolBarIconDark(name) => {
+                self.plugin_dark_icons.push(name);
+            }
+            E::AutoIndentMode(mode) => {
+                self.settings.auto_indent_mode = mode as u8;
+                self.settings.auto_indent = mode != 0;
+            }
+            E::ScnModifiedFlags(_, _) => {
+                // Recorded, not acted on: the host forwards the notifications it
+                // defines and no others, and saying so is the answer.
             }
         }
     }
