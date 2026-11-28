@@ -229,9 +229,6 @@ pub struct Settings {
     pub lang_menu_compact: bool,
     /// Draw the change-history markers in the text, not only the margin.
     pub change_history_in_text: bool,
-    /// Display the line-number margin.
-    pub line_number_margin: bool,
-    /// The fold margin: 0 circle tree, 1 box tree.
     pub fold_margin_style: u8,
     /// Ctrl+click follows a URL. Off on a slow machine.
     /// Autodetect the character encoding when a file has no marker.
@@ -554,7 +551,6 @@ impl Default for Settings {
             backslash_is_escape_sql: false,
             lang_menu_compact: false,
             change_history_in_text: false,
-            line_number_margin: true,
             fold_margin_style: 0,
             perf_clickable_link: true,
             autodetect_encoding: true,

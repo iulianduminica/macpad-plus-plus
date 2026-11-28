@@ -72,6 +72,19 @@ pub struct EditorOptions {
     pub font_size: f32,
     pub tab_width: usize,
     pub show_line_numbers: bool,
+    /// Notepad++'s "Show in the text" on the Change History page: the coloured
+    /// bar down the margin. Off means the history is tracked and reported, and
+    /// not drawn.
+    pub show_change_history: bool,
+    /// Notepad++'s "Disable advanced scrolling feature due to touchpad issue":
+    /// on means the editor takes the plain scroll path.
+    pub advanced_scrolling: bool,
+    /// Notepad++'s "Enable" on the Tag Match Highlighting page: the caret's
+    /// matching tag is highlighted.
+    pub tag_match_hilite: bool,
+    /// Extra characters that count as part of a word, from the Delimiter page.
+    /// Empty means the default word set.
+    pub word_chars: String,
     pub wrap: bool,
     pub highlight_current_line: bool,
     /// Vertical lines at each indentation stop.
@@ -120,6 +133,10 @@ impl Default for EditorOptions {
             font_size: 14.0,
             tab_width: 4,
             show_line_numbers: true,
+            show_change_history: true,
+            advanced_scrolling: true,
+            tag_match_hilite: true,
+            word_chars: String::new(),
             wrap: false,
             highlight_current_line: true,
             indent_guides: true,
@@ -594,6 +611,13 @@ pub struct Metrics {
     /// off. Every wrap helper degenerates to the unwrapped behaviour at
     /// `usize::MAX`, so the code paths do not need to branch on the setting.
     pub wrap_cols: usize,
+    /// Notepad++'s Delimiter page: extra characters that count as part of a word.
+    /// Word motions read it, so the list travels with the metrics. `Metrics` is
+    /// `Copy`, so the list is a fixed array of code points, not a String; the
+    /// page's own box is short, and 32 characters is far past what anyone types.
+    pub word_chars: [char; 32],
+    /// How many of `word_chars` are in use.
+    pub word_chars_len: usize,
 }
 
 /// Draw the editor and drive the document from keyboard and mouse input.
@@ -684,6 +708,12 @@ pub fn show(
 
     let avail = ui.available_size();
     let view_rows = (avail.y / line_height).floor() as usize + 1;
+    let mut wc = ['\0'; 32];
+    let mut wc_len = 0;
+    for c in opts.word_chars.chars().take(32) {
+        wc[wc_len] = c;
+        wc_len += 1;
+    }
     let mut metrics = Metrics {
         line_height,
         char_width,
@@ -691,6 +721,8 @@ pub fn show(
         view_rows,
         tab_width: opts.tab_width,
         wrap_cols: usize::MAX,
+        word_chars: wc,
+        word_chars_len: wc_len,
     };
 
     let (rect, resp) = ui.allocate_at_least(avail, Sense::click_and_drag());
@@ -914,9 +946,17 @@ pub fn show(
                 // centred in the view instead of always pinned to the top, which
                 // is what people who read a long file at a fixed eye height want.
                 max_top = max_top.saturating_add(opts.scroll_past_end);
-                state.top_line = (state.top_line as f32 - rows)
-                    .round()
-                    .clamp(0.0, max_top as f32) as usize;
+                // Notepad++'s "Disable advanced scrolling feature due to touchpad
+                // issue". Advanced scrolling moves by fractions of a line, which
+                // is what a high-resolution wheel and a touchpad want; a wheel
+                // that reports coarse deltas lands on a partial line and looks
+                // broken. Off, the scroll is rounded to whole lines.
+                let moved = if opts.advanced_scrolling {
+                    state.top_line as f32 - rows
+                } else {
+                    state.top_line as f32 - rows.round()
+                };
+                state.top_line = moved.round().clamp(0.0, max_top as f32) as usize;
                 if ctx.input(|i| i.modifiers.shift) && !opts.wrap {
                     state.h_scroll = (state.h_scroll - delta.x).max(0.0);
                 }
@@ -1306,6 +1346,36 @@ pub fn show(
         }
     }
 
+    // Notepad++'s tag match highlighting: with the caret inside a tag, the tag
+    // and its partner are tinted. Painted after the mark styles and before the
+    // selection, so the pair reads as a pair and the selection stays visible.
+    if opts.tag_match_hilite {
+        if let Some((a, b)) = matching_tag(doc, doc.caret) {
+            let tint = Color32::from_rgba_unmultiplied(0x3d, 0x8a, 0xff, 92);
+            for (lo, hi) in [(a, a + 1), (b, b + 1)] {
+                for (i, vp) in rows.iter().enumerate() {
+                    let ls = doc.rope.line_start(vp.line).unwrap_or(0);
+                    let le = doc.rope.line_end(vp.line).unwrap_or(ls);
+                    if hi <= ls || lo > le {
+                        continue;
+                    }
+                    let x0 = text_x(lo.max(ls)).clamp(rect.left() + gutter_w, rect.right());
+                    let x1 = text_x(hi.min(le + 1)).clamp(rect.left() + gutter_w, rect.right());
+                    if x1 > x0 {
+                        painter.rect_filled(
+                            Rect::from_min_max(
+                                Pos2::new(x0, row_y(i)),
+                                Pos2::new(x1, row_y(i) + line_height),
+                            ),
+                            0.0,
+                            tint,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     for sel in doc.all_ranges() {
         if sel.is_empty() {
             continue;
@@ -1559,27 +1629,31 @@ pub fn show(
             // Change history: a bar down the far edge of the margin, green for
             // a line added, yellow for a line modified, red at a deletion. It
             // sits at the very edge so it never collides with the bookmark dot,
-            // the mark square or the fold triangle.
-            if let Some(kind) = doc.change_history.kind_at(vp.line) {
-                let col = match kind {
-                    macpad_core::change_history::ChangeKind::Added => {
-                        Color32::from_rgb(0x4e, 0xc9, 0x7a)
-                    }
-                    macpad_core::change_history::ChangeKind::Modified => {
-                        Color32::from_rgb(0xe5, 0xc0, 0x5a)
-                    }
-                    macpad_core::change_history::ChangeKind::Deleted => {
-                        Color32::from_rgb(0xe0, 0x6a, 0x60)
-                    }
-                };
-                painter.rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(rect.left() + 1.0, row_y(i)),
-                        egui::vec2(3.0, line_height),
-                    ),
-                    0.0,
-                    col,
-                );
+            // the mark square or the fold triangle. Notepad++'s "Show in the
+            // text" turns the bar off; the history is still tracked, so the
+            // navigation commands keep working with the marks hidden.
+            if opts.show_change_history {
+                if let Some(kind) = doc.change_history.kind_at(vp.line) {
+                    let col = match kind {
+                        macpad_core::change_history::ChangeKind::Added => {
+                            Color32::from_rgb(0x4e, 0xc9, 0x7a)
+                        }
+                        macpad_core::change_history::ChangeKind::Modified => {
+                            Color32::from_rgb(0xe5, 0xc0, 0x5a)
+                        }
+                        macpad_core::change_history::ChangeKind::Deleted => {
+                            Color32::from_rgb(0xe0, 0x6a, 0x60)
+                        }
+                    };
+                    painter.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(rect.left() + 1.0, row_y(i)),
+                            egui::vec2(3.0, line_height),
+                        ),
+                        0.0,
+                        col,
+                    );
+                }
             }
             // A fold marker: a triangle pointing down when the block is open,
             // right when it is closed. Clicking it folds and unfolds.
@@ -2139,8 +2213,8 @@ fn apply_motion(
     let to = match motion {
         Motion::CharLeft => from.saturating_sub(1),
         Motion::CharRight => (from + 1).min(doc.len()),
-        Motion::WordLeft => word_backward(doc, from),
-        Motion::WordRight => word_forward(doc, from),
+        Motion::WordLeft => word_backward(doc, from, &metrics.word_chars[..metrics.word_chars_len]),
+        Motion::WordRight => word_forward(doc, from, &metrics.word_chars[..metrics.word_chars_len]),
         // Home and End mean the start and end of the visual row when a line is
         // wrapped, so a row in the middle of a long line is reachable.
         Motion::LineStart => {
@@ -2225,9 +2299,17 @@ fn caret_edge(doc: &Document) -> usize {
     }
 }
 
-fn word_forward(doc: &Document, off: usize) -> usize {
+/// Notepad++'s Delimiter page lets the user name extra characters that count as
+/// part of a word, so Ctrl+arrow and double-click stop where the user says a word
+/// ends, not where ASCII does. The list is stored as the raw characters the user
+/// typed, so `.` `+` and `-` are all legal entries.
+fn is_word_char(c: char, extra: &[char]) -> bool {
+    c.is_alphanumeric() || c == '_' || extra.contains(&c)
+}
+
+fn word_forward(doc: &Document, off: usize, extra: &[char]) -> usize {
     let len = doc.len();
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let is_word = |c: char| is_word_char(c, extra);
     let mut i = off;
     while i < len && !is_word(doc.rope.char_at(i).unwrap_or(' ')) {
         i += 1;
@@ -2241,11 +2323,11 @@ fn word_forward(doc: &Document, off: usize) -> usize {
     i
 }
 
-fn word_backward(doc: &Document, off: usize) -> usize {
+fn word_backward(doc: &Document, off: usize, extra: &[char]) -> usize {
     if off == 0 {
         return 0;
     }
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let is_word = |c: char| is_word_char(c, extra);
     let mut i = off;
     while i > 0 && !is_word(doc.rope.char_at(i - 1).unwrap_or(' ')) {
         i -= 1;
@@ -2375,10 +2457,10 @@ mod tests {
     fn word_motion_boundaries() {
         let mut doc = Document::new();
         doc.rope = macpad_core::Rope::from_text("foo_bar baz\nqux");
-        assert_eq!(word_forward(&doc, 0), 7);
-        assert_eq!(word_forward(&doc, 8), 11);
-        assert_eq!(word_backward(&doc, 11), 8);
-        assert_eq!(word_backward(&doc, 7), 0);
+        assert_eq!(word_forward(&doc, 0, &[]), 7);
+        assert_eq!(word_forward(&doc, 8, &[]), 11);
+        assert_eq!(word_backward(&doc, 11, &[]), 8);
+        assert_eq!(word_backward(&doc, 7, &[]), 0);
     }
 
     #[test]
@@ -2431,5 +2513,105 @@ mod symbol_tests {
         assert_eq!(control_picture('\0'), "NUL");
         assert_eq!(control_picture(0x1bu8 as char), "ESC");
         assert_eq!(control_picture(0x07u8 as char), "BEL");
+    }
+}
+
+// Notepad++'s tag match highlighting: with the caret inside a tag, the tag's
+// partner is found and both are tinted. Returns the two character ranges, or
+// None when the caret is not on a tag, when the tag is self-closing, or when no
+// partner exists. The scan is a plain text matcher over the buffer: it pairs
+// `<name` with `</name>` and ignores attributes, which is what the feature has
+// to do to be useful in the languages people actually write - HTML, XML, SVG.
+// It is deliberately not a parser, because a parser that rejects malformed
+// input would highlight nothing on the files where the feature is wanted most.
+pub fn matching_tag(doc: &Document, caret: usize) -> Option<(usize, usize)> {
+    let text = doc.rope.to_string();
+    if text.len() < 3 || caret > text.len() {
+        return None;
+    }
+    // Find the tag the caret is inside: scan back to the nearest `<` and forward
+    // to the matching `>`.
+    let start = text[..caret].rfind('<')?;
+    let end = text[caret..].find('>').map(|d| caret + d)?;
+    let inner = &text[start + 1..end];
+    // The tag's name: the letters up to the first space, `/` or `!`.
+    let is_open = !inner.starts_with('/');
+    let name_start = if is_open { 0 } else { 1 };
+    let name: String = inner[name_start..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == ':' || *c == '_')
+        .collect();
+    if name.is_empty() {
+        return None;
+    }
+    // A self-closing tag has no partner.
+    if inner.ends_with('/') {
+        return None;
+    }
+    if is_open {
+        let close = format!("</{name}");
+        let at = text[end..].find(&close).map(|d| end + d)?;
+        Some((start, at))
+    } else {
+        let open = format!("<{name}");
+        let at = text[..start].rfind(&open)?;
+        Some((at, start))
+    }
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::matching_tag;
+    use macpad_core::document::Document;
+
+    fn doc(text: &str) -> Document {
+        let mut d = Document::new();
+        d.rope = macpad_core::Rope::from_text(text);
+        d
+    }
+
+    #[test]
+    fn an_open_tag_finds_its_closing_partner() {
+        let d = doc("<div class=\"a\"><p>hi</p></div>");
+        // Caret inside the opening <div.
+        let (a, b) = matching_tag(&d, 2).expect("a pair");
+        assert_eq!(a, 0);
+        assert_eq!(&d.rope.to_string()[b..b + 5], "</div");
+    }
+
+    #[test]
+    fn a_closing_tag_finds_its_opening_partner() {
+        let d = doc("<div>hi</div>");
+        let (a, b) = matching_tag(&d, 10).expect("a pair");
+        // The caret is inside `</div>`; the opening tag's `<` is at 0, and the
+        // closing tag's `<` is at 7.
+        assert_eq!(a, 0);
+        assert_eq!(b, 7);
+    }
+
+    #[test]
+    fn nested_tags_pair_with_their_own_partner() {
+        let d = doc("<a><b>x</b></a>");
+        let (a, b) = matching_tag(&d, 2).expect("a pair");
+        assert_eq!(a, 0);
+        assert_eq!(&d.rope.to_string()[b..b + 4], "</a>");
+    }
+
+    #[test]
+    fn a_self_closing_tag_has_no_partner() {
+        let d = doc("<br/>text");
+        assert!(matching_tag(&d, 2).is_none());
+    }
+
+    #[test]
+    fn text_with_no_tag_returns_nothing() {
+        let d = doc("just words, no markup at all");
+        assert!(matching_tag(&d, 5).is_none());
+    }
+
+    #[test]
+    fn an_unpaired_tag_returns_nothing() {
+        let d = doc("<div>no closing tag here");
+        assert!(matching_tag(&d, 2).is_none());
     }
 }

@@ -422,6 +422,10 @@ impl MacPadApp {
             font_size: settings.font_size,
             tab_width: settings.tab_width,
             show_line_numbers: settings.show_line_numbers,
+            show_change_history: settings.change_history_in_text,
+            advanced_scrolling: !settings.scrollbar_advanced,
+            tag_match_hilite: settings.tag_match_hilite,
+            word_chars: settings.word_chars_custom.clone(),
             wrap: settings.word_wrap,
             highlight_current_line: settings.highlight_current_line,
             indent_guides: settings.indent_guides,
@@ -5988,7 +5992,7 @@ impl MacPadApp {
         });
 
         ui.collapsing(i18n::t("prefs.page_margins"), |ui| {
-            ui.checkbox(&mut s.line_number_margin, i18n::t("prefs.mg_display"));
+            ui.checkbox(&mut s.show_line_numbers, i18n::t("prefs.mg_display"));
             ui.group(|ui| {
                 ui.label(egui::RichText::new(i18n::t("prefs.mg_fold_margin")).strong());
                 let mut f = s.fold_margin_style;
@@ -6278,10 +6282,7 @@ impl MacPadApp {
                     &mut s.change_history_in_text,
                     i18n::t("prefs.fn_show_in_text"),
                 );
-                ui.checkbox(
-                    &mut s.line_number_margin,
-                    i18n::t("prefs.fn_display_margin"),
-                );
+                ui.checkbox(&mut s.show_line_numbers, i18n::t("prefs.fn_display_margin"));
             });
             ui.group(|ui| {
                 ui.label(egui::RichText::new(i18n::t("prefs.page_misc")).strong());

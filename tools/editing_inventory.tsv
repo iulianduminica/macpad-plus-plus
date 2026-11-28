@@ -1,8 +1,3 @@
-IDD_PREFERENCE_SUB_AUTOCOMPLETION	IDC_MACHEDPAIROPEN_EDIT2	Matched pair 2:	impl	preference.rc	
-IDD_PREFERENCE_SUB_AUTOCOMPLETION	IDC_MACHEDPAIROPEN_EDIT3	Matched pair 3:	impl	preference.rc	
-IDD_PREFERENCE_SUB_BACKUP	IDC_BACKUPDIR_CHECK	Custom Backup Directory	impl	preference.rc	
-IDD_PREFERENCE_SUB_BACKUP	IDC_BACKUPDIR_RESTORESESSION_CHECK	Enable session snapshot and periodic backup	impl	preference.rc	
-IDD_PREFERENCE_SUB_BACKUP	IDC_CHECK_KEEPABSENTFILESINSESSION	Remember inaccessible files from past session	impl	preference.rc	
 IDD_PREFERENCE_SUB_BACKUP	IDC_CHECK_REMEMBERSESSION	Remember current session for next launch	impl	preference.rc	
 IDD_PREFERENCE_SUB_BACKUP	IDC_RADIO_BKNONE	None	impl	preference.rc	
 IDD_PREFERENCE_SUB_BACKUP	IDC_RADIO_BKSIMPLE	Simple backup	impl	preference.rc	

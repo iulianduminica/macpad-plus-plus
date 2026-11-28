@@ -25,7 +25,7 @@
 #>
 $aliases = [ordered]@{
   # Margins / border edge
-  'IDC_CHECK_LINENUMBERMARGE'      = 'line_number_margin'
+  'IDC_CHECK_LINENUMBERMARGE'      = 'show_line_numbers'
   'IDC_CHECK_CHANGHISTORYINDICATOR' = 'change_history_in_text'
   # Highlighting
   'IDC_CHECK_ENABLTAGSMATCHHILITE' = 'tag_match_hilite'

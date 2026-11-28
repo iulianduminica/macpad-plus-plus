@@ -34,6 +34,18 @@ foreach ($f in (Get-ChildItem "$MacpadRoot\crates\core\src" -Filter '*.rs')) { $
 $i18n = Get-Content "$MacpadRoot\app\src\i18n.rs" -Raw -Encoding UTF8
 $hay = ($app + "`n" + $set + "`n" + $core + "`n" + $i18n).ToLowerInvariant()
 
+# Every app source file, for the consumption check: a settings field the UI binds
+# but nothing reads is a control that stores a preference no behaviour obeys.
+# settings.rs is excluded, because the declaration, the default and the serde
+# attribute all name the field there and would count as reads.
+$appSrc = New-Object System.Collections.Generic.List[string]
+foreach ($f in (Get-ChildItem "$MacpadRoot\app\src" -Filter '*.rs')) {
+    if ($f.Name -eq 'settings.rs') { continue }
+    $appSrc.Add((Get-Content $f.FullName -Raw -Encoding UTF8))
+}
+$appSrc.Add($core)
+$appAll = $appSrc -join "`n"
+
 # Words that carry no meaning: every dialog has them, so joining on them is free.
 $stop = @('the','a','an','of','to','in','on','for','and','or','by','with','is','are',
           'this','that','these','those','it','as','at','be','from','use','used','using',
@@ -205,11 +217,31 @@ for ($i = 1; $i -lt $rows.Count; $i++) {
     if (-not $drawn) { $uiRatio = 0.0 }
 
     $status = 'gap'
-    # The alias route, checked: the named field has to exist.
+    # The alias route, checked twice. The named field has to exist, AND something
+    # outside settings.rs has to read it. A field that is stored and never
+    # consulted is a checkbox that remembers a preference no behaviour obeys: the
+    # first version of this verifier accepted `plugin_panels_visible` and
+    # `project_panels_visible`, which are written to the settings file and read by
+    # nothing. Existence proves the value is kept; only a consumer proves the
+    # control does anything.
     $aliasHit = $false
     if ($aliases.Contains($id)) {
         $target = ($aliases[$id] -replace '_', '').ToLowerInvariant()
-        if ($fieldSet.ContainsKey($target)) { $aliasHit = $true; $aliasUsed++ }
+        if ($fieldSet.ContainsKey($target)) {
+            $fld = $aliases[$id]
+            # A consumer is a use of the field outside settings.rs and outside the
+            # UI line that binds the control. Counting occurrences in the joined
+            # app source, minus the binding line, is the whole test: a field named
+            # only where the checkbox writes it has no consumer.
+            $pat = '(settings|s)\.' + [regex]::Escape($fld) + '\b'
+            $hits = [regex]::Matches($appAll, $pat).Count
+            # The binding in app.rs (`&mut s.field` inside ui.checkbox) is the
+            # control storing the value, not a read of it.
+            $binds = [regex]::Matches($appAll, '&mut (settings|s)\.' + [regex]::Escape($fld) + '\b').Count
+            $consumed = ($hits - $binds) -gt 0
+            if ($consumed) { $aliasHit = $true; $aliasUsed++ }
+            else { $aliasUnconsumed++ }
+        }
         else { $aliasStale++ }
     }
     if ($aliasHit) { $fieldRatio = [Math]::Max($fieldRatio, 0.51) }
