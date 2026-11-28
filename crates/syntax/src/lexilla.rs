@@ -70,6 +70,11 @@ pub const LANGUAGES: &[LexillaLang] = &[
         extensions: &["bb", "bmx"],
     },
     LexillaLang {
+        name: "MS-DOS Style",
+        lexer: "batch",
+        extensions: &["bat", "cmd"],
+    },
+    LexillaLang {
         name: "CMake",
         lexer: "cmake",
         extensions: &["cmake", "ctest"],
@@ -303,6 +308,11 @@ pub const LANGUAGES: &[LexillaLang] = &[
         name: "VHDL",
         lexer: "vhdl",
         extensions: &["vhd", "vhdl"],
+    },
+    LexillaLang {
+        name: "Visual Basic",
+        lexer: "vb",
+        extensions: &["vb"],
     },
     LexillaLang {
         name: "VBScript",

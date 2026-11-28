@@ -439,7 +439,7 @@ IDM_LANG_MAKEFILE	impl_ui	set_syntax	Grammar is in the Language menu (syntect). 
 IDM_LANG_MATLAB	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_MSSQL	impl_ui	lexilla_pass	Lexilla lexer 'mssql', offered as 'MSSQL'.
 IDM_LANG_MMIXAL	impl_ui	lexilla_pass	Lexilla lexer 'mmixal', offered as 'MMIXAL'.
-IDM_LANG_ASCII	gap		"MS-DOS Style" has no Lexilla lexer (Lexilla has "batch", which is a different language) and no syntect grammar.
+IDM_LANG_ASCII	impl_ui	set_syntax	Notepad++'s "MS-DOS Style" is Lexilla's `batch` lexer, the same one behind its "Batch" item; both are offered as "MS-DOS Style".
 IDM_LANG_NIM	impl_ui	lexilla_pass	Lexilla lexer 'nim', offered as 'Nim'.
 IDM_LANG_NNCRONTAB	impl_ui	lexilla_pass	Lexilla lexer 'nncrontab', offered as 'NNCrontab'.
 IDM_LANG_NSIS	impl_ui	lexilla_pass	Lexilla lexer 'nsis', offered as 'NSIS'.
@@ -457,7 +457,7 @@ IDM_LANG_R	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a C
 IDM_LANG_RAKU	impl_ui	lexilla_pass	Lexilla lexer 'raku', offered as 'Raku'.
 IDM_LANG_REBOL	impl_ui	lexilla_pass	Lexilla lexer 'rebol', offered as 'REBOL'.
 IDM_LANG_REGISTRY	impl_ui	lexilla_pass	Lexilla lexer 'registry', offered as 'Registry'.
-IDM_LANG_RC	gap		"Resource file" has no Lexilla lexer and no syntect grammar.
+IDM_LANG_RC	gap		No Lexilla lexer (SciLexer.h defines no SCLEX_RC) and syntect's default set of 75 grammars has no Resource file. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
 IDM_LANG_RUBY	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_RUST	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_SAS	impl_ui	lexilla_pass	Lexilla lexer 'sas', offered as 'SAS'.
@@ -467,17 +467,17 @@ IDM_LANG_SMALLTALK	impl_ui	lexilla_pass	Lexilla lexer 'smalltalk', offered as 'S
 IDM_LANG_SPICE	impl_ui	lexilla_pass	Lexilla lexer 'spice', offered as 'Spice'.
 IDM_LANG_SQL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_STTXT	impl_ui	lexilla_pass	Lexilla lexer 'fcST', offered as 'ST (ST.atext)'.
-IDM_LANG_SWIFT	gap		Swift has no Lexilla lexer. syntect has a Swift grammar, and it is already in the menu; this menu id names the Lexilla entry, which does not exist.
+IDM_LANG_SWIFT	gap		No Lexilla lexer and syntect's default set of 75 grammars has no Swift. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
 IDM_LANG_SREC	impl_ui	lexilla_pass	Lexilla lexer 'srec', offered as 'SRecord'.
 IDM_LANG_TCL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_TEHEX	impl_ui	lexilla_pass	Lexilla lexer 'tehex', offered as 'TEHex'.
 IDM_LANG_TEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_TOML	impl_ui	lexilla_pass	Lexilla lexer 'toml', offered as 'TOML'.
 IDM_LANG_TXT2TAGS	impl_ui	lexilla_pass	Lexilla lexer 'txt2tags', offered as 'txt2tags'.
-IDM_LANG_TYPESCRIPT	gap		TypeScript has no Lexilla lexer. syntect has no default TypeScript grammar either.
+IDM_LANG_TYPESCRIPT	gap		No Lexilla lexer and syntect's default set of 75 grammars has no TypeScript. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
 IDM_LANG_VERILOG	impl_ui	lexilla_pass	Lexilla lexer 'verilog', offered as 'Verilog'.
 IDM_LANG_VHDL	impl_ui	lexilla_pass	Lexilla lexer 'vhdl', offered as 'VHDL'.
-IDM_LANG_VB	gap		Visual Basic (not VBScript) has no Lexilla lexer and no syntect grammar.
+IDM_LANG_VB	impl_ui	set_syntax	Lexilla's `vb` lexer. It defines no style constants of its own and reuses the Basic lexer's SCE_B_* set, which the generated table resolves.
 IDM_LANG_VISUALPROLOG	impl_ui	lexilla_pass	Lexilla lexer 'visualprolog', offered as 'Visual Prolog'.
 IDM_LANG_XML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_YAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.

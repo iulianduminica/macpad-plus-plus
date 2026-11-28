@@ -79,6 +79,10 @@ const PREFIXES: &[(&str, &str)] = &[
     ("powershell", "POWERSHELL"),
     ("ps", "PS"),
     ("props", "PROPS"),
+    // The VB and VBScript lexers share one set of style constants, the Basic
+    // lexer's `SCE_B_*`; neither defines its own prefix.
+    ("vb", "B"),
+    ("vbscript", "B"),
 ];
 
 fn find_header() -> Option<PathBuf> {
