@@ -208,6 +208,17 @@ pub struct MacPadApp {
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
     pub begin_end_mark: Option<usize>,
+    /// Notepad++'s "Define your language...": the editor writes
+    /// userDefineLang.xml, which is the file `load_udls` reads.
+    pub udl_editor: bool,
+    pub udl_name: String,
+    pub udl_extensions: String,
+    pub udl_keywords: [String; 8],
+    pub udl_line_comment: String,
+    pub udl_block_open: String,
+    pub udl_block_close: String,
+    pub udl_string_open: String,
+    pub udl_string_close: String,
     /// The command whose shortcut is being captured from the keyboard.
     pub capturing: Option<Command>,
     /// A message from the last capture attempt, shown in the mapper.
@@ -481,6 +492,15 @@ impl MacPadApp {
             datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
             show_context_menu: false,
             begin_end_mark: None,
+            udl_editor: false,
+            udl_name: String::new(),
+            udl_extensions: String::new(),
+            udl_keywords: Default::default(),
+            udl_line_comment: String::new(),
+            udl_block_open: String::new(),
+            udl_block_close: String::new(),
+            udl_string_open: String::new(),
+            udl_string_close: String::new(),
             capturing: None,
             capture_note: String::new(),
         };
@@ -1299,9 +1319,12 @@ impl MacPadApp {
         crate::settings::Settings::config_dir().join("clipboard.json")
     }
 
-    fn load_udls(&mut self) {
-        let mut loaded = 0usize;
-        let mut broken = None;
+    /// Where user-defined languages are read from.
+    ///
+    /// `save_udl` writes to the first of these, and the two must agree: a save path
+    /// the loader does not read makes a language appear to be defined - the status
+    /// bar says it is active, the menu lists it - and be gone on the next start.
+    fn udl_paths() -> Vec<PathBuf> {
         let mut candidates = vec![Settings::config_dir().join("userDefineLang.xml")];
         if let Some(base) = Settings::config_dir().parent() {
             candidates.push(base.join("Notepad++").join("userDefineLang.xml"));
@@ -1309,7 +1332,18 @@ impl MacPadApp {
         if let Some(root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
             candidates.push(root.join("udl").join("userDefineLang.xml"));
         }
-        for path in candidates {
+        candidates
+    }
+
+    /// The file `save_udl` writes.
+    fn udl_save_path() -> PathBuf {
+        Settings::config_dir().join("userDefineLang.xml")
+    }
+
+    fn load_udls(&mut self) {
+        let mut loaded = 0usize;
+        let mut broken = None;
+        for path in Self::udl_paths() {
             if !path.is_file() {
                 continue;
             }
@@ -1501,6 +1535,141 @@ impl MacPadApp {
     /// Notepad++'s "Validate shortcuts.xml", applied to shortcuts.toml: the
     /// report the loader deliberately does not produce at startup, where a broken
     /// file must not stop the editor from opening.
+    /// Notepad++'s "Define your language...": a user-defined language editor.
+    ///
+    /// It writes the file `load_udls` reads, so the round trip is the contract -
+    /// and it is tested in the syntax crate, because a writer that produces XML the
+    /// reader rejects saves a language that vanishes on the next start.
+    fn udl_editor_window(&mut self, ctx: &egui::Context) {
+        if !self.udl_editor {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("udl.editor"))
+            .open(&mut open)
+            .default_width(520.0)
+            .default_height(520.0)
+            .show(ctx, |ui| {
+                ui.label(i18n::t("udl.name"));
+                ui.add(egui::TextEdit::singleline(&mut self.udl_name).desired_width(220.0));
+                ui.label(i18n::t("udl.extensions"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.udl_extensions)
+                        .desired_width(220.0)
+                        .hint_text("foo bar baz"),
+                );
+                ui.separator();
+                ui.label(i18n::t("udl.line_comment"));
+                ui.add(egui::TextEdit::singleline(&mut self.udl_line_comment).desired_width(120.0));
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("udl.block_open"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.udl_block_open).desired_width(80.0),
+                    );
+                    ui.label(i18n::t("udl.block_close"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.udl_block_close).desired_width(80.0),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("udl.string_open"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.udl_string_open).desired_width(80.0),
+                    );
+                    ui.label(i18n::t("udl.string_close"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.udl_string_close).desired_width(80.0),
+                    );
+                });
+                ui.separator();
+                ui.label(i18n::t("udl.keywords"));
+                egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (i, list) in self.udl_keywords.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(format!("{}:", i + 1));
+                                ui.add(egui::TextEdit::singleline(list).desired_width(400.0));
+                            });
+                        }
+                    });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("udl.save")).clicked() {
+                        self.save_udl();
+                        close = true;
+                    }
+                    if ui.button(i18n::t("dlg.cancel")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            open = false;
+        }
+        self.udl_editor = open;
+    }
+
+    /// Write the editor's fields into userDefineLang.xml and reload.
+    fn save_udl(&mut self) {
+        let name = self.udl_name.trim().to_string();
+        if name.is_empty() {
+            self.status = i18n::t("udl.need_name");
+            return;
+        }
+        let mut lang = macpad_syntax::udl::UserLang {
+            name: name.clone(),
+            ..macpad_syntax::udl::UserLang::default()
+        };
+        lang.extensions = self
+            .udl_extensions
+            .split_whitespace()
+            .map(|s| s.trim_start_matches('.').to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        for (i, list) in self.udl_keywords.iter().enumerate() {
+            lang.keywords[i] = list.split_whitespace().map(|s| s.to_string()).collect();
+        }
+        let some = |s: &str| {
+            let t = s.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        };
+        lang.line_comment = some(&self.udl_line_comment);
+        lang.block_open = some(&self.udl_block_open);
+        lang.block_close = some(&self.udl_block_close);
+        if let (Some(o), Some(c)) = (some(&self.udl_string_open), some(&self.udl_string_close)) {
+            lang.strings.push((o, c));
+        }
+        // Merge with what is already on disk: the file holds every language the
+        // user has defined, and saving one must not delete the others.
+        // The path `load_udls` reads. This used to write into a `udl` subfolder the
+        // loader never looks at, so saving a language appeared to work, the status bar
+        // said it was active, and it was gone on the next start.
+        let path = Self::udl_save_path();
+        let mut all: Vec<macpad_syntax::udl::UserLang> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| macpad_syntax::udl::parse_udl(&t).ok())
+            .unwrap_or_default();
+        all.retain(|l| l.name != lang.name);
+        all.push(lang);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let xml = macpad_syntax::udl::write_udl(&all);
+        match std::fs::write(&path, xml) {
+            Ok(_) => {
+                self.load_udls();
+                self.status = i18n::trf("udl.saved", &[("n", &name)]);
+            }
+            Err(e) => self.status = i18n::trf("udl.save_failed", &[("e", &e.to_string())]),
+        }
+    }
     fn validate_window(&mut self, ctx: &egui::Context) {
         if !self.show_validate {
             return;
@@ -5789,6 +5958,10 @@ impl MacPadApp {
             }
             Command::FindNext => self.do_find_next(false),
             // Notepad++'s Settings / Help / View / Edit items.
+            Command::DefineLanguage => {
+                self.udl_editor = true;
+                ctx.request_repaint();
+            }
             Command::ValidateShortcuts => {
                 let path = Settings::config_dir().join("shortcuts.toml");
                 self.shortcut_problems = crate::keymap::Keymap::validate(&path);
@@ -8455,6 +8628,10 @@ impl MacPadApp {
                                             }
                                         }
                                     });
+                                ui.separator();
+                                // Notepad++'s "Define your language...": the editor
+                                // writes the XML file that `load_udls` reads.
+                                item(ui, i18n::t("udl.editor"), "", cmds, Command::DefineLanguage);
                             });
                         }
                     });
@@ -9475,6 +9652,7 @@ impl eframe::App for MacPadApp {
         self.sync_function_list();
         self.function_list_panel(ctx);
         self.doc_map_panel(ctx);
+        self.udl_editor_window(ctx);
         self.validate_window(ctx);
         self.cmdline_window(ctx);
         self.debug_window(ctx);
@@ -9957,5 +10135,40 @@ mod lexilla_menu_tests {
         );
         assert_eq!(comment[0].start, 0);
         assert_eq!(comment[0].end, text.lines().next().unwrap().chars().count(),);
+    }
+}
+
+#[cfg(test)]
+mod udl_path_tests {
+    use super::MacPadApp;
+
+    #[test]
+    fn the_file_the_editor_saves_is_a_file_the_app_loads() {
+        // The save path used to be `config/udl/userDefineLang.xml` while the loader
+        // read `config/userDefineLang.xml`. Saving reported success, the status bar
+        // said the language was active, and it was gone after a restart. Nothing in
+        // the UI could show that, so the invariant is asserted here.
+        let saved = MacPadApp::udl_save_path();
+        let loaded = MacPadApp::udl_paths();
+        assert!(
+            loaded.contains(&saved),
+            "the editor writes {}, which the loader never reads: {loaded:?}",
+            saved.display()
+        );
+    }
+
+    #[test]
+    fn the_save_path_is_in_the_config_folder() {
+        let p = MacPadApp::udl_save_path();
+        assert_eq!(
+            p.parent(),
+            Some(crate::settings::Settings::config_dir().as_path()),
+            "the save path left the config folder: {}",
+            p.display()
+        );
+        assert_eq!(
+            p.file_name().map(|s| s.to_string_lossy().into_owned()),
+            Some("userDefineLang.xml".to_string())
+        );
     }
 }

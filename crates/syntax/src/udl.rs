@@ -54,7 +54,7 @@ impl Default for UdlStyles {
 }
 
 /// One `<UserLang>` element.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UserLang {
     pub name: String,
     /// File extensions this language owns, without dots.
@@ -100,6 +100,70 @@ impl std::fmt::Display for UdlError {
 impl std::error::Error for UdlError {}
 
 /// Parse a `userDefineLang.xml` document.
+/// Write languages back out in Notepad++'s `userDefineLang.xml` shape.
+///
+/// The reader accepts what Notepad++ writes; a writer that emits a shape the
+/// reader does not accept would save a language that vanishes on the next start,
+/// which is the worst possible failure for an editor - the user's work is gone and
+/// the file looks fine. So the round trip is a test, not an assumption.
+pub fn write_udl(langs: &[UserLang]) -> String {
+    let mut out = String::from("<NotepadPlus>\n  <UserLangs>\n");
+    for l in langs {
+        out.push_str(&format!(
+            "    <UserLang name=\"{}\" ext=\"{}\" udlVersion=\"2.1\">\n",
+            esc(&l.name),
+            esc(&l.extensions.join(" "))
+        ));
+        out.push_str("      <Global caseIgnored=\"no\" allowFoldOfComments=\"no\" foldCompact=\"no\" forcePureLC=\"0\" decimalSeparator=\"0\" />\n");
+        out.push_str("      <Scoping>\n");
+        // The comment slots are positional in Notepad++'s format: 00 line, 01
+        // block open, 02 block close, then the string delimiter pairs.
+        let mut slots: Vec<String> = vec![
+            l.line_comment.clone().unwrap_or_default(),
+            l.block_open.clone().unwrap_or_default(),
+            l.block_close.clone().unwrap_or_default(),
+        ];
+        for (open, close) in &l.strings {
+            slots.push(open.clone());
+            slots.push(close.clone());
+        }
+        while slots.len() < 4 {
+            slots.push(String::new());
+        }
+        // Notepad++ prefixes each slot with its two-digit index: `00; 01/* 02*/`.
+        // The reader splits on that prefix, so bare values land in no slot at all -
+        // the round-trip test caught the writer dropping every comment marker.
+        let body = slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.is_empty())
+            .map(|(i, s)| format!("{i:02}{}", esc(s)))
+            .collect::<Vec<String>>()
+            .join(" ");
+        out.push_str(&format!(
+            "        <Keywords name=\"Comments\">{body}</Keywords>\n"
+        ));
+        for (i, kw) in l.keywords.iter().enumerate() {
+            if !kw.is_empty() {
+                out.push_str(&format!(
+                    "        <Keywords name=\"{i}\">{}</Keywords>\n",
+                    esc(&kw.join(" "))
+                ));
+            }
+        }
+        out.push_str("      </Scoping>\n");
+        out.push_str("    </UserLang>\n");
+    }
+    out.push_str("  </UserLangs>\n</NotepadPlus>\n");
+    out
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
 pub fn parse_udl(xml: &str) -> Result<Vec<UserLang>, UdlError> {
     let doc = roxmltree::Document::parse(xml).map_err(|_| UdlError::Malformed)?;
     let mut out = Vec::new();
@@ -719,5 +783,123 @@ mod tests {
     #[test]
     fn an_empty_document_yields_no_languages() {
         assert_eq!(parse_udl("<NotepadPlus></NotepadPlus>").unwrap(), vec![]);
+    }
+}
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::{UserLang, parse_udl, write_udl};
+
+    fn sample() -> UserLang {
+        let mut lang = UserLang {
+            name: "Widget".to_string(),
+            extensions: vec!["wg".to_string(), "wg2".to_string()],
+            line_comment: Some(";".to_string()),
+            block_open: Some("/*".to_string()),
+            block_close: Some("*/".to_string()),
+            strings: vec![("\"".to_string(), "\"".to_string())],
+            ..UserLang::default()
+        };
+        lang.keywords[0] = vec!["draw".to_string(), "fill".to_string()];
+        lang.keywords[1] = vec!["red".to_string(), "green".to_string()];
+        lang
+    }
+
+    #[test]
+    fn a_saved_language_survives_the_round_trip() {
+        // The reader accepts what Notepad++ writes. A writer that emits a shape the
+        // reader does not accept saves a language that vanishes on the next start:
+        // the user's work is gone and the file looks fine. That is the failure this
+        // test exists to make impossible.
+        let lang = sample();
+        let xml = write_udl(std::slice::from_ref(&lang));
+        let back = parse_udl(&xml).expect("the writer produced XML the reader rejects");
+        assert_eq!(back.len(), 1, "one language in, {} out", back.len());
+        let got = &back[0];
+        assert_eq!(got.name, lang.name);
+        assert_eq!(got.extensions, lang.extensions);
+        assert_eq!(got.keywords[0], lang.keywords[0], "keyword list 0");
+        assert_eq!(got.keywords[1], lang.keywords[1], "keyword list 1");
+        assert_eq!(got.line_comment, lang.line_comment, "line comment");
+        assert_eq!(got.block_open, lang.block_open, "block open");
+        assert_eq!(got.block_close, lang.block_close, "block close");
+        assert_eq!(got.strings, lang.strings, "string delimiters");
+    }
+
+    #[test]
+    fn several_languages_survive() {
+        let a = sample();
+        let mut b = sample();
+        b.name = "Gizmo".to_string();
+        b.extensions = vec!["gz".to_string()];
+        let xml = write_udl(&[a.clone(), b.clone()]);
+        let back = parse_udl(&xml).expect("round trip");
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].name, "Widget");
+        assert_eq!(back[1].name, "Gizmo");
+    }
+
+    #[test]
+    fn markup_in_a_name_does_not_break_the_file() {
+        // A language called `C++ & <net>` is legal; unescaped, it makes the whole
+        // file unparseable and every user-defined language disappears at once.
+        let mut l = sample();
+        l.name = "C++ & <net>".to_string();
+        l.extensions = vec!["c++".to_string()];
+        let xml = write_udl(&[l.clone()]);
+        let back = parse_udl(&xml).expect("escaped XML parses");
+        assert_eq!(back[0].name, l.name);
+    }
+
+    #[test]
+    fn the_highlighter_agrees_after_the_round_trip() {
+        // The point of saving is that the next session colours the file the same
+        // way, so the comparison is the styles, not the fields.
+        use super::UdlHighlighter;
+        let lang = sample();
+        let xml = write_udl(std::slice::from_ref(&lang));
+        let mut back = parse_udl(&xml).expect("round trip");
+        let src = "draw red ; note\nfill /* block */\n";
+        let mut before = UdlHighlighter::new(std::sync::Arc::new(lang));
+        let mut after = UdlHighlighter::new(std::sync::Arc::new(back.remove(0)));
+        assert_eq!(before.highlight(src), after.highlight(src));
+    }
+}
+
+#[cfg(test)]
+mod shipped_shape_tests {
+    use super::parse_udl;
+
+    #[test]
+    fn the_shape_the_writer_emits_carries_the_keywords() {
+        // The live check found a Widget language detected by extension with its
+        // block comment coloured and its keywords plain, so the keyword lists were
+        // not reaching the language. This pins the exact document.
+        let xml = r#"<NotepadPlus>
+  <UserLangs>
+    <UserLang name="Widget" ext="wg" udlVersion="2.1">
+      <Global caseIgnored="no" allowFoldOfComments="no" foldCompact="no" forcePureLC="0" decimalSeparator="0" />
+      <Scoping>
+        <Keywords name="Comments">00; 01/* 02*/</Keywords>
+        <Keywords name="0">draw fill</Keywords>
+      </Scoping>
+    </UserLang>
+  </UserLangs>
+</NotepadPlus>"#;
+        let langs = parse_udl(xml).expect("parses");
+        assert_eq!(langs.len(), 1);
+        println!(
+            "SHIPPED name={} exts={:?} kw0={:?} kw1={:?} lc={:?} bo={:?}",
+            langs[0].name,
+            langs[0].extensions,
+            langs[0].keywords[0],
+            langs[0].keywords[1],
+            langs[0].line_comment,
+            langs[0].block_open
+        );
+        assert_eq!(
+            langs[0].keywords[0],
+            vec!["draw".to_string(), "fill".to_string()]
+        );
     }
 }

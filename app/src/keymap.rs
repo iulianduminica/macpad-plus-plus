@@ -425,6 +425,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         SelectInBetween => "select_inbetween",
         RedactSelection => "redact_selection",
         SearchOnInternet => "search_on_internet",
+        DefineLanguage => "define_language",
         ValidateShortcuts => "validate_shortcuts",
         CliArguments => "command_line_arguments",
         DebugInfo => "debug_info",

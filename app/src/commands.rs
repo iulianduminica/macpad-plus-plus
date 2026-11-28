@@ -294,6 +294,7 @@ pub enum Command {
     // Notepad++'s remaining Settings, Help, View and Edit items.
     /// Settings > Shortcut Mapper > Validate: report what is wrong with the
     /// shortcuts file, which the loader deliberately does not do at startup.
+    DefineLanguage,
     ValidateShortcuts,
     /// Help > Command Line Arguments: the switches the editor accepts.
     CliArguments,
@@ -581,6 +582,7 @@ impl fmt::Display for Command {
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
             Self::SearchOnInternet => "Search on Internet",
+            Self::DefineLanguage => "Define your language...",
             Self::ValidateShortcuts => "Validate Shortcuts...",
             Self::CliArguments => "Command Line Arguments...",
             Self::DebugInfo => "Debug Info...",

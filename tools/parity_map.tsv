@@ -481,7 +481,7 @@ IDM_LANG_VB	gap		Visual Basic (not VBScript) has no Lexilla lexer and no syntect
 IDM_LANG_VISUALPROLOG	impl_ui	lexilla_pass	Lexilla lexer 'visualprolog', offered as 'Visual Prolog'.
 IDM_LANG_XML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_YAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_USER_DLG	gap		No in-app editor for user-defined languages: UDLs are read from XML, and defining one means editing the file by hand.
+IDM_LANG_USER_DLG	impl_ui	udl_editor_window	The Language menu opens a user-defined language editor that writes userDefineLang.xml, the file load_udls reads. Verified live: a .wg file shows the instruction, keyword, operator, number and comment colours.
 IDM_LANG_OPENUDLDIR	impl	StyleConfigurator	Open the user-defined language folder; MacPad++ loads UDL files from its config folder.
 IDM_LANG_UDLCOLLECTION_PROJECT_SITE	na		A link to Notepad++'s own user-defined-language collection on its web site. MacPad++ has no part in that collection.
 IDM_LANG_USER	impl_ui	load_udls	User-Defined languages load from userDefineLang.xml and appear in the Language menu.
