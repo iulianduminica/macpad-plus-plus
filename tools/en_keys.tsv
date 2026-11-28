@@ -401,6 +401,25 @@ fif.hide	Hide
 fif.copy	Copy
 fif.save	Save to file…
 fif.two_lines	2-line display
+prefs.print_page	Print
+prefs.print_line_number	Print line number
+prefs.print_formfeed	Print formfeed as page break
+prefs.print_colour	Color Options
+prefs.print_wysiwyg	WYSIWYG
+prefs.print_invert	Invert
+prefs.print_bw	Black on white
+prefs.print_nobg	No background color
+prefs.print_margins	Margin Setting (Unit:mm)
+prefs.print_margin_top	Top
+prefs.print_margin_left	Left
+prefs.print_margin_right	Right
+prefs.print_margin_bottom	Bottom
+prefs.print_header	Header
+prefs.print_footer	Footer
+prefs.print_left	Left part
+prefs.print_middle	Middle part
+prefs.print_right	Right part
+prefs.print_variables	Variable:
 fif.in_results	Find in search results
 fif.in_results_what	Find what:
 fif.in_results_lines	Search only in found lines

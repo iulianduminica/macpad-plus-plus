@@ -21,6 +21,7 @@ mod i18n;
 mod keymap;
 mod linecommands;
 mod r#macro;
+mod printfmt;
 mod printpreview;
 mod session;
 mod settings;

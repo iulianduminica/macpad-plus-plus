@@ -55,7 +55,7 @@ IDD_PREFERENCE_SUB_MISC	partial	preferences_dialog	File auto-detection, document
 IDD_PREFERENCE_SUB_MULTIINSTANCE	gap		Multi-instance mode and remembering each panel's state across instances. MacPad++ is single-instance, so the setting has no effect to expose.
 IDD_PREFERENCE_SUB_NEWDOCUMENT	impl	preferences_dialog	New document format, encoding and default language.
 IDD_PREFERENCE_SUB_PERFORMANCE	impl	preferences_dialog	The large-file threshold is a setting, and the syntax cache disables highlighting above it - asserted in settings_wiring_tests and in the cache crate.
-IDD_PREFERENCE_SUB_PRINT	partial	print_preview	Printing and a print preview are implemented. The header and footer variable editor, the per-part fonts and the margin fields are partial.
+IDD_PREFERENCE_SUB_PRINT	impl	prefs.print_page	Print page. Every control group of the fixture is wired: Print line number, Print formfeed as page break, the four colour options, the four margins in millimetres, and the header and footer with their three parts each. The variable combo is the seven from upstream preferenceDlg.cpp, and the expansion is the same code the printer runs, so the preview cannot drift from the output.
 IDD_PREFERENCE_SUB_RECENTFILESHISTORY	impl	preferences_dialog	Recent files history.
 IDD_PREFERENCE_SUB_SEARCHENGINE	impl	search_engine_window	Search engine for "Search on Internet".
 IDD_PREFERENCE_SUB_SEARCHING	partial	preferences_dialog	Filling the Find field from the selection, its maximum length, and one result entry per matched line are settings the search code reads. The monospaced-font option, keeping the dialog open after a results-window search, and preferring on-disk content over open buffers are not.

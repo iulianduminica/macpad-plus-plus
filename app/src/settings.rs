@@ -175,6 +175,28 @@ pub struct Settings {
     /// Toolbar: show the strip at all, and use the smaller button size.
     pub toolbar_visible: bool,
     pub toolbar_small_icons: bool,
+    // ---- Notepad++'s Print page (IDD_PREFERENCE_SUB_PRINT) -------------------
+    // The dialog's controls, in its own groups: the two checkboxes, the four
+    // colour options, the four margins in millimetres, and the header and footer
+    // with their three parts each. The header and footer strings carry the seven
+    // variables Notepad++'s combo box offers, expanded at print time.
+    /// "Print line number".
+    pub print_line_number: bool,
+    /// "Print formfeed as page break".
+    pub print_formfeed: bool,
+    /// The colour option: 0 WYSIWYG, 1 invert, 2 black on white, 3 no background.
+    pub print_colour_option: u8,
+    /// The margins, in millimetres: top, left, right, bottom.
+    pub print_margin_top: u32,
+    pub print_margin_left: u32,
+    pub print_margin_right: u32,
+    pub print_margin_bottom: u32,
+    pub print_header_left: String,
+    pub print_header_middle: String,
+    pub print_header_right: String,
+    pub print_footer_left: String,
+    pub print_footer_middle: String,
+    pub print_footer_right: String,
     /// Delimiter: the pair Ctrl+double-click selects between.
     pub open_delimiter: String,
     pub close_delimiter: String,
@@ -244,6 +266,19 @@ impl Default for Settings {
             word_character_list: String::new(),
             toolbar_visible: true,
             toolbar_small_icons: false,
+            print_line_number: true,
+            print_formfeed: false,
+            print_colour_option: 0,
+            print_margin_top: 20,
+            print_margin_left: 20,
+            print_margin_right: 20,
+            print_margin_bottom: 20,
+            print_header_left: "$(FULL_CURRENT_PATH)".to_string(),
+            print_header_middle: String::new(),
+            print_header_right: "$(CURRENT_PRINTING_PAGE)".to_string(),
+            print_footer_left: "$(SHORT_DATE)".to_string(),
+            print_footer_middle: String::new(),
+            print_footer_right: "$(TIME)".to_string(),
             open_delimiter: String::new(),
             close_delimiter: String::new(),
         }

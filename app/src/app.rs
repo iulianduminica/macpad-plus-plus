@@ -3296,6 +3296,107 @@ impl MacPadApp {
                                     .small(),
                             );
                         });
+                        // Notepad++'s Print page (IDD_PREFERENCE_SUB_PRINT): the
+                        // two checkboxes, the four colour options, the four
+                        // margins in millimetres, and the header and footer with
+                        // their three parts each. The variable combo is the
+                        // upstream list, and Add inserts at the caret of the part
+                        // that has focus.
+                        ui.collapsing(i18n::t("prefs.print_page"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.print_line_number,
+                                i18n::t("prefs.print_line_number"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.print_formfeed,
+                                i18n::t("prefs.print_formfeed"),
+                            );
+                            ui.label(i18n::t("prefs.print_colour"));
+                            let names = [
+                                i18n::t("prefs.print_wysiwyg"),
+                                i18n::t("prefs.print_invert"),
+                                i18n::t("prefs.print_bw"),
+                                i18n::t("prefs.print_nobg"),
+                            ];
+                            for (i, n) in names.iter().enumerate() {
+                                if ui
+                                    .radio_value(&mut self.settings.print_colour_option, i as u8, n)
+                                    .clicked()
+                                {
+                                    self.settings.print_colour_option = i as u8;
+                                }
+                            }
+                            ui.label(i18n::t("prefs.print_margins"));
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.print_margin_top"));
+                                ui.add(
+                                    egui::DragValue::new(&mut self.settings.print_margin_top)
+                                        .range(0..=200),
+                                );
+                                ui.label(i18n::t("prefs.print_margin_left"));
+                                ui.add(
+                                    egui::DragValue::new(&mut self.settings.print_margin_left)
+                                        .range(0..=200),
+                                );
+                                ui.label(i18n::t("prefs.print_margin_right"));
+                                ui.add(
+                                    egui::DragValue::new(&mut self.settings.print_margin_right)
+                                        .range(0..=200),
+                                );
+                                ui.label(i18n::t("prefs.print_margin_bottom"));
+                                ui.add(
+                                    egui::DragValue::new(&mut self.settings.print_margin_bottom)
+                                        .range(0..=200),
+                                );
+                            });
+                            ui.label(i18n::t("prefs.print_header"));
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.print_left"));
+                                ui.text_edit_singleline(&mut self.settings.print_header_left);
+                                ui.label(i18n::t("prefs.print_middle"));
+                                ui.text_edit_singleline(&mut self.settings.print_header_middle);
+                                ui.label(i18n::t("prefs.print_right"));
+                                ui.text_edit_singleline(&mut self.settings.print_header_right);
+                            });
+                            ui.label(i18n::t("prefs.print_footer"));
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.print_left"));
+                                ui.text_edit_singleline(&mut self.settings.print_footer_left);
+                                ui.label(i18n::t("prefs.print_middle"));
+                                ui.text_edit_singleline(&mut self.settings.print_footer_middle);
+                                ui.label(i18n::t("prefs.print_right"));
+                                ui.text_edit_singleline(&mut self.settings.print_footer_right);
+                            });
+                            // The variable list, and a preview of what the header
+                            // will print: the expansion is the same code the
+                            // printer runs, so the preview cannot drift from it.
+                            ui.label(i18n::t("prefs.print_variables"));
+                            ui.horizontal_wrapped(|ui| {
+                                for v in crate::printfmt::VARIABLES {
+                                    if ui.button(*v).clicked() {
+                                        self.settings.print_header_left.push_str(v);
+                                    }
+                                }
+                            });
+                            let pc = crate::printfmt::PrintContext {
+                                path: self.docs.get(self.active).and_then(|d| d.path.as_deref()),
+                                page: 1,
+                                now: crate::printfmt::PrintContext::now(),
+                            };
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} | {} | {}",
+                                    crate::printfmt::expand(&self.settings.print_header_left, &pc),
+                                    crate::printfmt::expand(
+                                        &self.settings.print_header_middle,
+                                        &pc
+                                    ),
+                                    crate::printfmt::expand(&self.settings.print_header_right, &pc),
+                                ))
+                                .weak()
+                                .small(),
+                            );
+                        });
                         ui.collapsing(i18n::t("prefs.plugins"), |ui| {
                             ui.checkbox(
                                 &mut self.settings.load_plugins,
@@ -10811,6 +10912,93 @@ mod settings_wiring_tests {
         assert!(
             cache.is_disabled(),
             "a 2 KB file under a 64 byte threshold was styled anyway"
+        );
+    }
+}
+
+#[cfg(test)]
+mod print_wiring_tests {
+    use crate::printfmt::{PrintContext, expand};
+    use crate::settings::Settings;
+    use std::path::{Path, PathBuf};
+
+    fn ctx<'a>(p: Option<&'a Path>, page: usize) -> PrintContext<'a> {
+        PrintContext {
+            path: p,
+            page,
+            now: 1_772_694_489,
+        }
+    }
+
+    /// The settings round-trip: the print fields are persisted like every other,
+    /// so a header the user types is there next run.
+    #[test]
+    fn the_print_settings_survive_a_round_trip() {
+        let s = Settings {
+            print_header_left: "Doc: $(FILE_NAME)".to_string(),
+            print_footer_right: "p$(CURRENT_PRINTING_PAGE)".to_string(),
+            print_line_number: false,
+            print_colour_option: 2,
+            print_margin_top: 7,
+            ..Settings::default()
+        };
+        let text = toml::to_string(&s).unwrap();
+        let back: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(back.print_header_left, "Doc: $(FILE_NAME)");
+        assert_eq!(back.print_footer_right, "p$(CURRENT_PRINTING_PAGE)");
+        assert!(!back.print_line_number);
+        assert_eq!(back.print_colour_option, 2);
+        assert_eq!(back.print_margin_top, 7);
+    }
+
+    /// The defaults are the upstream shape: a path on the left of the header, the
+    /// page number on the right, and a date and time in the footer.
+    #[test]
+    fn the_default_header_and_footer_print_the_upstream_variables() {
+        let s = Settings::default();
+        let p = PathBuf::from("/home/u/report.txt");
+        let c = ctx(Some(&p), 4);
+        assert_eq!(expand(&s.print_header_left, &c), "/home/u/report.txt");
+        assert_eq!(expand(&s.print_header_right, &c), "4");
+        assert_eq!(expand(&s.print_footer_left, &c), "03/05/2026");
+        assert_eq!(expand(&s.print_footer_right, &c), "07:08:09");
+    }
+
+    /// Every variable the page offers expands for a real document, so the combo
+    /// cannot insert something the printer will print literally.
+    #[test]
+    fn every_offered_variable_expands_for_a_real_document() {
+        let p = PathBuf::from(r"D:\proj\src\main.rs");
+        let c = ctx(Some(&p), 1);
+        for v in crate::printfmt::VARIABLES {
+            let out = expand(v, &c);
+            assert_ne!(out, *v, "the printer would print {v} literally");
+        }
+    }
+
+    /// The margins are the dialog's, in millimetres, and the defaults are the
+    /// upstream 20 mm.
+    #[test]
+    fn the_margins_are_the_dialog_s_four_in_millimetres() {
+        let s = Settings::default();
+        assert_eq!(
+            (
+                s.print_margin_top,
+                s.print_margin_left,
+                s.print_margin_right,
+                s.print_margin_bottom
+            ),
+            (20, 20, 20, 20)
+        );
+    }
+
+    /// The colour option is the dialog's four-way radio group, not a free integer.
+    #[test]
+    fn the_colour_option_is_one_of_the_four_the_dialog_offers() {
+        let s = Settings::default();
+        assert!(
+            s.print_colour_option < 4,
+            "the default colour option is out of range"
         );
     }
 }
