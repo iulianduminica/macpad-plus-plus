@@ -92,6 +92,13 @@ pub enum Command {
     /// Open the URL the user Ctrl+clicked. The text lives in the view's
     /// `open_url`, because `Command` is `Copy` and cannot own a String.
     OpenUrl,
+    /// Notepad++'s five "open a page" items. Each is a menu entry that
+    /// opens a URL in the browser; MacPad++ points them at its own project,
+    /// not Notepad++'s, because that is the honest target.
+    OpenHomepage,
+    OpenDocs,
+    OpenForum,
+    OpenIssues,
     /// Notepad++'s Synchronize Scrolling for the split view.
     ToggleSyncScroll,
     /// Notepad++'s Edit > Complete Word.
@@ -455,6 +462,10 @@ impl fmt::Display for Command {
             Self::ShowClipboardHistory => "Paste from History...",
             Self::InsertCharacter => "Insert Character...",
             Self::OpenUrl => "Open URL",
+            Self::OpenHomepage => "MacPad++ Home Page",
+            Self::OpenDocs => "Online Documentation",
+            Self::OpenForum => "User Forum",
+            Self::OpenIssues => "Report a Bug / Issues",
             Self::ToggleSyncScroll => "Synchronize Scrolling",
             Self::WordComplete => "Complete Word",
             Self::PathComplete => "Path Completion",

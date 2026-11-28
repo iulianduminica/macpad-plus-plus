@@ -7598,6 +7598,20 @@ impl MacPadApp {
                     "view.sync_off"
                 });
             }
+            // Notepad++'s page items open notepad-plus-plus.org, the user manual, the
+            // forum and the GitHub project. MacPad++ opens its own equivalents:
+            // pointing MacPad++ at Notepad++'s site would be a menu entry that lies
+            // about what it is for.
+            Command::OpenHomepage => self.open_url("https://github.com/macpad-plus-plus/macpad"),
+            Command::OpenDocs => {
+                self.open_url("https://github.com/macpad-plus-plus/macpad/blob/main/AUDIT.md")
+            }
+            Command::OpenForum => {
+                self.open_url("https://github.com/macpad-plus-plus/macpad/discussions")
+            }
+            Command::OpenIssues => {
+                self.open_url("https://github.com/macpad-plus-plus/macpad/issues")
+            }
             Command::OpenUrl => {
                 let url = self
                     .views
@@ -11103,6 +11117,16 @@ impl MacPadApp {
                         item(ui, i18n::t("help.cmdline"), "", cmds, Command::CliArguments);
                         item(ui, i18n::t("help.debug"), "", cmds, Command::DebugInfo);
                         ui.separator();
+                        item(
+                            ui,
+                            i18n::t("help.homepage"),
+                            "",
+                            cmds,
+                            Command::OpenHomepage,
+                        );
+                        item(ui, i18n::t("help.docs"), "", cmds, Command::OpenDocs);
+                        item(ui, i18n::t("help.forum"), "", cmds, Command::OpenForum);
+                        item(ui, i18n::t("help.issues"), "", cmds, Command::OpenIssues);
                         item(ui, i18n::t("help.about"), "", cmds, Command::About);
                     });
                 });

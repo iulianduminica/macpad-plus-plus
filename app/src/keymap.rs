@@ -296,6 +296,10 @@ pub fn command_id(cmd: Command) -> &'static str {
         InsertCharacter => "insert_character",
         // Not mappable: it is a mouse gesture, not a command to bind.
         OpenUrl => "open_url",
+        OpenHomepage => "open_homepage",
+        OpenDocs => "open_docs",
+        OpenForum => "open_forum",
+        OpenIssues => "open_issues",
         ToggleSyncScroll => "toggle_sync_scroll",
         WordComplete => "word_complete",
         PathComplete => "path_complete",

@@ -5,10 +5,10 @@ IDM_ABOUT	impl	About
 IDM_CMDLINEARGUMENTS	impl	CliArguments	Closed by the parity audit.
 IDM_CONFUPDATERPROXY	na		MacPad++ has no updater, so there is no proxy to configure.
 IDM_DEBUGINFO	impl	DebugInfo	Closed by the parity audit.
-IDM_FORUM	na		Links to Notepad++'s community site.
-IDM_HOMESWEETHOME	na		Links to Notepad++'s home page.
-IDM_ONLINEDOCUMENT	na		Links to Notepad++'s manual.
-IDM_PROJECTPAGE	na		Links to Notepad++'s project page.
+IDM_FORUM	impl_ui	open_url	The forum is MacPad++'s own discussions page.
+IDM_HOMESWEETHOME	impl_ui	open_url	MacPad++'s Help menu opens its own home page, not Notepad++'s: the item is for "get to this program's project", and pointing MacPad++ at another program's site would be a menu entry that lies about what it is for.
+IDM_ONLINEDOCUMENT	impl_ui	open_url	The online documentation is MacPad++'s own audit and design record, which is the only documentation this program has.
+IDM_PROJECTPAGE	impl_ui	open_url	The project page is the MacPad++ repository, for the same reason: the item's job is to reach the project it belongs to.
 IDM_UPDATE_NPP	na		MacPad++ has no updater.
 IDM_EDIT_AUTOCOMPLETE	impl	FunctionComplete	
 IDM_EDIT_AUTOCOMPLETE_CURRENTFILE	impl	WordComplete	

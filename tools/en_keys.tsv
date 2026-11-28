@@ -369,6 +369,10 @@ settings.restore_session	Restore previous session on startup
 settings.language	Language
 settings.settings_location	Settings file location
 help.about	About MacPad++
+help.homepage	MacPad++ Home Page
+help.docs	Online Documentation
+help.forum	User Forum
+help.issues	Report a Bug / Issues
 find.title	Find
 replace.title	Replace
 find.what	Find what:

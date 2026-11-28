@@ -708,6 +708,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("settings.language", "Language"),
     ("settings.settings_location", "Settings file location"),
     ("help.about", "About MacPad++"),
+    ("help.homepage", "MacPad++ Home Page"),
+    ("help.docs", "Online Documentation"),
+    ("help.forum", "User Forum"),
+    ("help.issues", "Report a Bug / Issues"),
     // Find / Replace / Find in Files
     ("find.title", "Find"),
     ("replace.title", "Replace"),
