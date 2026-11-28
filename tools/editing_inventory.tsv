@@ -1,0 +1,226 @@
+IDD_PREFERENCE_SUB_AUTOCOMPLETION	IDC_MACHEDPAIROPEN_EDIT3	Matched pair 3:	partial	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_BACKUPDIR_CHECK	Custom Backup Directory	impl	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_BACKUPDIR_RESTORESESSION_CHECK	Enable session snapshot and periodic backup	impl	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_CHECK_KEEPABSENTFILESINSESSION	Remember inaccessible files from past session	impl	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_CHECK_REMEMBERSESSION	Remember current session for next launch	partial	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_RADIO_BKNONE	None	partial	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_RADIO_BKSIMPLE	Simple backup	partial	preference.rc	
+IDD_PREFERENCE_SUB_BACKUP	IDC_RADIO_BKVERBOSE	Verbose backup	partial	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_CHECK_CLICKABLELINK_ENABLE	Enable	impl	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_CHECK_CLICKABLELINK_FULLBOXMODE	Enable fullbox mode	impl	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_CHECK_CLICKABLELINK_NOUNDERLINE	No underline	impl	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_NOCLOUD_RADIO	No Cloud	partial	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_URISCHEMES_EDIT	URI customized schemes:	partial	preference.rc	
+IDD_PREFERENCE_SUB_CLOUD_LINK	IDC_WITHCLOUD_RADIO	Set your cloud location path here:	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_BLACK	Black	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_BLUE	Blue	impl	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_CUSTOMIZED	Customized	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_CYAN	Cyan	impl	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_DARKMODE	Dark mode	impl	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_FOLLOWWINDOWS	Follow Windows	impl	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_GREEN	Green	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_LIGHTMODE	Light mode	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_OLIVE	Olive	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_PURPLE	Purple	partial	preference.rc	
+IDD_PREFERENCE_SUB_DARKMODE	IDC_RADIO_DARKMODE_RED	Red	impl	preference.rc	
+IDD_PREFERENCE_SUB_DEFAULTDIRECTORY	IDC_OPENSAVEDIR_CHECK_DROPFOLDEROPENFILES	Open all files of folder instead of launching Folder as Workspace on folder dropping	partial	preference.rc	
+IDD_PREFERENCE_SUB_DEFAULTDIRECTORY	IDC_OPENSAVEDIR_FOLLOWCURRENT_RADIO	Follow current document	partial	preference.rc	
+IDD_PREFERENCE_SUB_DEFAULTDIRECTORY	IDC_OPENSAVEDIR_REMEMBERLAST_RADIO	Remember last used directory	partial	preference.rc	
+IDD_PREFERENCE_SUB_DELIMITER	IDC_RADIO_WORDCHAR_CUSTOM	Add your character as part of word\r(don't choose it unless you know what you're doing)	partial	preference.rc	
+IDD_PREFERENCE_SUB_DELIMITER	IDC_RADIO_WORDCHAR_DEFAULT	Use default Word character list as it is	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CARETBLINKRATE_SLIDER	Blink rate:	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CARETLINEFRAME_WIDTH_SLIDER	Width:	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_DISABLEADVANCEDSCROLL	Disable advanced scrolling feature due to touchpad issue	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_DISABLESELECTEDTEXTDRAGDROP	Disable selected text drag-and-drop	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_FOLDINGTOGGLE	Make current level folding/unfolding commands toggleable	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_LINECUTCOPYWITHOUTSELECTION	Enable Copy/Cut Line without selection	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_RIGHTCLICKKEEPSSELECTION	Keep selection when right-click outside of selection	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_SCROLLBEYONDLASTLINE	Enable scrolling beyond last line	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_SELECTEDTEXTSINGLECOLOR	Apply custom color to selected text foreground	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_SMOOTHFONT	Enable smooth font	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_VIRTUALSPACE	Enable virtual space	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_CHECK_WORDWRAPBYDEFAULT	Enable word wrap by default for each document	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_CLM_FRAME	Frame	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_CLM_HILITE	Highlight Background	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_CLM_NONE	None	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_LWALIGN	Aligned	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_LWDEF	Default	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_RADIO_LWINDENT	Indent	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING	IDC_WIDTH_COMBO	Width:	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_COLUMN2MULTIEDITING	Enable Column Selection to Multi-Editing	impl	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_MULTISELECTION	Enable Multi-Editing (Ctrl+Mouse click/selection)	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_NPC_COLOR	Custom Color	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_NPC_INCLUDECCUNIEOL	Apply Appearance settings to C0, C1 && Unicode EOL	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_NPC_NOINPUTC0	Prevent control character (C0 code) typing into document	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_CHECK_WITHCUSTOMCOLOR_CRLF	Custom Color	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_RADIO_NPC_ABBREVIATION	Abbreviation	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_RADIO_NPC_CODEPOINT	Codepoint	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_RADIO_PLAINTEXT_CRLF	Plain Text	partial	preference.rc	
+IDD_PREFERENCE_SUB_EDITING2	IDC_RADIO_ROUNDCORNER_CRLF	Default	impl	preference.rc	
+IDD_PREFERENCE_SUB_GENERAL	IDC_CHECK_HIDEMENUBAR	&Hide (use Alt or F10 key to toggle)	partial	preference.rc	
+IDD_PREFERENCE_SUB_GENERAL	IDC_CHECK_HIDERIGHTSHORTCUTSOFMENUBAR	Hide &right shortcuts ＋ ▼ ✕	impl	preference.rc	
+IDD_PREFERENCE_SUB_GENERAL	IDC_CHECK_HIDESTATUSBAR	Hi&de	partial	preference.rc	
+IDD_PREFERENCE_SUB_GENERAL	IDC_COMBO_DIALOG_FONT_NAME	Name:	impl	preference.rc	
+IDD_PREFERENCE_SUB_GENERAL	IDC_COMBO_DIALOG_FONT_SIZE	&Size:	impl	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_ENABLSMARTHILITE	Enable	impl	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_ENABLTAGATTRHILITE	Highlight tag attributes	partial	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_ENABLTAGSMATCHHILITE	Enable	partial	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_HIGHLITENONEHTMLZONE	Highlight comment/php/asp zone	partial	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_MARKALLCASESENSITIVE	Match case	partial	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_MARKALLWHOLEWORDONLY	Match whole word only	partial	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_SMARTHILITEANOTHERRVIEW	Highlight another view	impl	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_SMARTHILITECASESENSITIVE	Match case	impl	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_SMARTHILITEUSEFINDSETTINGS	Use Find dialog settings	impl	preference.rc	
+IDD_PREFERENCE_SUB_HIGHLIGHTING	IDC_CHECK_SMARTHILITEWHOLEWORDONLY	Match whole word only	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_CHECK_BACKSPACEUNINDENT	Backspace key unindents instead of removing single space	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_CHECK_DEFAULTTABVALUE	Use default value	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_EDIT_TABSIZEVAL	Indent size:	partial	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_RADIO_AUTOINDENT_ADVANCED	Advanced	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_RADIO_AUTOINDENT_BASIC	Basic	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_RADIO_AUTOINDENT_NONE	None	impl	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_RADIO_REPLACEBYSPACE	Space character(s)	partial	preference.rc	
+IDD_PREFERENCE_SUB_INDENTATION	IDC_RADIO_USINGTAB	Tab character	partial	preference.rc	
+IDD_PREFERENCE_SUB_LANGUAGE	IDC_CHECK_BACKSLASHISESCAPECHARACTERFORSQL	Treat backslash as escape character for SQL	partial	preference.rc	
+IDD_PREFERENCE_SUB_LANGUAGE	IDC_CHECK_LANGMENUCOMPACT	Make language menu compact	impl	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_BOOKMARKMARGE	Display bookmark	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_CHANGHISTORYINDICATOR	Show in the text	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_CHANGHISTORYMARGIN	Show in the margin	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_EDGEBGMODE	Background mode	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_LINENUMBERMARGE	Display	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_CHECK_NOEDGE	No edge	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_DISTRACTIONFREE_SLIDER	Distraction Free	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_PADDINGLEFT_SLIDER	Left	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_PADDINGRIGHT_SLIDER	Right	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_ARROW	Arrow	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_BOX	Box tree	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_CIRCLE	Circle tree	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_CONSTANT	Constant width	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_DYNAMIC	Dynamic width	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_FOLDMARGENONE	None	partial	preference.rc	
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	IDC_RADIO_SIMPLE	Simple	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_ALOOWSIMLINKFAW	Allow loading symlinks in Folder as Workspace panel	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_DETECTENCODING	Autodetect character encoding	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_ENABLEDOCPEEKER	Peek on tab	impl	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_ENABLEDOCPEEKONMAP	Peek on document map	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_ENABLEDOCSWITCHER	Enable	impl	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_MUTE_SOUNDS	Mute all sounds	impl	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_SAVEALLCONFIRM	Enable Save All confirm dialog	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_SHORTTITLE	Show only filename in title bar	impl	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_STYLEMRU	Enable MRU behaviour	impl	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_UPDATEGOTOEOF	Scroll to the last line after update	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_CHECK_UPDATESILENTLY	Update silently	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_COMBO_AUTOUPDATE	Auto-updater:	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_COMBO_SC_TECHNOLOGY_CHOICE	system tray	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_EDIT_SESSIONFILEEXT	Session file ext.:	partial	preference.rc	
+IDD_PREFERENCE_SUB_MISC	IDC_EDIT_WORKSPACEFILEEXT	Auto-updater:	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_CHARPANEL	Character Panel	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_CLIPBOARDHISTORY	Clipboard History	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_DOCLIST	Document List	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_DOCMAP	Document Map	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_FILEBROWSER	Folder as Workspace	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_FUNCLIST	Function List	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_PLUGINPANEL	Plugin Panels	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_CHECK_PROJECTPANEL	Project Panels	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_DATETIMEFORMAT_EDIT	1985-10-26 16:24:42\n16:24 26/10/1985\nOct 26, 1985  PM 4:24	gap	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_MONOINST_RADIO	Default (mono-instance)	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_MULTIINST_RADIO	Always in multi-instance mode	partial	preference.rc	
+IDD_PREFERENCE_SUB_MULTIINSTANCE	IDC_SESSIONININST_RADIO	Open session in a new instance (and save session automatically on exit)	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_CHECK_ADDNEWDOCONSTARTUP	Always open a new document in addition at startup	impl	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_CHECK_OPENANSIASUTF8	Apply to opened ANSI files	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_CHECK_USECONTENTASTABNAME	Use the first line of document as untitled tab name	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_COMBO_DEFAULTLANG	Default language:	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_ANSI	ANSI	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_F_MAC	Macintosh (CR)	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_F_UNIX	Unix (LF)	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_F_WIN	Windows (CR LF)	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_UTF16BIG	UTF-16 Big Endian with BOM	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_UTF16SMALL	UTF-16 Little Endian with BOM	impl	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_UTF8	UTF-8 with BOM	partial	preference.rc	
+IDD_PREFERENCE_SUB_NEWDOCUMENT	IDC_RADIO_UTF8_NO_BOM	UTF-8	partial	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_ALLOWAUTOCOMPLETION	Allow Auto-Completion	partial	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_ALLOWBRACEMATCH	Allow Brace Match	partial	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_ALLOWCLICKABLELINK	Allow URL Clickable Link	impl	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_ALLOWSMARTHILITE	Allow Smart Highlighting	impl	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_DEACTIVATEWORDWRAP	Deactivate Word Wrap globally	impl	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_ENABLE	Enable Large File Restriction (no syntax highlighting)	partial	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_CHECK_PERFORMANCE_SUPPRESS2GBWARNING	Suppress warning when opening ≥2GB files	partial	preference.rc	
+IDD_PREFERENCE_SUB_PERFORMANCE	IDC_EDIT_PERFORMANCE_FILESIZE	Define Large File Size:	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_BUTTON_ADDVAR	&Add	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_FBOLD	Bol&d	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_FITALIC	Itali&c	impl	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_HBOLD	&Bold	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_HITALIC	&Italic	impl	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_PRINTFORMFEED	Print formfeed a&s page break	impl	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_CHECK_PRINTLINENUM	Print line n&umber	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_COMBO_FFONTNAME	Rig&ht part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_COMBO_FFONTSIZE	Rig&ht part	impl	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_COMBO_HFONTNAME	Ri&ght part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_COMBO_HFONTSIZE	Ri&ght part	impl	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_COMBO_VARLIST	&Variable:	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_FLEFT	Le&ft part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_FMIDDLE	Middle &part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_FRIGHT	Rig&ht part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_HLEFT	L&eft part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_HMIDDLE	&Middle part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_HRIGHT	Ri&ght part	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_MB	Botto&m	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_ML	&Left	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_MR	&Right	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_MT	&Top	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_EDIT_VIEWPANEL	Here display your variable settings	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_RADIO_BW	Black on &white	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_RADIO_INVERT	I&nvert	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_RADIO_NOBG	No bac&kground color	partial	preference.rc	
+IDD_PREFERENCE_SUB_PRINT	IDC_RADIO_WYSIWYG	W&YSIWYG	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_CHECK_DONTCHECKHISTORY	Don't check at launch time	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_CHECK_INSUBMENU	In Submenu	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_EDIT_MAXNBFILEVAL	Max. number of entries:	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_RADIO_CUSTOMIZELENTH	Customize Maximum Length:	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_RADIO_FULLFILENAMEPATH	Full File Name Path	partial	preference.rc	
+IDD_PREFERENCE_SUB_RECENTFILESHISTORY	IDC_RADIO_ONLYFILENAME	Only File Name	partial	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHENGINE	IDC_SEARCHENGINE_CUSTOM_RADIO	Set your search engine here:	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHENGINE	IDC_SEARCHENGINE_DUCKDUCKGO_RADIO	DuckDuckGo	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHENGINE	IDC_SEARCHENGINE_GOOGLE_RADIO	Google	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHENGINE	IDC_SEARCHENGINE_STACKOVERFLOW_RADIO	Stack Overflow	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHENGINE	IDC_SEARCHENGINE_YAHOO_RADIO	Yahoo!	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_FIF_IGNOREOPENEDFILES	Find in Files: Prefer on‑disk file content over open buffers	partial	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_FILL_DIR_FIELD_FROM_ACTIVE_DOC	Fill Find in Files Directory Field Based On Active Document	partial	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_FILL_FIND_FIELD_SELECT_CARET	Select Word Under Caret when Nothing Selected	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_FILL_FIND_FIELD_WITH_SELECTED	Fill Find Field with Selected Text	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_FINDDLG_ALWAYS_VISIBLE	Find dialog remains open after search that outputs to results window	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_MONOSPACEDFONT_FINDDLG	Use Monospaced font in Find dialog (Need to restart Notepad++)	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_CHECK_SHOWONCEPERFOUNDLINE	Search Result window: show only one entry per found line if possible	impl	preference.rc	
+IDD_PREFERENCE_SUB_SEARCHING	IDC_INSELECTION_THRESHOLD_EDIT	Minimum Size for Auto-Checking	impl	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_DBCLICK2CLOSE	Double click to close document	impl	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_DRAWINACTIVE	Change inactive tab color	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_ENABLETABCLOSE	Show close button	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_ENABLETABPIN	Enable pin tab feature	impl	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_INACTTABDRAWBUTTON	Show buttons on inactive tabs	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_LOCK	Lock (no drag and drop)	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_ORANGE	Draw a coloured bar on active tab	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_REDUCE	Reduce	impl	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_SHOWONLYPINNEDBUTTON	Show only pinned button	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_TAB_ALTICONS	Alternate icons	impl	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_TAB_HIDE	Hide	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_TAB_LAST_EXIT	Exit on close the last tab	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_TAB_MULTILINE	Multi-line	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_CHECK_TAB_VERTICAL	Vertical	partial	preference.rc	
+IDD_PREFERENCE_SUB_TABBAR	IDC_EDIT_TABCOMPACTLABELLEN	Max. tab label length:	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_CHECK_HIDE	Hide	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_ACCENTCOLOR	System Accent	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_BIGICON	Fluent UI: large	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_BIGICON2	Filled Fluent UI: large	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_BLUE	Blue	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_COMPLETE	Complete	impl	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_CUSTOMCOLOR	Custom	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_CYAN	Cyan	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_DEFAULTCOLOR	Default	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_GREEN	Green	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_OLIVE	Olive	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_PARTIAL	Partial	impl	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_PURPLE	Purple	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_RED	Red	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_SMALLICON	Fluent UI: small	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_SMALLICON2	Filled Fluent UI: small	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_STANDARD	Standard icons: small	partial	preference.rc	
+IDD_PREFERENCE_SUB_TOOLBAR	IDC_RADIO_YELLOW	Yellow	partial	preference.rc	

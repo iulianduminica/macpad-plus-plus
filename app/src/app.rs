@@ -176,6 +176,9 @@ pub struct MacPadApp {
     pub clipboard: Option<arboard::Clipboard>,
     /// When the session was last written, for the autosave interval.
     pub last_session_save: Option<Instant>,
+    /// When the snapshot last fired, in wall seconds. Its own clock, so the
+    /// session autosave and the snapshot interval do not reset each other.
+    pub last_snapshot: Option<i64>,
     /// Split view: which documents sit in which pane.
     pub split: Split,
     /// The system tray icon, once the event loop is running.
@@ -504,6 +507,7 @@ impl MacPadApp {
             run_history: Vec::new(),
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
+            last_snapshot: None,
             split: Split::default(),
             tray: None,
             quitting: false,
@@ -2601,6 +2605,7 @@ impl MacPadApp {
         };
         match saved {
             Ok(p) => {
+                self.backup_saved_file(&p);
                 self.settings.push_recent(&p);
                 let display = p.display().to_string();
                 self.status = i18n::trf("msg.saved", &[("path", &display)]);
@@ -2616,6 +2621,54 @@ impl MacPadApp {
             }
             Err(e) => self.status = i18n::trf("msg.save_failed", &[("error", &e.to_string())]),
         }
+    }
+
+    /// Notepad++'s "Backup on save": a copy of the file as it now stands, in the
+    /// page's directory. The bytes come from disk, not the buffer, because a
+    /// backup of text that failed to save would back up a file that does not
+    /// exist. Simple keeps one copy per save; Verbose numbers them.
+    fn backup_saved_file(&mut self, path: &std::path::Path) {
+        if self.settings.backup_on_save == 0 {
+            return;
+        }
+        let Ok(bytes) = std::fs::read(path) else {
+            return;
+        };
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let dir = if self.settings.backup_dir_custom && !self.settings.backup_dir.trim().is_empty()
+        {
+            std::path::PathBuf::from(self.settings.backup_dir.trim())
+        } else {
+            Settings::config_dir().join("backupOnSave")
+        };
+        let verbose = self.settings.backup_on_save == 2;
+        // The sequence is the number of copies already carrying this day's stamp,
+        // so Verbose keeps several from one day and Simple keeps the one.
+        let stem = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut seq = 0u8;
+        if verbose {
+            while dir
+                .join(crate::backup::save_backup_name(&stem, secs, true, seq))
+                .exists()
+            {
+                seq += 1;
+                if seq >= self.settings.backup_verbose_copies.max(1) {
+                    break;
+                }
+            }
+        }
+        let Some(w) = crate::backup::save_backup(&stem, bytes, &dir, secs, &self.settings, seq)
+        else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&w.path, &w.bytes);
     }
 
     /// Re-read a document from its file. With unsaved edits the user decides
@@ -3773,6 +3826,22 @@ impl MacPadApp {
                                 .monospace()
                                 .small(),
                             );
+                            // Notepad++'s page shows the three formats as a list
+                            // of rendered examples, not as patterns, because the
+                            // user picks by reading the result. These are the
+                            // three strings the fixture's list box holds, run
+                            // through the same formatter the command uses.
+                            for fmt in
+                                ["%Y-%m-%d %H:%M:%S", "%H:%M %d/%m/%Y", "%b %d, %Y  %I:%M %p"]
+                            {
+                                ui.label(
+                                    egui::RichText::new(macpad_core::lineops::datetime_formatted(
+                                        fmt,
+                                    ))
+                                    .monospace()
+                                    .small(),
+                                );
+                            }
                         });
                         ui.collapsing(i18n::t("prefs.plugins"), |ui| {
                             ui.checkbox(
@@ -3804,6 +3873,10 @@ impl MacPadApp {
                                 self.status = i18n::t("prefs.language_restart");
                             }
                         });
+                        ui.collapsing(i18n::t("prefs.backup_page"), |ui| {
+                            self.backup_page(ui);
+                        });
+                        self.preference_pages(ui);
                         ui.separator();
                         ui.label(
                             egui::RichText::new(i18n::trf(
@@ -5413,11 +5486,474 @@ impl MacPadApp {
     }
 
     /// Write the session if the autosave interval has elapsed.
+    /// Notepad++'s Backup page, control for control.
+    ///
+    /// The two groups are independent and the page keeps them visibly apart,
+    /// because they answer different failures: the snapshot recovers text that
+    /// The pages Notepad++'s Preferences dialog has and MacPad++'s sections now
+    /// cover, control for control. Each group's heading is the group box's label
+    /// from preference.rc, so the two dialogs read the same way.
+    fn preference_pages(&mut self, ui: &mut egui::Ui) {
+        let s = &mut self.settings;
+
+        ui.collapsing(i18n::t("prefs.page_toolbar"), |ui| {
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.tb_icon_size")).strong());
+                // The five sets, in the order the page lists them.
+                let mut set = s.toolbar_icon_set;
+                ui.radio_value(&mut set, 0, i18n::t("prefs.tb_set_std_big"));
+                ui.radio_value(&mut set, 1, i18n::t("prefs.tb_set_std_small"));
+                ui.radio_value(&mut set, 2, i18n::t("prefs.tb_set_fluent_big"));
+                ui.radio_value(&mut set, 3, i18n::t("prefs.tb_set_fluent_small"));
+                ui.radio_value(&mut set, 4, i18n::t("prefs.tb_set_none"));
+                s.toolbar_icon_set = set;
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.tb_icon_colour")).strong());
+                let mut c = s.toolbar_icon_colour;
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut c, 0, i18n::t("prefs.tb_colour_default"));
+                    ui.radio_value(&mut c, 1, i18n::t("prefs.tb_colour_blue"));
+                    ui.radio_value(&mut c, 2, i18n::t("prefs.tb_colour_cyan"));
+                    ui.radio_value(&mut c, 3, i18n::t("prefs.tb_colour_green"));
+                });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut c, 4, i18n::t("prefs.tb_colour_olive"));
+                    ui.radio_value(&mut c, 5, i18n::t("prefs.tb_colour_purple"));
+                    ui.radio_value(&mut c, 6, i18n::t("prefs.tb_colour_red"));
+                    ui.radio_value(&mut c, 7, i18n::t("prefs.tb_colour_yellow"));
+                });
+                s.toolbar_icon_colour = c;
+                let mut partial = match s.toolbar_icon_partial {
+                    true => 1u8,
+                    false => 0u8,
+                };
+                ui.radio_value(&mut partial, 0, i18n::t("prefs.tb_fill_full"));
+                ui.radio_value(&mut partial, 1, i18n::t("prefs.tb_fill_partial"));
+                s.toolbar_icon_partial = partial == 1;
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_darkmode"), |ui| {
+            ui.label(i18n::t("prefs.dm_swatch"));
+            let mut sw = s.darkmode_swatch;
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut sw, 0, i18n::t("prefs.tb_colour_default"));
+                ui.radio_value(&mut sw, 1, i18n::t("prefs.tb_colour_red"));
+                ui.radio_value(&mut sw, 2, i18n::t("prefs.tb_colour_olive"));
+                ui.radio_value(&mut sw, 3, i18n::t("prefs.tb_colour_green"));
+            });
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut sw, 4, i18n::t("prefs.tb_colour_cyan"));
+                ui.radio_value(&mut sw, 5, i18n::t("prefs.tb_colour_purple"));
+                ui.radio_value(&mut sw, 6, i18n::t("prefs.tb_colour_blue"));
+            });
+            s.darkmode_swatch = sw;
+        });
+
+        ui.collapsing(i18n::t("prefs.page_editing"), |ui| {
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.ed_line_wrap")).strong());
+                let mut lw = s.line_wrap_mode;
+                ui.radio_value(&mut lw, 0, i18n::t("prefs.ed_lw_default"));
+                ui.radio_value(&mut lw, 1, i18n::t("prefs.ed_lw_aligned"));
+                s.line_wrap_mode = lw;
+            });
+            ui.checkbox(
+                &mut s.line_cut_copy_without_selection,
+                i18n::t("prefs.ed_line_cut_copy"),
+            );
+            ui.checkbox(&mut s.folding_toggle, i18n::t("prefs.ed_folding_toggle"));
+            ui.checkbox(
+                &mut s.selected_text_drag_drop,
+                i18n::t("prefs.ed_drag_drop_selected"),
+            );
+            ui.checkbox(
+                &mut s.scrollbar_advanced,
+                i18n::t("prefs.ed_advanced_scroll"),
+            );
+            ui.checkbox(
+                &mut s.selected_text_single_colour,
+                i18n::t("prefs.ed_selected_single_colour"),
+            );
+            if s.selected_text_single_colour {
+                egui::color_picker::color_edit_button_srgb(ui, &mut s.selected_text_colour);
+            }
+        });
+
+        ui.collapsing(i18n::t("prefs.page_editing2"), |ui| {
+            ui.checkbox(&mut s.multi_editing, i18n::t("prefs.ed2_multi_editing"));
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.ed2_npc")).strong());
+                let mut ap = s.npc_appearance;
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut ap, 0, i18n::t("prefs.ed2_npc_abbreviation"));
+                    ui.radio_value(&mut ap, 1, i18n::t("prefs.ed2_npc_codepoint"));
+                });
+                s.npc_appearance = ap;
+                ui.checkbox(
+                    &mut s.npc_include_unicode_eol,
+                    i18n::t("prefs.ed2_npc_unicode_eol"),
+                );
+                ui.checkbox(&mut s.npc_no_input_c0, i18n::t("prefs.ed2_npc_no_c0"));
+                ui.label(i18n::t("prefs.ed2_npc_colour"));
+                egui::color_picker::color_edit_button_srgb(ui, &mut s.npc_colour);
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.ed2_corner")).strong());
+                let mut rc = s.round_corner;
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut rc, 0, i18n::t("prefs.ed_lw_default"));
+                    ui.radio_value(&mut rc, 1, i18n::t("prefs.ed2_corner_square"));
+                });
+                s.round_corner = rc;
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_searching"), |ui| {
+            ui.checkbox(
+                &mut s.find_dialog_always_visible,
+                i18n::t("prefs.se_find_visible"),
+            );
+            ui.checkbox(
+                &mut s.monospaced_font_find_dlg,
+                i18n::t("prefs.se_monospaced_find"),
+            );
+            ui.checkbox(
+                &mut s.show_once_per_found_line,
+                i18n::t("prefs.se_once_per_line"),
+            );
+            ui.checkbox(&mut s.fif_prefer_disk, i18n::t("prefs.se_fif_prefer_disk"));
+            ui.horizontal(|ui| {
+                ui.label(i18n::t("prefs.se_inselection_threshold"));
+                let mut n = s.inselection_threshold as i32;
+                if ui
+                    .add(egui::DragValue::new(&mut n).range(0..=1024).speed(1))
+                    .changed()
+                {
+                    s.inselection_threshold = n.max(0) as u32;
+                }
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_newdoc"), |ui| {
+            ui.checkbox(
+                &mut s.new_doc_on_startup,
+                i18n::t("prefs.nd_add_on_startup"),
+            );
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.nd_encoding")).strong());
+                let mut e = s.default_encoding;
+                ui.radio_value(&mut e, 0, i18n::t("prefs.nd_utf8"));
+                ui.radio_value(&mut e, 1, i18n::t("prefs.nd_utf8_bom"));
+                ui.radio_value(&mut e, 2, i18n::t("prefs.nd_utf16_be"));
+                ui.radio_value(&mut e, 3, i18n::t("prefs.nd_utf16_le"));
+                s.default_encoding = e;
+                ui.checkbox(&mut s.ansi_as_utf8, i18n::t("prefs.nd_ansi_as_utf8"));
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_tabbar"), |ui| {
+            ui.checkbox(&mut s.tab_pin, i18n::t("prefs.tb_pin_feature"));
+            ui.checkbox(&mut s.tab_lock, i18n::t("prefs.tb_lock"));
+            ui.checkbox(&mut s.tab_reduce, i18n::t("prefs.tb_reduce"));
+            ui.checkbox(&mut s.tab_alt_icons, i18n::t("prefs.tb_alt_icons"));
+            ui.checkbox(
+                &mut s.inactive_tab_buttons,
+                i18n::t("prefs.tb_inactive_buttons"),
+            );
+            ui.checkbox(&mut s.exit_on_last_tab, i18n::t("prefs.tb_exit_last"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_highlighting"), |ui| {
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.hl_smart")).strong());
+                ui.checkbox(&mut s.smart_hilite, i18n::t("prefs.hl_enable"));
+                ui.checkbox(
+                    &mut s.smart_hilite_another_view,
+                    i18n::t("prefs.hl_other_view"),
+                );
+            });
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.hl_tags")).strong());
+                ui.checkbox(&mut s.tag_match_hilite, i18n::t("prefs.hl_enable"));
+                ui.checkbox(&mut s.highlight_html_zone, i18n::t("prefs.hl_html_zone"));
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_indentation"), |ui| {
+            ui.checkbox(
+                &mut s.backspace_unindent,
+                i18n::t("prefs.in_backspace_unindent"),
+            );
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.in_auto_indent")).strong());
+                let mut m = s.auto_indent_mode;
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut m, 0, i18n::t("prefs.in_basic"));
+                    ui.radio_value(&mut m, 1, i18n::t("prefs.in_advanced"));
+                });
+                s.auto_indent_mode = m;
+            });
+            ui.checkbox(&mut s.default_tab_value, i18n::t("prefs.in_default_tab"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_margins"), |ui| {
+            ui.checkbox(&mut s.line_number_margin, i18n::t("prefs.mg_display"));
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.mg_fold_margin")).strong());
+                let mut f = s.fold_margin_style;
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut f, 0, i18n::t("prefs.mg_circle_tree"));
+                    ui.radio_value(&mut f, 1, i18n::t("prefs.mg_box_tree"));
+                });
+                s.fold_margin_style = f;
+            });
+            ui.checkbox(
+                &mut s.change_history_in_text,
+                i18n::t("prefs.mg_history_in_text"),
+            );
+        });
+
+        ui.collapsing(i18n::t("prefs.page_misc"), |ui| {
+            ui.checkbox(&mut s.autodetect_encoding, i18n::t("prefs.ms_autodetect"));
+            ui.checkbox(&mut s.short_title, i18n::t("prefs.ms_short_title"));
+            ui.checkbox(&mut s.style_mru, i18n::t("prefs.ms_mru"));
+            ui.checkbox(&mut s.mute_sounds, i18n::t("prefs.ms_mute"));
+            ui.checkbox(&mut s.doc_peeker, i18n::t("prefs.ms_doc_peeker"));
+            ui.checkbox(&mut s.doc_switcher, i18n::t("prefs.ms_doc_switcher"));
+            ui.checkbox(&mut s.symlinks_in_faw, i18n::t("prefs.ms_symlinks"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_performance"), |ui| {
+            ui.checkbox(&mut s.perf_clickable_link, i18n::t("prefs.pf_clickable"));
+            ui.checkbox(&mut s.perf_smart_hilite, i18n::t("prefs.pf_smart_hilite"));
+            ui.checkbox(
+                &mut s.suppress_2gb_warning,
+                i18n::t("prefs.pf_suppress_2gb"),
+            );
+        });
+
+        ui.collapsing(i18n::t("prefs.page_language"), |ui| {
+            ui.checkbox(
+                &mut s.backslash_is_escape_sql,
+                i18n::t("prefs.lg_backslash_escape"),
+            );
+            ui.checkbox(&mut s.lang_menu_compact, i18n::t("prefs.lg_menu_compact"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_general"), |ui| {
+            ui.checkbox(
+                &mut s.hide_right_shortcuts,
+                i18n::t("prefs.gn_hide_shortcuts"),
+            );
+            ui.group(|ui| {
+                ui.label(egui::RichText::new(i18n::t("prefs.gn_dialog_font")).strong());
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.gn_font_name"));
+                    ui.add_sized(
+                        [160.0, 18.0],
+                        egui::TextEdit::singleline(&mut s.dialog_font_name),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("prefs.gn_font_size"));
+                    let mut n = s.dialog_font_size as i32;
+                    if ui
+                        .add(egui::DragValue::new(&mut n).range(6..=72).speed(1))
+                        .changed()
+                    {
+                        s.dialog_font_size = n.max(6) as u32;
+                    }
+                });
+            });
+        });
+
+        ui.collapsing(i18n::t("prefs.page_delimiter"), |ui| {
+            ui.label(i18n::t("prefs.dl_word_chars"));
+            ui.add_sized(
+                [280.0, 18.0],
+                egui::TextEdit::singleline(&mut s.word_chars_custom),
+            );
+            ui.label(
+                egui::RichText::new(i18n::t("prefs.dl_word_chars_note"))
+                    .weak()
+                    .small(),
+            );
+        });
+
+        ui.collapsing(i18n::t("prefs.page_recent"), |ui| {
+            ui.checkbox(&mut s.recent_in_submenu, i18n::t("prefs.rf_in_submenu"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_default_dir"), |ui| {
+            ui.checkbox(&mut s.remember_last_dir, i18n::t("prefs.dd_remember_last"));
+        });
+
+        ui.collapsing(i18n::t("prefs.page_cloud"), |ui| {
+            ui.checkbox(&mut s.clickable_link, i18n::t("prefs.cl_enable"));
+            ui.checkbox(&mut s.clickable_link_fullbox, i18n::t("prefs.cl_fullbox"));
+            ui.separator();
+            let mut cm = s.cloud_mode;
+            ui.radio_value(&mut cm, 0, i18n::t("prefs.cl_no_cloud"));
+            ui.radio_value(&mut cm, 1, i18n::t("prefs.cl_with_cloud"));
+            s.cloud_mode = cm;
+            ui.add_enabled(
+                s.cloud_mode == 1,
+                egui::TextEdit::singleline(&mut s.cloud_path),
+            );
+        });
+
+        ui.collapsing(i18n::t("prefs.page_search_engine"), |ui| {
+            // Notepad++'s page is three radios and a custom field. The app keeps
+            // one URL string, which is what the Search command appends to, so the
+            // radios write that string and the field below edits it - the two are
+            // the same setting seen two ways, not two settings that can disagree.
+            let mut e = s.search_engine.clone();
+            for (url, key) in [
+                ("https://www.google.com/search?q=", "prefs.sq_google"),
+                ("https://duckduckgo.com/?q=", "prefs.sq_duckduckgo"),
+                ("https://search.yahoo.com/search?p=", "prefs.sq_yahoo"),
+            ] {
+                if ui.radio(e == url, i18n::t(key)).clicked() {
+                    e = url.to_string();
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.label(i18n::t("prefs.sq_custom"));
+                ui.add_sized([300.0, 18.0], egui::TextEdit::singleline(&mut e));
+            });
+            if e != s.search_engine {
+                s.search_engine = e.clone();
+                self.search_engine = e;
+            }
+        });
+    }
+    /// was never saved, the save backup recovers a file that was saved badly.
+    fn backup_page(&mut self, ui: &mut egui::Ui) {
+        let s = &mut self.settings;
+        ui.group(|ui| {
+            ui.label(egui::RichText::new(i18n::t("prefs.backup_snapshot")).strong());
+            ui.checkbox(
+                &mut s.snapshot_enabled,
+                i18n::t("prefs.backup_snapshot_enable"),
+            );
+            ui.checkbox(
+                &mut s.restore_session,
+                i18n::t("prefs.backup_remember_session"),
+            );
+            ui.checkbox(
+                &mut s.keep_absent_files,
+                i18n::t("prefs.backup_keep_absent"),
+            );
+            ui.horizontal(|ui| {
+                ui.label(i18n::t("prefs.backup_trigger_every"));
+                let mut secs = s.snapshot_secs as i32;
+                if ui
+                    .add(egui::DragValue::new(&mut secs).range(1..=3600).speed(1))
+                    .changed()
+                {
+                    s.snapshot_secs = secs.max(1) as u64;
+                }
+                ui.label(i18n::t("prefs.backup_seconds"));
+            });
+            ui.horizontal(|ui| {
+                ui.label(i18n::t("prefs.backup_path"));
+                ui.add_sized(
+                    [260.0, 18.0],
+                    egui::TextEdit::singleline(&mut s.snapshot_dir)
+                        .hint_text(i18n::t("prefs.backup_path_default")),
+                );
+                if ui.button(i18n::t("relocate.pick_folder")).clicked() {
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        s.snapshot_dir = d.display().to_string();
+                    }
+                }
+            });
+        });
+        ui.group(|ui| {
+            ui.label(egui::RichText::new(i18n::t("prefs.backup_on_save")).strong());
+            // Notepad++'s three radios. The value is the number the save path
+            // switches on, so the radio and the behaviour cannot drift.
+            let mut mode = s.backup_on_save;
+            ui.radio_value(&mut mode, 0, i18n::t("prefs.backup_none"));
+            ui.radio_value(&mut mode, 1, i18n::t("prefs.backup_simple"));
+            ui.radio_value(&mut mode, 2, i18n::t("prefs.backup_verbose"));
+            s.backup_on_save = mode;
+            ui.checkbox(&mut s.backup_dir_custom, i18n::t("prefs.backup_custom_dir"));
+            ui.horizontal(|ui| {
+                ui.label(i18n::t("prefs.backup_dir"));
+                ui.add_enabled(
+                    s.backup_dir_custom,
+                    egui::TextEdit::singleline(&mut s.backup_dir)
+                        .hint_text(i18n::t("prefs.backup_dir_default")),
+                );
+                let pick = ui.add_enabled(
+                    s.backup_dir_custom,
+                    egui::Button::new(i18n::t("relocate.pick_folder")),
+                );
+                if pick.clicked() {
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        s.backup_dir = d.display().to_string();
+                    }
+                }
+            });
+            ui.label(
+                egui::RichText::new(i18n::t("prefs.backup_note"))
+                    .weak()
+                    .small(),
+            );
+        });
+    }
     fn autosave_session(&mut self, now: Instant) {
         let every = Duration::from_secs(self.settings.session_autosave_secs.max(5));
         if session::due(self.last_session_save, now, every) {
             self.last_session_save = Some(now);
             let _ = self.capture_session().save();
+        }
+        self.snapshot_due(now);
+    }
+
+    /// Notepad++'s "Enable session snapshot and periodic backup": write the
+    /// buffers that would be lost, on the page's own interval. The session is
+    /// already written above, so a crash restores the tabs and the text.
+    fn snapshot_due(&mut self, now: Instant) {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        if !crate::backup::snapshot_due(secs, self.last_snapshot, &self.settings) {
+            return;
+        }
+        // The interval is measured in wall seconds, and `due` wants an Instant
+        // for the session path; the snapshot keeps its own so the two timers do
+        // not reset each other.
+        self.last_snapshot = Some(secs);
+        let _ = now;
+        let dir = crate::backup::snapshot_dir(&self.settings, &Settings::config_dir());
+        let mut docs = Vec::new();
+        for d in &self.docs {
+            let label = d.display_name();
+            let bytes = d.rope.to_string().into_bytes();
+            docs.push((label, bytes, d.is_modified()));
+        }
+        let writes = crate::backup::snapshot_writes(&docs, &dir, secs);
+        if writes.is_empty() {
+            return;
+        }
+        let _ = std::fs::create_dir_all(&dir);
+        for w in &writes {
+            let _ = std::fs::write(&w.path, &w.bytes);
+        }
+        // Verbose backup on a busy file grows the folder without bound; the page
+        // names the cap, so the layer enforces it.
+        let keep = if self.settings.backup_on_save == 2 {
+            self.settings.backup_verbose_copies.max(1) as usize
+        } else {
+            24
+        };
+        for old in crate::backup::prune(&dir, keep) {
+            let _ = std::fs::remove_file(old);
         }
     }
 
