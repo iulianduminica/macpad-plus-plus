@@ -171,11 +171,17 @@ impl MacPadApp {
         };
         self.find.focus_pattern = true;
         if self.find.pattern.is_empty() {
-            // Notepad++ pre-fills the selection.
-            if let Some(text) = self.selected_text() {
-                let one_line: String = text.chars().take(120).collect();
-                if !one_line.contains('\n') {
-                    self.find.pattern = one_line;
+            // Notepad++ pre-fills the selection, and only up to a limit: past it,
+            // filling would drop a paragraph into a search box. Both the switch
+            // and the limit are Preferences > Searching controls, so they come
+            // from Settings rather than being fixed here.
+            if self.settings.fill_find_with_selection {
+                if let Some(text) = self.selected_text() {
+                    let limit = self.settings.fill_find_max_chars.max(1);
+                    let one_line: String = text.chars().take(limit).collect();
+                    if !one_line.contains('\n') {
+                        self.find.pattern = one_line;
+                    }
                 }
             }
         }
@@ -1020,7 +1026,22 @@ impl MacPadApp {
                     .auto_shrink([false, false])
                     .id_salt("find_results_list")
                     .show(ui, |ui| {
+                        // Notepad++'s "show only one entry per found line if
+                        // possible": a line with three matches is one row, not
+                        // three. The index stays the index into `results`, so
+                        // F7/F8 navigation is unaffected by the filtering.
+                        let mut skipped = 0usize;
+                        let mut last: Option<(std::path::PathBuf, usize)> = None;
                         for (i, hit) in self.find.results.iter().enumerate() {
+                            if self.settings.results_one_per_line {
+                                let key = (hit.path.clone(), hit.line);
+                                if last == Some(key.clone()) {
+                                    skipped += 1;
+                                    continue;
+                                }
+                                last = Some(key);
+                            }
+                            let _ = skipped;
                             let current = i == self.find.result_index;
                             let name = hit
                                 .path

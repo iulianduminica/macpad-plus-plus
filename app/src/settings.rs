@@ -118,6 +118,63 @@ pub struct Settings {
     /// The window's close button hides it to the tray instead of quitting.
     pub close_to_tray: bool,
     /// Load Notepad++-ABI plugins from `<config>/MacPad++/plugins`.
+    // ---- Settings pages the dialog audit found partial -----------------------
+    // Each of these is a control Notepad++'s Preferences exposes and MacPad++
+    // did not. They are listed here in the order the audit found them, with the
+    // page each belongs to, so the next audit can check the map against code.
+
+    /// Editing: caret width in pixels. Notepad++ offers 1..=4.
+    pub caret_width: u8,
+    /// Editing: caret blink period in milliseconds; 0 stops the blink.
+    pub caret_blink_ms: u32,
+    /// Editing: draw the current line as a frame instead of a highlight, and how
+    /// thick the frame is.
+    pub current_line_frame: bool,
+    pub current_line_frame_width: u8,
+    /// Editing: virtual space — the caret moves past the end of a line.
+    pub virtual_space: bool,
+    /// Editing: allow scrolling past the last line.
+    pub scroll_past_end: bool,
+    /// Editing: keep the selection when right-clicking outside it.
+    pub right_click_keeps_selection: bool,
+    /// Editing: Ctrl+C / Ctrl+X with no selection act on the whole line.
+    pub line_cut_copy_no_selection: bool,
+    /// Margins: a vertical line at these columns.
+    pub edge_columns: Vec<usize>,
+    /// Margins: draw the fold margin.
+    pub fold_margin: bool,
+    /// Margins: the gutter's left and right padding in pixels.
+    pub margin_padding_left: u8,
+    pub margin_padding_right: u8,
+    /// Tab bar: the longest a tab's label gets before it is elided.
+    pub tab_max_label_length: usize,
+    /// Tab bar: a coloured bar marks the active tab.
+    pub tab_active_bar: bool,
+    /// Tab bar: double-clicking a tab closes the document.
+    pub tab_double_click_close: bool,
+    /// Tab bar: tabs can be pinned.
+    pub tab_pinning: bool,
+    /// Performance: above this size a file opens without syntax highlighting.
+    pub large_file_mb: usize,
+    /// Searching: fill the Find field from the selection, up to this many
+    /// characters; past it, filling would paste a paragraph into a search box.
+    pub fill_find_with_selection: bool,
+    pub fill_find_max_chars: usize,
+    /// Searching: the results panel lists one entry per matched line.
+    pub results_one_per_line: bool,
+    /// Auto-completion: complete while typing, from this many characters.
+    pub autocomplete_on_input: bool,
+    pub autocomplete_min_chars: u8,
+    /// Auto-completion: accept with TAB, with ENTER, or with neither.
+    pub autocomplete_tab: bool,
+    pub autocomplete_enter: bool,
+    /// Auto-completion: insert the closing half of these pairs.
+    pub auto_insert_pairs: bool,
+    /// Delimiter: characters treated as part of a word beyond letters and digits.
+    pub word_character_list: String,
+    /// Delimiter: the pair Ctrl+double-click selects between.
+    pub open_delimiter: String,
+    pub close_delimiter: String,
     pub load_plugins: bool,
 }
 
@@ -153,6 +210,37 @@ impl Default for Settings {
             tray_enabled: true,
             close_to_tray: false,
             load_plugins: false,
+            // The defaults below are Notepad++'s, not inventions: a settings page
+            // that opens with different boxes ticked than Notepad++'s is a parity
+            // gap the map would not show.
+            caret_width: 1,
+            caret_blink_ms: 500,
+            current_line_frame: false,
+            current_line_frame_width: 1,
+            virtual_space: false,
+            scroll_past_end: false,
+            right_click_keeps_selection: false,
+            line_cut_copy_no_selection: true,
+            edge_columns: vec![80],
+            fold_margin: true,
+            margin_padding_left: 0,
+            margin_padding_right: 0,
+            tab_max_label_length: 100,
+            tab_active_bar: true,
+            tab_double_click_close: false,
+            tab_pinning: false,
+            large_file_mb: 20,
+            fill_find_with_selection: true,
+            fill_find_max_chars: 300,
+            results_one_per_line: false,
+            autocomplete_on_input: false,
+            autocomplete_min_chars: 1,
+            autocomplete_tab: true,
+            autocomplete_enter: true,
+            auto_insert_pairs: false,
+            word_character_list: String::new(),
+            open_delimiter: String::new(),
+            close_delimiter: String::new(),
         }
     }
 }

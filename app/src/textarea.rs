@@ -95,7 +95,20 @@ pub struct EditorOptions {
     pub show_unicode_eol: bool,
     /// Notepad++'s View > Text Direction: right-to-left layout.
     pub rtl: bool,
-    /// Which items the right-click menu shows, from Settings > Edit Context Menu.`n    pub context_menu: crate::contextmenu::Enabled,`n    /// Tint the bracket that matches the one at the caret.
+    /// Notepad++'s caret width in pixels, from Preferences > Editing.
+    pub caret_width: u8,
+    /// The blink period in milliseconds; 0 keeps the caret solid.
+    pub caret_blink_ms: u32,
+    /// Draw the current line as an outlined frame instead of a tint.
+    pub current_line_frame: bool,
+    pub current_line_frame_width: u8,
+    /// Vertical rules at these columns, from Preferences > Margins.
+    pub edge_columns: Vec<usize>,
+    /// Leave this many rows of blank space below the last line when scrolling.
+    pub scroll_past_end: usize,
+    /// Notepad++'s large-file threshold, in bytes: above it a document opens
+    /// without syntax highlighting. `None` leaves the engine's own limits.
+    pub large_file_bytes: Option<usize>,
     /// Which items the right-click menu shows, from the Edit Context Menu settings.
     pub context_menu: crate::contextmenu::Enabled,
     pub match_brackets: bool,
@@ -116,6 +129,13 @@ impl Default for EditorOptions {
             show_control: false,
             show_unicode_eol: false,
             rtl: false,
+            caret_width: 1,
+            caret_blink_ms: 500,
+            current_line_frame: false,
+            current_line_frame_width: 1,
+            edge_columns: Vec::new(),
+            scroll_past_end: 0,
+            large_file_bytes: None,
             context_menu: crate::contextmenu::Enabled::default(),
             match_brackets: false,
         }
@@ -890,6 +910,10 @@ pub fn show(
                 while max_top > 0 && state.fold.is_hidden(max_top) {
                     max_top -= 1;
                 }
+                // Notepad++'s "scrolling beyond last line": the text can be
+                // centred in the view instead of always pinned to the top, which
+                // is what people who read a long file at a fixed eye height want.
+                max_top = max_top.saturating_add(opts.scroll_past_end);
                 state.top_line = (state.top_line as f32 - rows)
                     .round()
                     .clamp(0.0, max_top as f32) as usize;
@@ -1022,12 +1046,18 @@ pub fn show(
     // ---- caret blink ----------------------------------------------------
 
     let t = ctx.input(|i| i.time);
-    if t - state.last_blink > 0.55 {
+    // The blink period is a setting, and 0 means "stop blinking" - a caret that
+    // never disappears, which is what people with a focus problem ask for.
+    let blink = opts.caret_blink_ms.max(50) as f64 / 1000.0;
+    let solid = opts.caret_blink_ms == 0;
+    if t - state.last_blink > blink {
         state.blink_on = !state.blink_on;
         state.last_blink = t;
     }
-    if focused {
-        ctx.request_repaint_after(std::time::Duration::from_millis(280));
+    if focused && !solid {
+        ctx.request_repaint_after(std::time::Duration::from_millis(
+            (blink * 1000.0) as u64 / 2,
+        ));
     }
 
     // ---- highlighting ---------------------------------------------------
@@ -1040,6 +1070,7 @@ pub fn show(
         state.syntax_idx,
         Instant::now(),
         SyntaxCache::DEBOUNCE,
+        opts.large_file_bytes,
     ) {
         ctx.request_repaint();
     }
@@ -1084,14 +1115,38 @@ pub fn show(
 
     if opts.highlight_current_line {
         if let Some(i) = caret_i {
-            painter.rect_filled(
-                Rect::from_min_max(
-                    Pos2::new(rect.left(), row_y(i)),
-                    Pos2::new(rect.right(), row_y(i) + line_height),
-                ),
-                0.0,
-                current_line,
+            let band = Rect::from_min_max(
+                Pos2::new(rect.left(), row_y(i)),
+                Pos2::new(rect.right(), row_y(i) + line_height),
             );
+            if opts.current_line_frame {
+                // Notepad++'s "Frame": an outline around the line, one pixel of
+                // it by default and up to six.
+                let w = opts.current_line_frame_width.max(1) as f32;
+                painter.rect_stroke(
+                    band,
+                    0.0,
+                    Stroke::new(w, current_line),
+                    egui::StrokeKind::Middle,
+                );
+            } else {
+                painter.rect_filled(band, 0.0, current_line);
+            }
+        }
+    }
+
+    // Notepad++'s vertical edge: a rule at each column the user typed, so a
+    // project with an 80-column limit can see the limit.
+    if !opts.edge_columns.is_empty() {
+        let edge = Stroke::new(1.0_f32, current_line);
+        for c in &opts.edge_columns {
+            let x = text_x(*c);
+            if x > rect.left() + gutter_w && x < rect.right() {
+                painter.line_segment(
+                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                    edge,
+                );
+            }
         }
     }
 
@@ -1571,8 +1626,9 @@ pub fn show(
             };
             let x = text_x(col_in_row).clamp(rect.left() + gutter_w, rect.right());
             let y = row_y(i);
+            let w = opts.caret_width.max(1) as f32;
             painter.rect_filled(
-                Rect::from_min_max(Pos2::new(x, y), Pos2::new(x + 2.0, y + line_height)),
+                Rect::from_min_max(Pos2::new(x, y), Pos2::new(x + w, y + line_height)),
                 0.0,
                 text_color,
             );

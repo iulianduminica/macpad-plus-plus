@@ -627,6 +627,42 @@ view.sync_scroll_h	Synchronize Scrolling Horizontally
 view.move_new_instance	Move to New Instance
 view.load_new_instance	Load in New Instance
 edit.begin_end_select	Begin/End Select
+prefs.caret	Caret and current line
+prefs.caret_width	Caret width
+prefs.caret_blink	Blink rate (ms, 0 = no blink)
+prefs.current_line_frame	Draw the current line as a frame
+prefs.frame_width	Frame width
+prefs.virtual_space	Enable virtual space
+prefs.scroll_past_end	Scroll beyond the last line
+prefs.right_click_keeps	Keep the selection when right-clicking outside it
+prefs.line_cut_copy	Copy or cut the whole line with nothing selected
+prefs.margins	Margins and edges
+prefs.fold_margin	Display the fold margin
+prefs.edge_columns	Vertical edge columns, space separated
+prefs.padding_left	Left padding
+prefs.padding_right	Right padding
+prefs.tabs	Tab bar
+prefs.tab_max_length	Maximum tab label length
+prefs.tab_active_bar	Draw a coloured bar on the active tab
+prefs.tab_double_close	Double-click a tab to close the document
+prefs.tab_pinning	Enable pin tab
+prefs.completion	Auto-completion
+prefs.autocomplete_input	Complete on each input
+prefs.autocomplete_from	From this many characters
+prefs.autocomplete_tab	Insert the selection with TAB
+prefs.autocomplete_enter	Insert the selection with ENTER
+prefs.auto_insert	Auto-insert the closing half of a pair
+prefs.searching	Searching
+prefs.fill_find	Fill the Find field with the selection
+prefs.fill_find_max	Maximum characters to fill
+prefs.results_one_per_line	Show one entry per matched line
+prefs.delimiter	Word characters and delimiters
+prefs.word_chars	Extra characters that count as part of a word
+prefs.delim_open	Open
+prefs.delim_close	Close
+prefs.performance	Performance
+prefs.large_file	Treat a file as large above (MB)
+prefs.large_file_note	A large file opens without syntax highlighting.
 udl.editor	Define your language
 udl.name	Name
 udl.extensions	File extensions, space separated

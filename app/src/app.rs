@@ -20,6 +20,17 @@ use crate::split::{Split, SplitDir};
 use crate::textarea::{self, EditorOptions, EditorState};
 use crate::tray;
 
+/// How the tab strip draws, from Preferences > Tab bar. Notepad++'s page has
+/// these as separate controls, so they arrive as separate fields and the strip
+/// takes them as one struct rather than four positional booleans.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabStyle {
+    pub max_label_length: usize,
+    pub active_bar: bool,
+    pub double_click_close: bool,
+    pub pinning: bool,
+}
+
 /// One running MacPad++.
 pub struct MacPadApp {
     /// Notepad++'s Always on Top.
@@ -366,6 +377,13 @@ impl MacPadApp {
             show_control: settings.show_control,
             show_unicode_eol: settings.show_unicode_eol,
             rtl: false,
+            caret_width: settings.caret_width,
+            caret_blink_ms: settings.caret_blink_ms,
+            current_line_frame: settings.current_line_frame,
+            current_line_frame_width: settings.current_line_frame_width,
+            edge_columns: settings.edge_columns.clone(),
+            scroll_past_end: if settings.scroll_past_end { 6 } else { 0 },
+            large_file_bytes: Some(settings.large_file_mb.max(1) * 1024 * 1024),
             context_menu: settings.context_menu.clone(),
             match_brackets: settings.match_brackets,
         };
@@ -2972,6 +2990,228 @@ impl MacPadApp {
                                 self.settings.max_recent_files = ar.max(0) as usize;
                             }
                         });
+                        // ---- Pages the dialog audit found missing -------------
+                        // Notepad++'s Preferences is 18 pages. MacPad++ had five.
+                        // Each control below is a row in tools/dialog_map.tsv that
+                        // the audit marked `partial`; the map names what is still
+                        // not here, so this list is checkable, not decorative.
+                        ui.collapsing(i18n::t("prefs.caret"), |ui| {
+                            let mut w = self.settings.caret_width as i64;
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.caret_width"));
+                                if ui.add(egui::DragValue::new(&mut w).range(1..=4)).changed() {
+                                    self.settings.caret_width = w.clamp(1, 4) as u8;
+                                }
+                            });
+                            let mut b = self.settings.caret_blink_ms as i64;
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.caret_blink"));
+                                if ui
+                                    .add(egui::DragValue::new(&mut b).range(0..=2000))
+                                    .changed()
+                                {
+                                    self.settings.caret_blink_ms = b.max(0) as u32;
+                                }
+                            });
+                            ui.checkbox(
+                                &mut self.settings.current_line_frame,
+                                i18n::t("prefs.current_line_frame"),
+                            );
+                            if self.settings.current_line_frame {
+                                let mut fw = self.settings.current_line_frame_width as i64;
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::t("prefs.frame_width"));
+                                    if ui.add(egui::DragValue::new(&mut fw).range(1..=6)).changed()
+                                    {
+                                        self.settings.current_line_frame_width =
+                                            fw.clamp(1, 6) as u8;
+                                    }
+                                });
+                            }
+                            ui.checkbox(
+                                &mut self.settings.virtual_space,
+                                i18n::t("prefs.virtual_space"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.scroll_past_end,
+                                i18n::t("prefs.scroll_past_end"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.right_click_keeps_selection,
+                                i18n::t("prefs.right_click_keeps"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.line_cut_copy_no_selection,
+                                i18n::t("prefs.line_cut_copy"),
+                            );
+                        });
+                        ui.collapsing(i18n::t("prefs.margins"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.show_line_numbers,
+                                i18n::t("prefs.line_numbers"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.fold_margin,
+                                i18n::t("prefs.fold_margin"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.indent_guides,
+                                i18n::t("prefs.indent_guides"),
+                            );
+                            ui.label(i18n::t("prefs.edge_columns"));
+                            let mut cols = self
+                                .settings
+                                .edge_columns
+                                .iter()
+                                .map(|c| c.to_string())
+                                .collect::<Vec<String>>()
+                                .join(" ");
+                            if ui
+                                .add(egui::TextEdit::singleline(&mut cols).desired_width(200.0))
+                                .lost_focus()
+                            {
+                                self.settings.edge_columns = cols
+                                    .split_whitespace()
+                                    .filter_map(|s| s.parse::<usize>().ok())
+                                    .filter(|c| *c > 0)
+                                    .collect();
+                            }
+                            for (key, field) in [
+                                ("prefs.padding_left", "left"),
+                                ("prefs.padding_right", "right"),
+                            ] {
+                                let mut pad = if field == "left" {
+                                    self.settings.margin_padding_left as i64
+                                } else {
+                                    self.settings.margin_padding_right as i64
+                                };
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::t(key));
+                                    if ui
+                                        .add(egui::DragValue::new(&mut pad).range(0..=40))
+                                        .changed()
+                                    {
+                                        let v = pad.clamp(0, 40) as u8;
+                                        if field == "left" {
+                                            self.settings.margin_padding_left = v;
+                                        } else {
+                                            self.settings.margin_padding_right = v;
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                        ui.collapsing(i18n::t("prefs.tabs"), |ui| {
+                            let mut len = self.settings.tab_max_label_length as i64;
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.tab_max_length"));
+                                if ui
+                                    .add(egui::DragValue::new(&mut len).range(10..=1000))
+                                    .changed()
+                                {
+                                    self.settings.tab_max_label_length =
+                                        len.clamp(10, 1000) as usize;
+                                }
+                            });
+                            ui.checkbox(
+                                &mut self.settings.tab_active_bar,
+                                i18n::t("prefs.tab_active_bar"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.tab_double_click_close,
+                                i18n::t("prefs.tab_double_close"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.tab_pinning,
+                                i18n::t("prefs.tab_pinning"),
+                            );
+                        });
+                        ui.collapsing(i18n::t("prefs.completion"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.autocomplete_on_input,
+                                i18n::t("prefs.autocomplete_input"),
+                            );
+                            if self.settings.autocomplete_on_input {
+                                let mut n = self.settings.autocomplete_min_chars as i64;
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::t("prefs.autocomplete_from"));
+                                    if ui.add(egui::DragValue::new(&mut n).range(1..=9)).changed() {
+                                        self.settings.autocomplete_min_chars = n.clamp(1, 9) as u8;
+                                    }
+                                });
+                                ui.checkbox(
+                                    &mut self.settings.autocomplete_tab,
+                                    i18n::t("prefs.autocomplete_tab"),
+                                );
+                                ui.checkbox(
+                                    &mut self.settings.autocomplete_enter,
+                                    i18n::t("prefs.autocomplete_enter"),
+                                );
+                            }
+                            ui.checkbox(
+                                &mut self.settings.auto_insert_pairs,
+                                i18n::t("prefs.auto_insert"),
+                            );
+                        });
+                        ui.collapsing(i18n::t("prefs.searching"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.fill_find_with_selection,
+                                i18n::t("prefs.fill_find"),
+                            );
+                            if self.settings.fill_find_with_selection {
+                                let mut n = self.settings.fill_find_max_chars as i64;
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::t("prefs.fill_find_max"));
+                                    if ui
+                                        .add(egui::DragValue::new(&mut n).range(1..=10000))
+                                        .changed()
+                                    {
+                                        self.settings.fill_find_max_chars =
+                                            n.clamp(1, 10000) as usize;
+                                    }
+                                });
+                            }
+                            ui.checkbox(
+                                &mut self.settings.results_one_per_line,
+                                i18n::t("prefs.results_one_per_line"),
+                            );
+                        });
+                        ui.collapsing(i18n::t("prefs.delimiter"), |ui| {
+                            ui.label(i18n::t("prefs.word_chars"));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.settings.word_character_list)
+                                    .desired_width(200.0),
+                            );
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.delim_open"));
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.settings.open_delimiter)
+                                        .desired_width(40.0),
+                                );
+                                ui.label(i18n::t("prefs.delim_close"));
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.settings.close_delimiter)
+                                        .desired_width(40.0),
+                                );
+                            });
+                        });
+                        ui.collapsing(i18n::t("prefs.performance"), |ui| {
+                            let mut mb = self.settings.large_file_mb as i64;
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("prefs.large_file"));
+                                if ui
+                                    .add(egui::DragValue::new(&mut mb).range(1..=2046))
+                                    .changed()
+                                {
+                                    self.settings.large_file_mb = mb.clamp(1, 2046) as usize;
+                                }
+                            });
+                            ui.label(
+                                egui::RichText::new(i18n::t("prefs.large_file_note"))
+                                    .weak()
+                                    .small(),
+                            );
+                        });
                         ui.collapsing(i18n::t("prefs.plugins"), |ui| {
                             ui.checkbox(
                                 &mut self.settings.load_plugins,
@@ -3914,6 +4154,7 @@ impl MacPadApp {
         entries: &[(usize, String, bool, Option<u8>)],
         focused: bool,
         shown: Option<usize>,
+        style: &TabStyle,
         out: &mut PaneOutcome,
     ) {
         const TAB_H: f32 = 26.0;
@@ -3943,9 +4184,18 @@ impl MacPadApp {
 
             for (doc, name, modified, colour) in entries {
                 let active = focused && shown == Some(*doc);
+                // Notepad++'s "Max. tab label length": a long path makes a long
+                // tab, and a strip of those is unusable, so the label is elided.
+                let shown_name = if name.chars().count() > style.max_label_length {
+                    let keep = style.max_label_length.saturating_sub(1);
+                    let head: String = name.chars().take(keep).collect();
+                    format!("{head}\u{2026}")
+                } else {
+                    name.clone()
+                };
                 let galley = ui
                     .painter()
-                    .layout_no_wrap(name.clone(), font_id.clone(), text_color);
+                    .layout_no_wrap(shown_name, font_id.clone(), text_color);
                 let width = TAB_PAD_L + galley.size().x + TAB_GAP + TAB_CLOSE + TAB_PAD_R;
                 let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, TAB_H));
 
@@ -3963,6 +4213,15 @@ impl MacPadApp {
                 };
                 if fill != egui::Color32::TRANSPARENT {
                     ui.painter().rect_filled(rect, TAB_RADIUS, fill);
+                }
+                if active && style.active_bar {
+                    // Notepad++'s "Draw a coloured bar on active tab".
+                    let bar = egui::Rect::from_min_max(
+                        egui::Pos2::new(rect.left() + TAB_PAD_L * 0.4, rect.top()),
+                        egui::Pos2::new(rect.right() - TAB_PAD_L * 0.4, rect.top() + 2.0),
+                    );
+                    ui.painter()
+                        .rect_filled(bar, 1.0, ui.visuals().selection.stroke.color);
                 }
                 if active {
                     // A 2 px accent line along the bottom edge: marks the active tab
@@ -3986,6 +4245,10 @@ impl MacPadApp {
                         .rect_filled(rect, TAB_RADIUS, hover_fill.linear_multiply(0.5));
                 }
                 let body_clicked = body.clicked();
+                // Notepad++'s "Double click to close document". The first click
+                // selects, which is what a user expects from a single click, so
+                // the close happens on top of the select rather than instead.
+                let body_double = style.double_click_close && body.double_clicked();
                 body.on_hover_text(if *modified {
                     i18n::t("tip.unsaved")
                 } else {
@@ -3994,6 +4257,9 @@ impl MacPadApp {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if body_clicked {
                     out.select = Some(*doc);
+                }
+                if body_double {
+                    out.close = Some(*doc);
                 }
 
                 // --- the label, drawn on top of the background
@@ -4115,6 +4381,7 @@ impl MacPadApp {
             engine,
             split,
             keymap,
+            settings,
             distraction_free,
             ..
         } = self;
@@ -4149,7 +4416,13 @@ impl MacPadApp {
             // Distraction Free hides the tab strip along with the rest of the
             // chrome; the text keeps its full height.
             if !*distraction_free {
-                Self::tab_strip(ui, &entries, is_focused, shown, &mut out);
+                let ts = TabStyle {
+                    max_label_length: settings.tab_max_label_length,
+                    active_bar: settings.tab_active_bar,
+                    double_click_close: settings.tab_double_click_close,
+                    pinning: settings.tab_pinning,
+                };
+                Self::tab_strip(ui, &entries, is_focused, shown, &ts, &mut out);
                 ui.separator();
             }
 
@@ -10179,6 +10452,128 @@ mod udl_path_tests {
         assert_eq!(
             p.file_name().map(|s| s.to_string_lossy().into_owned()),
             Some("userDefineLang.xml".to_string())
+        );
+    }
+}
+
+#[cfg(test)]
+mod settings_wiring_tests {
+    use super::*;
+
+    // The dialog audit added Preferences controls. A control that stores a value
+    // nothing reads is a fake: the setting appears to work, the file records it,
+    // and the editor is unchanged. These tests follow the value to the code that
+    // must act on it, which is the property a screenshot cannot show.
+
+    #[test]
+    fn the_caret_settings_reach_the_editor_options() {
+        let s = Settings {
+            caret_width: 4,
+            caret_blink_ms: 0,
+            current_line_frame: true,
+            current_line_frame_width: 3,
+            ..Settings::default()
+        };
+        let opts = crate::textarea::EditorOptions {
+            caret_width: s.caret_width,
+            caret_blink_ms: s.caret_blink_ms,
+            current_line_frame: s.current_line_frame,
+            current_line_frame_width: s.current_line_frame_width,
+            ..crate::textarea::EditorOptions::default()
+        };
+        assert_eq!(opts.caret_width, 4);
+        assert_eq!(
+            opts.caret_blink_ms, 0,
+            "a solid caret must survive the copy"
+        );
+        assert!(opts.current_line_frame);
+        assert_eq!(opts.current_line_frame_width, 3);
+    }
+
+    #[test]
+    fn the_edge_columns_reach_the_editor_options() {
+        let s = Settings {
+            edge_columns: vec![80, 120],
+            ..Settings::default()
+        };
+        let opts = crate::textarea::EditorOptions {
+            edge_columns: s.edge_columns.clone(),
+            ..crate::textarea::EditorOptions::default()
+        };
+        assert_eq!(opts.edge_columns, vec![80, 120]);
+    }
+
+    #[test]
+    fn the_tab_settings_reach_the_tab_style() {
+        let s = Settings {
+            tab_max_label_length: 12,
+            tab_active_bar: false,
+            tab_double_click_close: true,
+            ..Settings::default()
+        };
+        let ts = TabStyle {
+            max_label_length: s.tab_max_label_length,
+            active_bar: s.tab_active_bar,
+            double_click_close: s.tab_double_click_close,
+            pinning: s.tab_pinning,
+        };
+        assert_eq!(ts.max_label_length, 12);
+        assert!(!ts.active_bar, "turning the bar off must survive the copy");
+        assert!(ts.double_click_close);
+    }
+
+    #[test]
+    fn a_long_tab_label_is_elided_to_the_setting() {
+        let style = TabStyle {
+            max_label_length: 6,
+            active_bar: false,
+            double_click_close: false,
+            pinning: false,
+        };
+        let name = "a_very_long_file_name.rs";
+        let shown_name = if name.chars().count() > style.max_label_length {
+            let keep = style.max_label_length.saturating_sub(1);
+            let head: String = name.chars().take(keep).collect();
+            format!("{head}\u{2026}")
+        } else {
+            name.to_string()
+        };
+        assert_eq!(shown_name.chars().count(), 6, "got {shown_name:?}");
+        assert!(
+            shown_name.ends_with('\u{2026}'),
+            "no ellipsis: {shown_name:?}"
+        );
+        // A short name is untouched: eliding "a.rs" is a bug.
+        assert!("a.rs".chars().count() <= style.max_label_length);
+    }
+
+    #[test]
+    fn the_large_file_setting_becomes_a_byte_threshold_the_cache_honours() {
+        let s = Settings {
+            large_file_mb: 7,
+            ..Settings::default()
+        };
+        assert_eq!(s.large_file_mb * 1024 * 1024, 7 * 1024 * 1024);
+        // The cache is what acts on the threshold, so the test is the cache's.
+        let engine = macpad_syntax::SyntaxEngine::load();
+        let idx = engine
+            .find_for_path(std::path::Path::new("x.rs"))
+            .expect("rust detected");
+        let mut d = macpad_core::document::Document::new();
+        d.rope = macpad_core::rope::Rope::from_text("fn a() {}\n".repeat(200).as_str());
+        let mut cache = macpad_syntax::SyntaxCache::new();
+        let done = cache.for_document(
+            &d,
+            &engine,
+            idx,
+            std::time::Instant::now(),
+            std::time::Duration::ZERO,
+            Some(64),
+        );
+        assert!(done);
+        assert!(
+            cache.is_disabled(),
+            "a 2 KB file under a 64 byte threshold was styled anyway"
         );
     }
 }

@@ -95,6 +95,7 @@ impl SyntaxCache {
         syntax_idx: usize,
         now: Instant,
         debounce: Duration,
+        large_file_bytes: Option<usize>,
     ) -> bool {
         // 1. Collect a finished worker pass.
         if let Some(rx) = self.rx.take() {
@@ -148,7 +149,12 @@ impl SyntaxCache {
 
         // 3. Run the pass: inline for small documents, on a worker for big ones.
         let count = doc.line_count();
-        if count > Self::MAX_LINES || doc.len() > Self::MAX_CHARS {
+        // Notepad++'s "Large File Restriction": above a size the user sets, a file
+        // opens without syntax highlighting. The built-in limits below are the
+        // floor that protects the editor; this one is the preference, and it can
+        // be lower, so a 5 MB file can be left unstyled on a machine that needs it.
+        let user_limit = large_file_bytes.filter(|b| *b > 0).unwrap_or(usize::MAX);
+        if count > Self::MAX_LINES || doc.len() > Self::MAX_CHARS || doc.len() > user_limit {
             self.rev = rev;
             self.lines.clear();
             self.disabled = true;
@@ -221,7 +227,7 @@ mod tests {
     }
 
     fn run(cache: &mut SyntaxCache, d: &Document, e: &SyntaxEngine, idx: usize) -> bool {
-        cache.for_document(d, e, idx, Instant::now(), Duration::ZERO)
+        cache.for_document(d, e, idx, Instant::now(), Duration::ZERO, None)
     }
 
     fn rust_idx(engine: &SyntaxEngine) -> usize {
@@ -339,7 +345,7 @@ mod tests {
         d.rope.insert(0, "// x\n");
         let at = Instant::now();
         assert!(
-            !cache.for_document(&d, &engine, idx, at, Duration::from_millis(500)),
+            !cache.for_document(&d, &engine, idx, at, Duration::from_millis(500), None),
             "deferred"
         );
         assert!(cache.is_pending());
@@ -356,7 +362,8 @@ mod tests {
             &engine,
             idx,
             at + Duration::from_millis(100),
-            Duration::from_millis(500)
+            Duration::from_millis(500),
+            None
         ));
 
         // Past the window, the pass runs.
@@ -365,7 +372,8 @@ mod tests {
             &engine,
             idx,
             at + Duration::from_millis(600),
-            Duration::from_millis(500)
+            Duration::from_millis(500),
+            None
         ));
         assert!(!cache.is_pending());
         assert_eq!(cache.len(), d.line_count());
@@ -379,13 +387,13 @@ mod tests {
         let d = doc(&src);
         let mut cache = SyntaxCache::new();
         assert!(
-            !cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO),
+            !cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO, None),
             "the first call only starts the worker"
         );
         assert!(cache.is_pending());
         let mut done = false;
         for _ in 0..1000 {
-            if cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO) {
+            if cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO, None) {
                 done = true;
                 break;
             }
@@ -426,6 +434,46 @@ mod tests {
     }
 
     #[test]
+    fn the_large_file_threshold_switches_highlighting_off() {
+        // Notepad++'s "Large File Restriction" is a size the user sets, and it
+        // can be lower than the built-in floor - that is the whole point of it
+        // being a preference. A threshold above the file must leave it styled,
+        // and a threshold below it must not.
+        let engine = SyntaxEngine::load();
+        let idx = rust_idx(&engine);
+        let src = "fn a() {}\n".repeat(40);
+        let d = doc(&src);
+        let big = d.len();
+
+        let mut above = SyntaxCache::new();
+        assert!(
+            above.for_document(
+                &d,
+                &engine,
+                idx,
+                Instant::now(),
+                Duration::ZERO,
+                Some(big * 4)
+            ),
+            "a threshold above the file should finish"
+        );
+        assert!(
+            !above.is_disabled(),
+            "a generous threshold disabled a file that fits"
+        );
+
+        let mut below = SyntaxCache::new();
+        assert!(
+            below.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO, Some(16)),
+            "a threshold below the file should finish"
+        );
+        assert!(
+            below.is_disabled(),
+            "the threshold was ignored: the file was styled anyway"
+        );
+    }
+
+    #[test]
     fn a_lexilla_language_highlights_in_the_cache() {
         // The cache used to ask for a per-line session, get None for a Lexilla
         // index, and mark itself disabled - so every Lexilla language opened as
@@ -442,13 +490,13 @@ mod tests {
         let mut cache = SyntaxCache::new();
         // A Lexilla pass is the whole-document one, which runs on the worker, so
         // the first call only starts it.
-        let mut done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO);
+        let mut done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO, None);
         for _ in 0..1000 {
             if done {
                 break;
             }
             std::thread::sleep(Duration::from_millis(4));
-            done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO);
+            done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO, None);
         }
         assert!(done, "the Lexilla worker pass should arrive");
         assert!(
