@@ -614,6 +614,70 @@ pub fn datetime(short: bool) -> String {
     }
 }
 
+/// Notepad++'s "Insert Date/Time (Customized)": the user's own format string.
+///
+/// The format is strftime, which is what Notepad++ documents, with one
+/// difference: Notepad++ writes a literal `/` as `\/`, because a bare `/` is
+/// common in dates. The backslash is stripped before strftime sees it, so
+/// `%d\/%m\/%Y` gives `28/11/2026`.
+pub fn datetime_formatted(format: &str) -> String {
+    let now = chrono::Local::now();
+    let fmt = format.replace("\\/", "/");
+    // chrono's `format` panics on a conversion spec it does not know, and the
+    // input here is a half-typed dialog field - the normal case is `%Y-%` with
+    // the caret after the dash. So the spec is checked first and a bad one falls
+    // back to the short form, rather than taking the process down with it.
+    if !valid_datetime_format(&fmt) {
+        return now.format("%Y-%m-%d %H:%M").to_string();
+    }
+    now.format(&fmt).to_string()
+}
+
+/// True when every `%` in a strftime pattern introduces a spec chrono accepts.
+pub fn valid_datetime_format(format: &str) -> bool {
+    let b: Vec<char> = format.chars().collect();
+    // The specs chrono implements, as the letter after `%` and any padding.
+    // The specs chrono implements. This list was not read out of the docs: it is
+    // the letters chrono accepted when each was fed to ormat in a probe. i,
+    // J and Q are chrono extensions that it rejects at runtime, and a rejected
+    // spec is a panic, which is the whole reason this validator exists.
+    const SPECS: &[char] = &[
+        'Y', 'y', 'm', 'a', 'A', 'b', 'B', 'h', 'd', 'e', 'D', 'F', 'C', 'W', 'V', 'g', 'u', 'w',
+        'U', 'j', 'k', 'p', 'l', 'P', 'H', 'M', 'S', 'f', 'R', 'T', 'r', 'v', 'z', 'Z', 't', 'n',
+        'q', '%',
+    ];
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != '%' {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        if i >= b.len() {
+            return false; // a trailing `%`
+        }
+        // `-`, `_` and `0` pad the following spec, so they are not specs.
+        while i < b.len() && matches!(b[i], '-' | '_' | '0') {
+            i += 1;
+        }
+        if i >= b.len() {
+            return false;
+        }
+        // `%:z` is a timezone offset with a separator; consume the colon and the
+        // spec that follows it.
+        if b[i] == ':' {
+            i += 1;
+            if i >= b.len() {
+                return false;
+            }
+        }
+        if !SPECS.contains(&b[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
 /// Notepad++'s column-editor number series: `count` values starting at
 /// `initial`, increasing by `step`, written in `base` (10, 16, 8) and padded to
 /// `digits` with leading zeros.
@@ -965,5 +1029,72 @@ mod tests {
         assert_eq!(eol_to_space("a\n\nb"), "a  b");
         assert_eq!(eol_to_space(""), "");
         assert_eq!(eol_to_space("only"), "only");
+    }
+}
+
+#[cfg(test)]
+mod datetime_tests {
+    use super::{datetime_formatted, valid_datetime_format};
+
+    #[test]
+    fn the_validator_accepts_the_specs_the_dialog_will_be_typed_with() {
+        for f in [
+            "%Y-%m-%d",
+            "%d/%m/%Y %H:%M:%S",
+            "%a %b %e %H:%M:%S %Y",
+            "%Y-%m-%dT%H:%M:%S%:z",
+            "%%Y is a literal percent",
+            "%-d/%-m",
+            "%0e",
+        ] {
+            assert!(valid_datetime_format(f), "rejected a valid format: {f}");
+        }
+    }
+
+    #[test]
+    fn the_validator_rejects_what_would_panic_chrono() {
+        // Every one of these is a half-typed dialog field. Passing them to
+        // chrono's format is a panic, which is why the check exists.
+        for f in ["%Y-%", "%Q", "%", "%-", "%:z%Y%:", "%9"] {
+            assert!(!valid_datetime_format(f), "accepted an invalid format: {f}");
+        }
+    }
+
+    #[test]
+    fn a_bad_format_inserts_something_rather_than_crashing() {
+        // The fallback is the short form, so the user sees a date and knows the
+        // pattern was wrong; an empty insertion reads as the feature being broken.
+        let s = datetime_formatted("%Y-%");
+        assert!(
+            s.chars().next().is_some_and(|c| c.is_ascii_digit()),
+            "fallback produced {s:?}"
+        );
+        assert_eq!(
+            s.chars().filter(|c| *c == '-').count(),
+            2,
+            "expected the short form"
+        );
+    }
+
+    #[test]
+    fn the_notepad_escape_for_a_slash_is_stripped() {
+        // Notepad++ writes a literal `/` as `\/`.
+        let s = datetime_formatted("%Y\\/1\\/1");
+        assert!(s.starts_with("20"), "got {s:?}");
+        assert!(
+            s.contains("/1/1"),
+            "the escaped slashes did not survive: {s:?}"
+        );
+        assert!(
+            !s.contains('\\'),
+            "a backslash leaked into the output: {s:?}"
+        );
+    }
+
+    #[test]
+    fn a_real_format_produces_a_real_date() {
+        let s = datetime_formatted("%Y");
+        let y: i32 = s.parse().unwrap_or(0);
+        assert!(y > 2020 && y < 2100, "year field was {s:?}");
     }
 }

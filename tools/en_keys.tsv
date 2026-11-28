@@ -621,6 +621,43 @@ view.wrap_symbol_off	Wrap symbol hidden.
 search.inbetween	Select All In-between {} [] or ()
 inbetween.none	There are no balanced brackets to select between.
 inbetween.done	{n} region{n?s} selected.
+plugins.open_dir	Open Plugin Dir
+plugins.import	Import plugin(s)...
+view.sync_scroll_h	Synchronize Scrolling Horizontally
+view.move_new_instance	Move to New Instance
+view.load_new_instance	Load in New Instance
+edit.begin_end_select	Begin/End Select
+validate.title	Validate Shortcuts
+validate.clean	No problems found.
+validate.count	{n} problem{n?s} found.
+help.cmdline	Command Line Arguments
+help.debug	Debug Info
+debug.version	Version
+debug.executable	Executable
+debug.config	Settings folder
+debug.plugins	Plugins folder
+debug.shortcuts	Shortcuts file
+debug.theme	Theme
+debug.language	Language
+debug.open_docs	Open documents
+debug.plugins_loaded	Plugins loaded
+datetime.custom	Insert Date/Time (Customized)
+datetime.hint	strftime pattern. Write a literal slash as \\/.
+datetime.preview	Preview:
+datetime.invalid	That pattern is not valid.
+datetime.inserted	Inserted {n}.
+menu.context_title	Edit Context Menu
+menu.context_hint	Choose which items the editor's right-click menu shows.
+edit.begin_end_set	Selection start marked. Press again to select to the caret.
+edit.begin_end_done	Selected from the mark to the caret.
+plugins.dir_opened	Opened the plugins folder.
+plugins.dir_failed	Could not create the plugins folder.
+plugins.import_failed	Could not copy the plugin.
+plugins.imported	Imported the plugin: {n} command{n?s}.
+view.sync_h_on	Horizontal scrolling is synchronized.
+view.sync_h_off	Horizontal scrolling is not synchronized.
+instance.moved	Moved the file to a new instance.
+instance.loaded	Loaded the file in a new instance.
 onselect.search	Search on Internet
 onselect.engine	Change Search Engine...
 onselect.engine_hint	The selection is appended to this URL, percent-encoded.

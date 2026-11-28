@@ -425,6 +425,17 @@ pub fn command_id(cmd: Command) -> &'static str {
         SelectInBetween => "select_inbetween",
         RedactSelection => "redact_selection",
         SearchOnInternet => "search_on_internet",
+        ValidateShortcuts => "validate_shortcuts",
+        CliArguments => "command_line_arguments",
+        DebugInfo => "debug_info",
+        BeginEndSelect => "begin_end_select",
+        InsertDateTimeCustom => "insert_datetime_custom",
+        OpenPluginsDir => "open_plugins_dir",
+        ImportPlugin => "import_plugin",
+        EditContextMenu => "edit_context_menu",
+        ToggleSyncScrollH => "toggle_sync_scroll_h",
+        MoveToNewInstance => "move_to_new_instance",
+        LoadInNewInstance => "load_in_new_instance",
         VolatileFindNext => "volatile_find_next",
         VolatileFindPrev => "volatile_find_prev",
         GotoNextFound => "goto_next_found",
@@ -707,6 +718,13 @@ pub fn mappable_commands() -> Vec<(&'static str, Command)> {
         SelectInBetween,
         RedactSelection,
         SearchOnInternet,
+        ValidateShortcuts,
+        BeginEndSelect,
+        InsertDateTimeCustom,
+        OpenPluginsDir,
+        ToggleSyncScrollH,
+        MoveToNewInstance,
+        LoadInNewInstance,
         VolatileFindNext,
         VolatileFindPrev,
         GotoNextFound,
@@ -1646,4 +1664,78 @@ fn f7_walks_the_search_results_list() {
     assert_eq!(fwd, Some(Command::GotoNextFound));
     assert_eq!(back, Some(Command::GotoPrevFound));
     assert_ne!(fwd, back, "Shift must reverse the direction");
+}
+
+#[test]
+fn validate_reports_every_defect_in_a_hand_edited_file() {
+    // The loader is forgiving on purpose, so a typo reads as "the editor
+    // ignored me". Validate exists to say what is wrong, and it has to name
+    // each problem, not just report that something is.
+    let dir = std::env::temp_dir().join(format!("macpad-validate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("shortcuts.toml");
+    let body = r#"
+[[shortcut]]
+key = "Ctrl+S"
+command = "save_file"
+
+[[shortcut]]
+key = "Ctrl+NotAKey"
+command = "goto_line"
+
+[[shortcut]]
+key = "Ctrl+Shift+Q"
+command = "no_such_command"
+
+[[shortcut]]
+key = "Ctrl+Shift+Q"
+command = "copy"
+"#;
+    std::fs::write(&path, body).unwrap();
+    let problems = Keymap::validate(&path);
+    let joined = problems.join("\n");
+    assert!(
+        joined.contains("Ctrl+NotAKey"),
+        "the unparseable key was not reported: {joined}"
+    );
+    assert!(
+        joined.contains("no_such_command"),
+        "the unknown command was not reported: {joined}"
+    );
+    assert!(
+        joined.contains("bound twice"),
+        "the duplicate binding was not reported: {joined}"
+    );
+    // Ctrl+S on save_file is the built-in binding, so it is named as dead
+    // weight; the three real defects plus that one is four.
+    assert_eq!(problems.len(), 4, "expected exactly four reports: {joined}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn validate_says_so_when_the_file_is_clean() {
+    let dir = std::env::temp_dir().join(format!("macpad-clean-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("shortcuts.toml");
+    std::fs::write(
+        &path,
+        "[[shortcut]]\nkey = \"Ctrl+Alt+J\"\ncommand = \"goto_line\"\n",
+    )
+    .unwrap();
+    let problems = Keymap::validate(&path);
+    assert_eq!(
+        problems,
+        Vec::<String>::new(),
+        "a good file reported: {problems:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn validate_reports_a_file_that_is_not_there() {
+    // "No problems" and "I could not look" are different answers, and a tool
+    // that conflates them tells the user their file is fine.
+    let problems = Keymap::validate(std::path::Path::new("Z:/definitely/not/here.toml"));
+    assert_eq!(problems.len(), 1, "expected one report, got {problems:?}");
+    assert!(problems[0].contains("cannot read"), "got {}", problems[0]);
 }

@@ -1031,6 +1031,58 @@ const ENGLISH: &[(&str, &str)] = &[
         "There are no balanced brackets to select between.",
     ),
     ("inbetween.done", "{n} region{n?s} selected."),
+    ("plugins.open_dir", "Open Plugin Dir"),
+    ("plugins.import", "Import plugin(s)..."),
+    ("view.sync_scroll_h", "Synchronize Scrolling Horizontally"),
+    ("view.move_new_instance", "Move to New Instance"),
+    ("view.load_new_instance", "Load in New Instance"),
+    ("edit.begin_end_select", "Begin/End Select"),
+    ("validate.title", "Validate Shortcuts"),
+    ("validate.clean", "No problems found."),
+    ("validate.count", "{n} problem{n?s} found."),
+    ("help.cmdline", "Command Line Arguments"),
+    ("help.debug", "Debug Info"),
+    ("debug.version", "Version"),
+    ("debug.executable", "Executable"),
+    ("debug.config", "Settings folder"),
+    ("debug.plugins", "Plugins folder"),
+    ("debug.shortcuts", "Shortcuts file"),
+    ("debug.theme", "Theme"),
+    ("debug.language", "Language"),
+    ("debug.open_docs", "Open documents"),
+    ("debug.plugins_loaded", "Plugins loaded"),
+    ("datetime.custom", "Insert Date/Time (Customized)"),
+    (
+        "datetime.hint",
+        "strftime pattern. Write a literal slash as \\/.",
+    ),
+    ("datetime.preview", "Preview:"),
+    ("datetime.invalid", "That pattern is not valid."),
+    ("datetime.inserted", "Inserted {n}."),
+    ("menu.context_title", "Edit Context Menu"),
+    (
+        "menu.context_hint",
+        "Choose which items the editor's right-click menu shows.",
+    ),
+    (
+        "edit.begin_end_set",
+        "Selection start marked. Press again to select to the caret.",
+    ),
+    (
+        "edit.begin_end_done",
+        "Selected from the mark to the caret.",
+    ),
+    ("plugins.dir_opened", "Opened the plugins folder."),
+    ("plugins.dir_failed", "Could not create the plugins folder."),
+    ("plugins.import_failed", "Could not copy the plugin."),
+    ("plugins.imported", "Imported the plugin: {n} command{n?s}."),
+    ("view.sync_h_on", "Horizontal scrolling is synchronized."),
+    (
+        "view.sync_h_off",
+        "Horizontal scrolling is not synchronized.",
+    ),
+    ("instance.moved", "Moved the file to a new instance."),
+    ("instance.loaded", "Loaded the file in a new instance."),
     ("onselect.search", "Search on Internet"),
     ("onselect.engine", "Change Search Engine..."),
     (
@@ -1459,7 +1511,10 @@ mod tests {
     #[test]
     fn no_count_string_still_uses_the_parenthesised_plural() {
         // "line(s)" reads badly at 1 and at 2; the marker replaced it everywhere
-        // a count governs a noun. The one survivor is a menu label with no count.
+        // a count governs a noun. The survivors are menu labels with no count,
+        // where the parentheses are Notepad++'s own wording and there is no
+        // number to agree with - "Import plugin(s)..." is the item that imports
+        // one plugin or several, and the code cannot know which the user will pick.
         let offenders: Vec<&str> = ENGLISH
             .iter()
             .filter(|(_, v)| v.contains("(s)") || v.contains("(n)"))
@@ -1467,8 +1522,8 @@ mod tests {
             .collect();
         assert_eq!(
             offenders,
-            vec!["theme.import_menu"],
-            "only the label 'Import style theme(s)...' may keep the form: it has no count"
+            vec!["plugins.import", "theme.import_menu"],
+            "only menu labels with no count may keep the form"
         );
     }
 

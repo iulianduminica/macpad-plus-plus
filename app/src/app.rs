@@ -196,6 +196,18 @@ pub struct MacPadApp {
     pub keymap: crate::keymap::Keymap,
     /// Settings ▸ Shortcut Mapper window.
     pub show_keymap: bool,
+    /// The dialogs behind Notepad++'s remaining Settings and Help items. Each is
+    /// a switch over a window, and the validate dialog keeps its report so the
+    /// problems survive the frame that produced them.
+    pub show_validate: bool,
+    pub shortcut_problems: Vec<String>,
+    pub show_cmdline: bool,
+    pub show_debug: bool,
+    pub show_datetime_custom: bool,
+    pub datetime_format: String,
+    pub show_context_menu: bool,
+    /// Notepad++'s Begin/End Select: the offset marked on the first press.
+    pub begin_end_mark: Option<usize>,
     /// The command whose shortcut is being captured from the keyboard.
     pub capturing: Option<Command>,
     /// A message from the last capture attempt, shown in the mapper.
@@ -343,6 +355,7 @@ impl MacPadApp {
             show_control: settings.show_control,
             show_unicode_eol: settings.show_unicode_eol,
             rtl: false,
+            context_menu: settings.context_menu.clone(),
             match_brackets: settings.match_brackets,
         };
         let mut app = Self {
@@ -460,6 +473,14 @@ impl MacPadApp {
             plugin_errors: Vec::new(),
             keymap: crate::keymap::Keymap::load(&Settings::config_dir().join("shortcuts.toml")),
             show_keymap: false,
+            show_validate: false,
+            shortcut_problems: Vec::new(),
+            show_cmdline: false,
+            show_debug: false,
+            show_datetime_custom: false,
+            datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
+            show_context_menu: false,
+            begin_end_mark: None,
             capturing: None,
             capture_note: String::new(),
         };
@@ -1477,6 +1498,248 @@ impl MacPadApp {
 
     /// Settings ▸ Shortcut Mapper. Lists every command with its accelerator;
     /// clicking "Set" captures the next key chord and binds it.
+    /// Notepad++'s "Validate shortcuts.xml", applied to shortcuts.toml: the
+    /// report the loader deliberately does not produce at startup, where a broken
+    /// file must not stop the editor from opening.
+    fn validate_window(&mut self, ctx: &egui::Context) {
+        if !self.show_validate {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("validate.title"))
+            .open(&mut open)
+            .default_width(520.0)
+            .default_height(360.0)
+            .show(ctx, |ui| {
+                let path = Settings::config_dir().join("shortcuts.toml");
+                ui.monospace(path.display().to_string());
+                ui.separator();
+                if self.shortcut_problems.is_empty() {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(90, 190, 110),
+                        i18n::t("validate.clean"),
+                    );
+                } else {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for problem in &self.shortcut_problems {
+                                ui.label(problem);
+                            }
+                        });
+                    ui.separator();
+                    ui.label(i18n::trf(
+                        "validate.count",
+                        &[("n", &self.shortcut_problems.len().to_string())],
+                    ));
+                }
+                ui.separator();
+                if ui.button(i18n::t("dlg.ok")).clicked() {
+                    close = true;
+                }
+            });
+        if close {
+            open = false;
+        }
+        self.show_validate = open;
+    }
+
+    /// Notepad++'s Help > Command Line Arguments.
+    fn cmdline_window(&mut self, ctx: &egui::Context) {
+        if !self.show_cmdline {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("help.cmdline"))
+            .open(&mut open)
+            .default_width(460.0)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(420.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for line in crate::cli::USAGE.lines() {
+                            ui.monospace(line);
+                        }
+                    });
+                ui.separator();
+                if ui.button(i18n::t("dlg.ok")).clicked() {
+                    close = true;
+                }
+            });
+        if close {
+            open = false;
+        }
+        self.show_cmdline = open;
+    }
+
+    /// Notepad++'s Help > Debug Info. The paths matter more than the version: the
+    /// first question when a setting "did not save" is which file the running
+    /// instance actually reads.
+    fn debug_window(&mut self, ctx: &egui::Context) {
+        if !self.show_debug {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        let cfg = Settings::config_dir();
+        let exe = std::env::current_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        egui::Window::new(i18n::t("help.debug"))
+            .open(&mut open)
+            .default_width(600.0)
+            .show(ctx, |ui| {
+                let rows: [(String, String); 9] = [
+                    (
+                        i18n::t("debug.version"),
+                        env!("CARGO_PKG_VERSION").to_string(),
+                    ),
+                    (i18n::t("debug.executable"), exe),
+                    (i18n::t("debug.config"), cfg.display().to_string()),
+                    (
+                        i18n::t("debug.plugins"),
+                        cfg.join("plugins").display().to_string(),
+                    ),
+                    (
+                        i18n::t("debug.shortcuts"),
+                        cfg.join("shortcuts.toml").display().to_string(),
+                    ),
+                    (i18n::t("debug.theme"), format!("{:?}", self.settings.theme)),
+                    (i18n::t("debug.language"), i18n::language()),
+                    (i18n::t("debug.open_docs"), self.docs.len().to_string()),
+                    (
+                        i18n::t("debug.plugins_loaded"),
+                        self.plugins.count().to_string(),
+                    ),
+                ];
+                egui::ScrollArea::vertical()
+                    .max_height(360.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (label, value) in rows {
+                            ui.horizontal(|ui| {
+                                ui.label(label);
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.monospace(value);
+                                    },
+                                );
+                            });
+                        }
+                    });
+                ui.separator();
+                if ui.button(i18n::t("dlg.ok")).clicked() {
+                    close = true;
+                }
+            });
+        if close {
+            open = false;
+        }
+        self.show_debug = open;
+    }
+
+    /// Notepad++'s Insert Date/Time (Customized): a strftime pattern with a live
+    /// preview, so a wrong pattern is visible before it goes into the document.
+    fn datetime_window(&mut self, ctx: &egui::Context) {
+        if !self.show_datetime_custom {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("datetime.custom"))
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label(i18n::t("datetime.hint"));
+                let mut f = self.datetime_format.clone();
+                ui.add(egui::TextEdit::singleline(&mut f).desired_width(300.0));
+                if f != self.datetime_format {
+                    self.datetime_format = f.clone();
+                }
+                ui.separator();
+                let valid = macpad_core::lineops::valid_datetime_format(&f);
+                let preview = macpad_core::lineops::datetime_formatted(&f);
+                if valid {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("datetime.preview"));
+                        ui.monospace(preview);
+                    });
+                } else {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(220, 110, 110),
+                        i18n::t("datetime.invalid"),
+                    );
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::t("dlg.ok")).clicked() {
+                        if valid {
+                            self.insert_datetime_custom();
+                        }
+                        close = true;
+                    }
+                    if ui.button(i18n::t("dlg.cancel")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            open = false;
+        }
+        self.show_datetime_custom = open;
+    }
+
+    fn insert_datetime_custom(&mut self) {
+        let i = self.active;
+        let fmt = self.datetime_format.clone();
+        let text = macpad_core::lineops::datetime_formatted(&fmt);
+        let now = Instant::now();
+        if let Some(doc) = self.docs.get_mut(i) {
+            doc.insert_text(&text, now);
+        }
+        self.status = i18n::trf("datetime.inserted", &[("n", &text)]);
+    }
+
+    /// Notepad++'s Settings > Edit Context Menu: which items the editor's
+    /// right-click menu shows.
+    fn context_menu_window(&mut self, ctx: &egui::Context) {
+        if !self.show_context_menu {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("menu.context_title"))
+            .open(&mut open)
+            .default_width(420.0)
+            .default_height(460.0)
+            .show(ctx, |ui| {
+                ui.label(i18n::t("menu.context_hint"));
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for it in crate::contextmenu::ITEMS {
+                            let mut on = self.settings.context_menu.is_enabled(it.id, it.default);
+                            if ui.checkbox(&mut on, i18n::t(it.label)).changed() {
+                                self.settings.context_menu.set_enabled(it.id, on);
+                            }
+                        }
+                    });
+                ui.separator();
+                if ui.button(i18n::t("dlg.ok")).clicked() {
+                    close = true;
+                }
+            });
+        if close {
+            open = false;
+        }
+        self.show_context_menu = open;
+    }
+
     fn keymap_window(&mut self, ctx: &egui::Context) {
         if !self.show_keymap {
             return;
@@ -3273,7 +3536,8 @@ impl MacPadApp {
         // is the one the user just scrolled to. Horizontal offset is included:
         // a pane showing column 200 next to one showing column 0 is not
         // synchronised in the sense anyone means.
-        if self.settings.sync_scrolling && self.split.is_split() {
+        if self.split.is_split() && (self.settings.sync_scrolling || self.settings.sync_scrolling_h)
+        {
             let focused = self.split.focused;
             let src = self.split.pane(focused).and_then(|p| p.current());
             let dst = self.split.pane(1 - focused).and_then(|p| p.current());
@@ -3285,9 +3549,18 @@ impl MacPadApp {
                         .map(|v| (v.top_line, v.top_row, v.h_scroll))
                         .unwrap_or((0, 0, 0.0));
                     if let Some(v) = self.views.get_mut(b) {
-                        v.top_line = top;
-                        v.top_row = row;
-                        v.h_scroll = h;
+                        // Notepad++ has separate switches for the two axes. Two
+                        // panes showing the same file at the same row is the
+                        // common want; keeping the columns aligned too is a
+                        // narrower one, and a wide file scrolled to a distant
+                        // column makes the two views fight each other.
+                        if self.settings.sync_scrolling {
+                            v.top_line = top;
+                            v.top_row = row;
+                        }
+                        if self.settings.sync_scrolling_h {
+                            v.h_scroll = h;
+                        }
                     }
                 }
             }
@@ -5512,6 +5785,130 @@ impl MacPadApp {
                 ctx.request_repaint();
             }
             Command::FindNext => self.do_find_next(false),
+            // Notepad++'s Settings / Help / View / Edit items.
+            Command::ValidateShortcuts => {
+                let path = Settings::config_dir().join("shortcuts.toml");
+                self.shortcut_problems = crate::keymap::Keymap::validate(&path);
+                self.show_validate = true;
+                ctx.request_repaint();
+            }
+            Command::CliArguments => {
+                self.show_cmdline = true;
+                ctx.request_repaint();
+            }
+            Command::DebugInfo => {
+                self.show_debug = true;
+                ctx.request_repaint();
+            }
+            Command::BeginEndSelect => {
+                // Notepad++ marks one end of a block, then selects from the mark
+                // to the caret on the second press. The mark is an offset, so
+                // typing between the two presses does not move it.
+                let i = self.active;
+                let Some(doc) = self.docs.get_mut(i) else {
+                    return;
+                };
+                match self.begin_end_mark {
+                    Some(mark) => {
+                        let caret = doc.caret;
+                        doc.anchor = mark;
+                        doc.caret = caret;
+                        self.begin_end_mark = None;
+                        self.status = i18n::t("edit.begin_end_done");
+                    }
+                    None => {
+                        self.begin_end_mark = Some(doc.caret);
+                        self.status = i18n::t("edit.begin_end_set");
+                    }
+                }
+                ctx.request_repaint();
+            }
+            Command::InsertDateTimeCustom => {
+                self.show_datetime_custom = true;
+                ctx.request_repaint();
+            }
+            Command::OpenPluginsDir => {
+                let dir = Settings::config_dir().join("plugins");
+                let _ = std::fs::create_dir_all(&dir);
+                self.status = match std::process::Command::new("explorer").arg(&dir).spawn() {
+                    Ok(_) => i18n::t("plugins.dir_opened"),
+                    Err(e) => i18n::trf("file.shell_failed", &[("e", &e.to_string())]),
+                };
+            }
+            Command::ImportPlugin => {
+                // Copy a .dll the user picks into the plugin dir, then load it.
+                // Importing is a copy, not a load-in-place: a plugin loaded from
+                // Downloads is loaded from Downloads forever, and moving the file
+                // later breaks it with no way to point at the new location.
+                let picked = rfd::FileDialog::new()
+                    .set_title("Import plugin")
+                    .add_filter("Dynamic link library", &["dll"])
+                    .pick_file();
+                let Some(src) = picked else {
+                    return;
+                };
+                let dir = Settings::config_dir().join("plugins");
+                if std::fs::create_dir_all(&dir).is_err() {
+                    self.status = i18n::t("plugins.dir_failed");
+                    return;
+                }
+                let dst = dir.join(
+                    src.file_name()
+                        .unwrap_or(std::ffi::OsStr::new("plugin.dll")),
+                );
+                let copied = std::fs::copy(&src, &dst).is_ok();
+                if !copied {
+                    self.status = i18n::t("plugins.import_failed");
+                    return;
+                }
+                let n = self.plugins.load(&dst).unwrap_or(0);
+                self.status = i18n::trf("plugins.imported", &[("n", &n.to_string())]);
+                ctx.request_repaint();
+            }
+            Command::EditContextMenu => {
+                self.show_context_menu = true;
+                ctx.request_repaint();
+            }
+            Command::ToggleSyncScrollH => {
+                self.settings.sync_scrolling_h = !self.settings.sync_scrolling_h;
+                self.status = i18n::t(if self.settings.sync_scrolling_h {
+                    "view.sync_h_on"
+                } else {
+                    "view.sync_h_off"
+                });
+            }
+            Command::MoveToNewInstance | Command::LoadInNewInstance => {
+                let move_away = matches!(cmd, Command::MoveToNewInstance);
+                let i = self.active;
+                let Some(doc) = self.docs.get(i) else { return };
+                let Some(path) = doc.path.clone() else {
+                    self.status = i18n::t("file.need_saved");
+                    return;
+                };
+                // Hand the file to a new process. "Move" then closes this tab, so
+                // the file is open once; "Load" leaves it open in both, which is
+                // what makes it a comparison.
+                let exe = std::env::current_exe().ok();
+                let launched = exe.map(|e| {
+                    std::process::Command::new(e)
+                        .arg(&path)
+                        .args(["-newInstance"])
+                        .spawn()
+                        .is_ok()
+                });
+                if !launched.unwrap_or(false) {
+                    self.status = i18n::t("file.shell_failed");
+                    return;
+                }
+                if move_away {
+                    self.request_close(i);
+                }
+                self.status = i18n::t(if move_away {
+                    "instance.moved"
+                } else {
+                    "instance.loaded"
+                });
+            }
             Command::VolatileFindNext => self.do_find_next(true),
             Command::VolatileFindPrev => self.do_find_prev(true),
             Command::FindPrev => self.do_find_prev(false),
@@ -6784,6 +7181,13 @@ impl MacPadApp {
                                 cmds,
                                 Command::BeginEndColumnSelect,
                             );
+                            item(
+                                ui,
+                                i18n::t("edit.begin_end_select"),
+                                "",
+                                cmds,
+                                Command::BeginEndSelect,
+                            );
                             ui.separator();
                             item(
                                 ui,
@@ -6845,6 +7249,19 @@ impl MacPadApp {
                                             accel,
                                             cmds,
                                             Command::LineOp(i as u16),
+                                        );
+                                    }
+                                    // Notepad++'s custom date/time opens a dialog,
+                                    // so it is not a line operation and cannot come
+                                    // from that table.
+                                    if group == crate::linecommands::Group::Insert {
+                                        ui.separator();
+                                        item(
+                                            ui,
+                                            i18n::t("datetime.custom"),
+                                            "",
+                                            cmds,
+                                            Command::InsertDateTimeCustom,
                                         );
                                     }
                                     // Notepad++'s "Copy All Filenames" and "Copy
@@ -7593,6 +8010,29 @@ impl MacPadApp {
                             );
                             item(
                                 ui,
+                                i18n::t("view.sync_scroll_h"),
+                                "",
+                                cmds,
+                                Command::ToggleSyncScrollH,
+                            );
+                            ui.separator();
+                            // Notepad++ hands the file to a second process.
+                            item(
+                                ui,
+                                i18n::t("view.move_new_instance"),
+                                "",
+                                cmds,
+                                Command::MoveToNewInstance,
+                            );
+                            item(
+                                ui,
+                                i18n::t("view.load_new_instance"),
+                                "",
+                                cmds,
+                                Command::LoadInNewInstance,
+                            );
+                            item(
+                                ui,
                                 i18n::t("bracket.goto"),
                                 "Ctrl+B",
                                 cmds,
@@ -8329,6 +8769,34 @@ impl MacPadApp {
                             cmds,
                             Command::ImportStyleTheme,
                         );
+                        item(
+                            ui,
+                            i18n::t("validate.title"),
+                            "",
+                            cmds,
+                            Command::ValidateShortcuts,
+                        );
+                        item(
+                            ui,
+                            i18n::t("menu.context_title"),
+                            "",
+                            cmds,
+                            Command::EditContextMenu,
+                        );
+                        item(
+                            ui,
+                            i18n::t("plugins.open_dir"),
+                            "",
+                            cmds,
+                            Command::OpenPluginsDir,
+                        );
+                        item(
+                            ui,
+                            i18n::t("plugins.import"),
+                            "",
+                            cmds,
+                            Command::ImportPlugin,
+                        );
                         item(ui, i18n::t("prefs.menu"), "", cmds, Command::Preferences);
                         item(
                             ui,
@@ -8340,6 +8808,9 @@ impl MacPadApp {
                     });
 
                     ui.menu_button(i18n::t("menu.help"), |ui| {
+                        item(ui, i18n::t("help.cmdline"), "", cmds, Command::CliArguments);
+                        item(ui, i18n::t("help.debug"), "", cmds, Command::DebugInfo);
+                        ui.separator();
                         item(ui, i18n::t("help.about"), "", cmds, Command::About);
                     });
                 });
@@ -9001,6 +9472,11 @@ impl eframe::App for MacPadApp {
         self.sync_function_list();
         self.function_list_panel(ctx);
         self.doc_map_panel(ctx);
+        self.validate_window(ctx);
+        self.cmdline_window(ctx);
+        self.debug_window(ctx);
+        self.datetime_window(ctx);
+        self.context_menu_window(ctx);
         self.search_engine_window(ctx);
         self.doc_list_panel(ctx);
         self.rename_window(ctx);

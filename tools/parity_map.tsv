@@ -2,9 +2,9 @@
 GRAYED	na		Placeholder label for the Recent Window submenu, not a command.
 HELP	na		Root-level placeholder entry, not a command.
 IDM_ABOUT	impl	About	
-IDM_CMDLINEARGUMENTS	gap		A dialog listing the command line arguments MacPad++ accepts. MacPad++ has a CLI, so the reference belongs in the app.
+IDM_CMDLINEARGUMENTS	impl	CliArguments	Closed by the parity audit.
 IDM_CONFUPDATERPROXY	na		MacPad++ has no updater, so there is no proxy to configure.
-IDM_DEBUGINFO	gap		A dialog showing build information and the loaded plugin list. MacPad++ has the plugin half (--plugin-report) but no window.
+IDM_DEBUGINFO	impl	DebugInfo	Closed by the parity audit.
 IDM_FORUM	na		Links to Notepad++'s community site.
 IDM_HOMESWEETHOME	na		Links to Notepad++'s home page.
 IDM_ONLINEDOCUMENT	na		Links to Notepad++'s manual.
@@ -13,7 +13,7 @@ IDM_UPDATE_NPP	na		MacPad++ has no updater.
 IDM_EDIT_AUTOCOMPLETE	impl	FunctionComplete	
 IDM_EDIT_AUTOCOMPLETE_CURRENTFILE	impl	WordComplete	
 IDM_EDIT_AUTOCOMPLETE_PATH	impl	PathComplete	
-IDM_EDIT_BEGINENDSELECT	gap		Begin/End Select for a normal selection. MacPad++ has only the column-mode half.
+IDM_EDIT_BEGINENDSELECT	impl	BeginEndSelect	Closed by the parity audit.
 IDM_EDIT_BEGINENDSELECT_COLUMNMODE	impl	BeginEndColumnSelect	
 IDM_EDIT_BLANKLINEABOVECURRENT	impl	blank_line_above	
 IDM_EDIT_BLANKLINEBELOWCURRENT	impl	blank_line_below	
@@ -42,7 +42,7 @@ IDM_EDIT_FUNCCALLTIP	impl	CallTip
 IDM_EDIT_FUNCCALLTIP_NEXT	impl	CallTipNext	
 IDM_EDIT_FUNCCALLTIP_PREVIOUS	impl	CallTipPrev	
 IDM_EDIT_INS_TAB	impl	Indent	
-IDM_EDIT_INSERT_DATETIME_CUSTOMIZED	gap		Insert date/time in a format the user types, with a preview.
+IDM_EDIT_INSERT_DATETIME_CUSTOMIZED	impl	InsertDateTimeCustom	Closed by the parity audit.
 IDM_EDIT_INSERT_DATETIME_LONG	impl	insert_datetime_long	
 IDM_EDIT_INSERT_DATETIME_SHORT	impl	insert_datetime_short	
 IDM_EDIT_INVERTCASE	impl	invert_case	
@@ -114,7 +114,7 @@ IDM_EDIT_TRIMTRAILING	impl	trim_trailing
 IDM_EDIT_UNDO	impl	Undo	
 IDM_EDIT_UPPERCASE	impl	uppercase	
 IDM_EXECUTE	impl	Run	
-IDM_EXECUTE_VALIDATE_SHORTCUTSXML	gap		Validate the user's shortcut file and report the errors. MacPad++ has the same file format and no checker.
+IDM_EXECUTE_VALIDATE_SHORTCUTSXML	impl	ValidateShortcuts	Closed by the parity audit.
 IDM_FILE_CLOSE	impl	Close	
 IDM_FILE_CLOSEALL	impl	CloseAllDocs	
 IDM_FILE_CLOSEALL_BUT_CURRENT	impl	CloseAllButActive	
@@ -161,7 +161,7 @@ IDM_MACRO_RUNMULTIMACRODLG	impl	RunMultiple
 IDM_MACRO_SAVECURRENTMACRO	impl	SaveMacro	
 IDM_MACRO_STARTRECORDINGMACRO	impl	StartRecording	
 IDM_MACRO_STOPRECORDINGMACRO	impl	StopRecording	
-IDM_SETTING_OPENPLUGINSDIR	gap		Open the plugin folder. MacPad++ loads plugins from its config folder and has no command that opens it.
+IDM_SETTING_OPENPLUGINSDIR	impl	OpenPluginsDir	Closed by the parity audit.
 IDM_SEARCH_FIND	impl	Find	
 IDM_SEARCH_FINDCHARINRANGE	impl	FindCharsInRange	
 IDM_SEARCH_FINDINCREMENT	impl	IncrementalSearch	
@@ -241,15 +241,15 @@ IDM_VIEW_MONITORING	impl	ToggleMonitoring
 IDM_VIEW_POSTIT	impl	PostIt	
 IDM_VIEW_SUMMARY	impl	Summary	
 IDM_VIEW_SWITCHTO_OTHER_VIEW	impl	FocusOtherPane	
-IDM_VIEW_SYNSCROLLH	gap		Synchronise horizontal scrolling between split views. MacPad++ has one sync command covering the vertical axis only.
+IDM_VIEW_SYNSCROLLH	impl	ToggleSyncScrollH	Closed by the parity audit.
 IDM_VIEW_SYNSCROLLV	impl	ToggleSyncScroll	
 IDM_VIEW_UNFOLD_CURRENT	impl	UnfoldLevel	Unfolds the caret's level.
 IDM_VIEW_UNFOLDALL	impl	UnfoldAll	
 IDM_VIEW_WRAP	impl	ToggleWrap	
 IDM_VIEW_CLONE_TO_ANOTHER_VIEW	impl	CloneToOtherView	
 IDM_VIEW_GOTO_ANOTHER_VIEW	impl	MoveToOtherView	
-IDM_VIEW_GOTO_NEW_INSTANCE	gap		Hand the current document to a second process and close it here. MacPad++ has --multi-instance but no command that spawns one.
-IDM_VIEW_LOAD_IN_NEW_INSTANCE	gap		Open the current document in a second process, leaving it here.
+IDM_VIEW_GOTO_NEW_INSTANCE	impl	MoveToNewInstance	Closed by the parity audit.
+IDM_VIEW_LOAD_IN_NEW_INSTANCE	impl	LoadInNewInstance	Closed by the parity audit.
 IDM_VIEW_IN_CHROME	impl	ViewInBrowser	Upstream names each browser; MacPad++ opens the file in the system default.
 IDM_VIEW_IN_EDGE	impl	ViewInBrowser	
 IDM_VIEW_IN_FIREFOX	impl	ViewInBrowser	
@@ -324,10 +324,10 @@ IDM_SYSTRAYPOPUP_NEW_AND_PASTE	impl_ui	tray_tick	Tray menu action: new document 
 IDM_SYSTRAYPOPUP_NEWDOC	impl	New	
 IDM_SYSTRAYPOPUP_OPENFILE	impl	Open	
 IDM_LANGSTYLE_CONFIG_DLG	impl	StyleConfigurator	
-IDM_SETTING_EDITCONTEXTMENU	gap		Edit the right-click context menu entries.
+IDM_SETTING_EDITCONTEXTMENU	impl	EditContextMenu	Closed by the parity audit.
 IDM_SETTING_PREFERENCE	impl	Preferences	
 IDM_SETTING_SHORTCUT_MAPPER	impl_ui	keymap_window	The Shortcut Mapper dialog exists and opens from Settings (menu.shortcut_mapper -> show_keymap -> keymap_window). An earlier pass called it missing because the feature is wired inline in the menu and so names no Command; the label check in verify_parity.ps1 caught the misclassification.
-IDM_SETTING_IMPORTPLUGIN	gap		Install a plugin from a file.
+IDM_SETTING_IMPORTPLUGIN	impl	ImportPlugin	Closed by the parity audit.
 IDM_SETTING_IMPORTSTYLETHEMES	impl	ImportStyleTheme	
 IDM_TOOL_MD5_GENERATE	impl	HashGenerate	The three entries per algorithm map to the hash dialog's own three actions.
 IDM_TOOL_MD5_GENERATEFROMFILE	impl	HashFileClipboard	

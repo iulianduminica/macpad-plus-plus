@@ -95,7 +95,9 @@ pub struct EditorOptions {
     pub show_unicode_eol: bool,
     /// Notepad++'s View > Text Direction: right-to-left layout.
     pub rtl: bool,
-    /// Tint the bracket that matches the one at the caret.
+    /// Which items the right-click menu shows, from Settings > Edit Context Menu.`n    pub context_menu: crate::contextmenu::Enabled,`n    /// Tint the bracket that matches the one at the caret.
+    /// Which items the right-click menu shows, from the Edit Context Menu settings.
+    pub context_menu: crate::contextmenu::Enabled,
     pub match_brackets: bool,
 }
 
@@ -114,7 +116,8 @@ impl Default for EditorOptions {
             show_control: false,
             show_unicode_eol: false,
             rtl: false,
-            match_brackets: true,
+            context_menu: crate::contextmenu::Enabled::default(),
+            match_brackets: false,
         }
     }
 }
@@ -581,70 +584,57 @@ pub struct Metrics {
 /// is on the text, so it carries the operations people reach for mid-edit — the
 /// clipboard, the line operations, Find — and not the whole menu bar. Items that
 /// cannot apply right now are shown **disabled rather than hidden**, so the menu
-/// does not change shape under the cursor.
+/// Notepad++'s right-click menu over the editor.
+///
+/// The point of a context menu is to be reachable with one hand while the other
+/// is on the text, so it carries the operations people reach for mid-edit - the
+/// clipboard, the line operations, Find - and not the whole menu bar. Items that
+/// cannot apply right now are shown **disabled rather than hidden**, so the menu
+/// does not change shape under the cursor. Items the user turned off in Settings
+/// Menu, Edit Context Menu, are hidden, which is a different case: those are not
+/// something the user expects to find.
 fn editor_context_menu(
     ui: &mut egui::Ui,
     doc: &macpad_core::document::Document,
     cmds: &mut Vec<crate::commands::Command>,
+    enabled: &crate::contextmenu::Enabled,
 ) {
     use crate::commands::Command;
     use crate::i18n;
     let has_selection = doc.selection().is_some_and(|r| r.start != r.end);
     let editable = !doc.read_only;
-    let mut row = |ui: &mut egui::Ui, label: String, enabled: bool, cmd: Command| {
-        let b = ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(label)));
+    let mut row = |ui: &mut egui::Ui, label: String, on: bool, cmd: Command| {
+        let b = ui.add_enabled(on, egui::Button::new(egui::RichText::new(label)));
         if b.clicked() {
             cmds.push(cmd);
             ui.close();
         }
     };
-    row(
-        ui,
-        i18n::t("edit.cut"),
-        has_selection && editable,
-        Command::Cut,
-    );
-    row(ui, i18n::t("edit.copy"), has_selection, Command::Copy);
-    row(ui, i18n::t("edit.paste"), editable, Command::Paste);
-    ui.separator();
-    row(ui, i18n::t("edit.select_all"), true, Command::SelectAll);
-    ui.separator();
-    row(
-        ui,
-        i18n::t("edit.duplicate_line"),
-        editable,
-        Command::DuplicateLine,
-    );
-    row(
-        ui,
-        i18n::t("edit.delete_line"),
-        editable,
-        Command::DeleteLine,
-    );
-    row(ui, i18n::t("edit.move_up"), editable, Command::MoveLineUp);
-    row(
-        ui,
-        i18n::t("edit.move_down"),
-        editable,
-        Command::MoveLineDown,
-    );
-    ui.separator();
-    row(
-        ui,
-        i18n::t("column.begin_end"),
-        true,
-        Command::BeginEndColumnSelect,
-    );
-    ui.separator();
-    row(ui, i18n::t("find.title"), true, Command::Find);
-    row(ui, i18n::t("replace.title"), true, Command::Replace);
-    ui.separator();
-    row(
-        ui,
-        i18n::t("clip.menu"),
-        editable,
-        Command::ShowClipboardHistory,
-    );
+    // The items come from a table so the user can turn them off. A separator
+    // belongs to a group, not to a position: it is emitted before the first
+    // *visible* item of that group, so hiding an item leaves no stray line and
+    // hiding a whole group leaves no line at the bottom of the menu.
+    let mut first = true;
+    for it in crate::contextmenu::ITEMS {
+        if !enabled.is_enabled(it.id, it.default) {
+            continue;
+        }
+        if it.group_start && !first {
+            ui.separator();
+        }
+        first = false;
+        let usable = match it.cmd {
+            Command::Cut => has_selection && editable,
+            Command::Copy => has_selection,
+            Command::Paste
+            | Command::DuplicateLine
+            | Command::DeleteLine
+            | Command::MoveLineUp
+            | Command::MoveLineDown => editable,
+            _ => true,
+        };
+        row(ui, i18n::t(it.label), usable, it.cmd);
+    }
 }
 
 /// Editing happens here; anything that needs the application (files, dialogs,
@@ -685,7 +675,7 @@ pub fn show(
 
     let (rect, resp) = ui.allocate_at_least(avail, Sense::click_and_drag());
     // Notepad++'s right-click menu over the text.
-    resp.context_menu(|ui| editor_context_menu(ui, doc, cmds));
+    resp.context_menu(|ui| editor_context_menu(ui, doc, cmds, &opts.context_menu));
     if !rect.is_positive() {
         return;
     }

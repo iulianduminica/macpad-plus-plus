@@ -1,0 +1,31 @@
+validate.title	Vérifier les raccourcis
+validate.clean	Aucun problème trouvé.
+validate.count	{n} problème{n?s} trouvé{n?s}.
+help.cmdline	Arguments de ligne de commande
+help.debug	Informations de débogage
+debug.version	Version
+debug.executable	Exécutable
+debug.config	Dossier des paramètres
+debug.plugins	Dossier des plugins
+debug.shortcuts	Fichier des raccourcis
+debug.theme	Thème
+debug.language	Langue
+debug.open_docs	Documents ouverts
+debug.plugins_loaded	Plugins chargés
+datetime.custom	Insérer date/heure (personnalisé)
+datetime.hint	Motif strftime. Écrivez un slash littéral \/.
+datetime.preview	Aperçu :
+datetime.invalid	Ce motif n'est pas valide.
+datetime.inserted	{n} inséré.
+menu.context_title	Éditer le menu contextuel
+menu.context_hint	Choisissez les éléments affichés par le menu contextuel de l'éditeur.
+edit.begin_end_set	Début de sélection marqué. Appuyez à nouveau pour sélectionner jusqu'au curseur.
+edit.begin_end_done	Sélection du marqueur au curseur.
+plugins.dir_opened	Dossier des plugins ouvert.
+plugins.dir_failed	Impossible de créer le dossier des plugins.
+plugins.import_failed	Impossible de copier le plugin.
+plugins.imported	Plugin importé : {n} commande{n?s}.
+view.sync_h_on	Défilement horizontal synchronisé.
+view.sync_h_off	Défilement horizontal non synchronisé.
+instance.moved	Fichier déplacé vers une nouvelle instance.
+instance.loaded	Fichier chargé dans une nouvelle instance.

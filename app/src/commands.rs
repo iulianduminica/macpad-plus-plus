@@ -291,6 +291,29 @@ pub enum Command {
     /// Files result list from the keyboard, and focus the results window itself.
     /// Notepad++'s Volatile Find Next / Previous: search without writing the term
     /// to the history, so a transient search does not replace the user's query.
+    // Notepad++'s remaining Settings, Help, View and Edit items.
+    /// Settings > Shortcut Mapper > Validate: report what is wrong with the
+    /// shortcuts file, which the loader deliberately does not do at startup.
+    ValidateShortcuts,
+    /// Help > Command Line Arguments: the switches the editor accepts.
+    CliArguments,
+    /// Help > Debug Info: what the build is and where its state lives.
+    DebugInfo,
+    /// Edit > Begin/End Select: mark one end of a block, then the other.
+    BeginEndSelect,
+    /// Search > Mark... > Insert Date/Time with a format the user chose.
+    InsertDateTimeCustom,
+    /// Settings > Open Plugin Dir.
+    OpenPluginsDir,
+    /// Plugin > Import plugin(s): copy a .dll into the plugin dir and load it.
+    ImportPlugin,
+    /// Edit > Context Menu: edit the right-click menu's commands.
+    EditContextMenu,
+    /// View > Synchronize Scrolling > Horizontal.
+    ToggleSyncScrollH,
+    /// View > Move to New Instance / Load in New Instance.
+    MoveToNewInstance,
+    LoadInNewInstance,
     VolatileFindNext,
     VolatileFindPrev,
     GotoNextFound,
@@ -558,6 +581,17 @@ impl fmt::Display for Command {
             Self::SelectInBetween => "Select All In-between {} [] or ()",
             Self::RedactSelection => "Redact Selection",
             Self::SearchOnInternet => "Search on Internet",
+            Self::ValidateShortcuts => "Validate Shortcuts...",
+            Self::CliArguments => "Command Line Arguments...",
+            Self::DebugInfo => "Debug Info...",
+            Self::BeginEndSelect => "Begin/End Select",
+            Self::InsertDateTimeCustom => "Insert Date/Time (Customized)...",
+            Self::OpenPluginsDir => "Open Plugin Dir",
+            Self::ImportPlugin => "Import plugin(s)...",
+            Self::EditContextMenu => "Edit Context Menu...",
+            Self::ToggleSyncScrollH => "Synchronize Scrolling Horizontally",
+            Self::MoveToNewInstance => "Move to New Instance",
+            Self::LoadInNewInstance => "Load in New Instance",
             Self::VolatileFindNext => "Volatile Find Next",
             Self::VolatileFindPrev => "Volatile Find Previous",
             Self::GotoNextFound => "Goto Next Found",

@@ -92,6 +92,13 @@ pub struct Settings {
     /// focused one. Off by default, because two files side by side usually show
     /// two different places.
     pub sync_scrolling: bool,
+    /// Notepad++'s Synchronize Scrolling has separate switches for the vertical
+    /// and horizontal axes; ours did not.
+    pub sync_scrolling_h: bool,
+    /// Notepad++'s Settings > Edit Context Menu: which items the editor's
+    /// right-click menu shows.
+    #[serde(default)]
+    pub context_menu: crate::contextmenu::Enabled,
     pub theme: Theme,
     /// The syntax theme by name; empty means follow the UI's dark/light.
     pub syntax_theme: String,
@@ -125,6 +132,8 @@ impl Default for Settings {
             indent_guides: true,
             wrap_symbol: false,
             search_engine: "https://www.google.com/search?q=".to_string(),
+            sync_scrolling_h: false,
+            context_menu: crate::contextmenu::Enabled::default(),
             show_eol: false,
             show_space_tab: false,
             show_control: false,

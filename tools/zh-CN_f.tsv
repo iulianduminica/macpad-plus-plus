@@ -1,0 +1,31 @@
+validate.title	验证快捷键
+validate.clean	未发现问题。
+validate.count	发现 {n} 个问题。
+help.cmdline	命令行参数
+help.debug	调试信息
+debug.version	版本
+debug.executable	可执行文件
+debug.config	设置文件夹
+debug.plugins	插件文件夹
+debug.shortcuts	快捷键文件
+debug.theme	主题
+debug.language	语言
+debug.open_docs	打开的文档
+debug.plugins_loaded	已加载插件
+datetime.custom	插入日期/时间（自定义）
+datetime.hint	strftime 格式。字面斜杠请写为 \/。
+datetime.preview	预览：
+datetime.invalid	该格式无效。
+datetime.inserted	已插入 {n}。
+menu.context_title	编辑右键菜单
+menu.context_hint	选择编辑器右键菜单显示哪些项目。
+edit.begin_end_set	已标记选择起点。再次按下可选择到光标处。
+edit.begin_end_done	已从标记选择到光标处。
+plugins.dir_opened	已打开插件文件夹。
+plugins.dir_failed	无法创建插件文件夹。
+plugins.import_failed	无法复制插件。
+plugins.imported	已导入插件：{n} 个命令。
+view.sync_h_on	已启用水平滚动同步。
+view.sync_h_off	已关闭水平滚动同步。
+instance.moved	已将文件移动到新的实例。
+instance.loaded	已在新实例中加载文件。
