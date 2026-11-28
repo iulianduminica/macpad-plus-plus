@@ -1384,7 +1384,20 @@ pub fn show(
                 } else {
                     Color32::from_rgb(r.fg[0], r.fg[1], r.fg[2])
                 };
-                job.append(&text, 0.0, TextFormat::simple(font_id.clone(), color));
+                // A style can name its own font, the Style Configurator's font
+                // and size columns. Inheriting the editor's monospace is the
+                // common case, so the name is only consulted when it is set.
+                let run_font = if r.font_size > 0 || !r.font_name().is_empty() {
+                    let fam = r.font_name();
+                    if fam.is_empty() {
+                        FontId::monospace(f32::from(r.font_size))
+                    } else {
+                        FontId::new(f32::from(r.font_size), egui::FontFamily::Name(fam.into()))
+                    }
+                } else {
+                    font_id.clone()
+                };
+                job.append(&text, 0.0, TextFormat::simple(run_font, color));
             }
         } else {
             let text: String = chars[sc..ec].iter().collect();

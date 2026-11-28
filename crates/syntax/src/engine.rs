@@ -19,6 +19,13 @@ use syntect::highlighting::{Color, FontStyle, Style, StyleModifier, Theme, Theme
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 
 /// A run of characters sharing one style. Offsets are characters, not bytes.
+///
+/// The font is carried as a fixed-size name and a size, not a `String`: the
+/// struct is `Copy`, and a run is built for every styled span of every visible
+/// line, so an allocation per run is a per-frame cost the editor cannot pay.
+/// The name is empty when the style inherits the editor's font, which is the
+/// common case - Notepad++'s Style Configurator sets a font per style only when
+/// the user types one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StyleRun {
     pub start: usize,
@@ -28,6 +35,10 @@ pub struct StyleRun {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// The font family's name, NUL-padded; empty means inherit.
+    pub font: [u8; 24],
+    /// The font size in points; 0 means inherit.
+    pub font_size: u8,
 }
 
 impl StyleRun {
@@ -39,12 +50,39 @@ impl StyleRun {
             bold: false,
             italic: false,
             underline: false,
+            font: [0; 24],
+            font_size: 0,
         }
+    }
+
+    /// The font name as a `&str`, stopping at the first NUL.
+    pub fn font_name(&self) -> &str {
+        let n = self
+            .font
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(self.font.len());
+        std::str::from_utf8(&self.font[..n]).unwrap_or("")
+    }
+
+    /// Set the font from a name. A name longer than the field is truncated at a
+    /// character boundary, and an empty name means inherit.
+    pub fn with_font(mut self, name: &str, size: u8) -> Self {
+        self.font = [0; 24];
+        for (n, b) in name.as_bytes().iter().enumerate().take(24) {
+            self.font[n] = *b;
+        }
+        self.font_size = size;
+        self
     }
 }
 
 /// One named theme style, as the Style Configurator edits it. A `None` colour
 /// means the style inherits the theme's base colour.
+///
+/// The font is a fixed-size name and a size, not a `String`, for the same reason
+/// `StyleRun` does it that way: the struct is `Copy`, and an empty name with a
+/// zero size means inherit the editor's font.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StyleSpec {
     pub fg: Option<[u8; 3]>,
@@ -52,6 +90,32 @@ pub struct StyleSpec {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// The font family's name, NUL-padded; empty means inherit.
+    pub font: [u8; 24],
+    /// The font size in points; 0 means inherit.
+    pub font_size: u8,
+}
+
+impl StyleSpec {
+    /// The font name as a `&str`, stopping at the first NUL.
+    pub fn font_name(&self) -> &str {
+        let n = self
+            .font
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(self.font.len());
+        std::str::from_utf8(&self.font[..n]).unwrap_or("")
+    }
+
+    /// Set the font from a name. A name longer than the field is truncated, and
+    /// an empty name with a zero size means inherit.
+    pub fn set_font(&mut self, name: &str, size: u8) {
+        self.font = [0; 24];
+        for (n, b) in name.as_bytes().iter().enumerate().take(24) {
+            self.font[n] = *b;
+        }
+        self.font_size = size;
+    }
 }
 
 /// A theme rule, listed by the Style Configurator. `scope` is the selector the
@@ -107,6 +171,8 @@ fn spec_of(m: &StyleModifier) -> StyleSpec {
         bold: f.contains(FontStyle::BOLD),
         italic: f.contains(FontStyle::ITALIC),
         underline: f.contains(FontStyle::UNDERLINE),
+        font: [0; 24],
+        font_size: 0,
     }
 }
 
@@ -603,6 +669,8 @@ fn highlight_one(
             bold: style.font_style.contains(FontStyle::BOLD),
             italic: style.font_style.contains(FontStyle::ITALIC),
             underline: style.font_style.contains(FontStyle::UNDERLINE),
+            font: [0; 24],
+            font_size: 0,
         });
         col += w;
     }
@@ -682,6 +750,8 @@ fn lexilla_style(lexer: &str, text: &str, plain: [u8; 3]) -> Option<Vec<Vec<Styl
                 fg,
                 bold: false,
                 italic: false,
+                font: [0; 24],
+                font_size: 0,
                 underline: false,
             });
             col += 1;
@@ -930,6 +1000,8 @@ mod tests {
             bold: true,
             italic: false,
             underline: true,
+            font: [0; 24],
+            font_size: 0,
         };
         assert!(e.set_style(i, spec));
         assert_eq!(e.style_of(i), Some(spec));

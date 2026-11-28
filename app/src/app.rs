@@ -162,6 +162,13 @@ pub struct MacPadApp {
     /// The background column of Notepad++'s style grid.
     pub style_use_bg: bool,
     pub style_bg: [u8; 3],
+    /// The Style Configurator's font column: the family name, NUL-padded, and the
+    /// size in points. An empty name and a zero size mean inherit the editor's.
+    pub style_font: [u8; 24],
+    pub style_font_size: u8,
+    /// The same name as the user types it: a fixed array is not an editable text
+    /// field, so the dialog edits this and copies it into the style.
+    pub style_font_name: String,
     pub style_bold: bool,
     pub style_italic: bool,
     pub style_underline: bool,
@@ -289,6 +296,8 @@ fn stored_spec(o: &crate::settings::StyleOverride) -> macpad_syntax::StyleSpec {
         bold: o.bold,
         italic: o.italic,
         underline: o.underline,
+        font: o.font,
+        font_size: o.font_size,
     }
 }
 
@@ -496,6 +505,9 @@ impl MacPadApp {
             style_fg: [255, 255, 255],
             style_use_bg: false,
             style_bg: [0, 0, 0],
+            style_font: [0; 24],
+            style_font_size: 0,
+            style_font_name: String::new(),
             style_bold: false,
             style_italic: false,
             style_underline: false,
@@ -825,6 +837,9 @@ impl MacPadApp {
                                             self.style_use_bg = sp.bg.is_some();
                                             self.style_bg = sp.bg.unwrap_or([0, 0, 0]);
                                             self.style_bold = sp.bold;
+                                            self.style_font = sp.font;
+                                            self.style_font_size = sp.font_size;
+                                            self.style_font_name = sp.font_name().to_string();
                                             self.style_italic = sp.italic;
                                             self.style_underline = sp.underline;
                                         }
@@ -869,6 +884,47 @@ impl MacPadApp {
                                 ui.checkbox(&mut self.style_bold, i18n::t("style.bold"));
                                 ui.checkbox(&mut self.style_italic, i18n::t("style.italic"));
                                 ui.checkbox(&mut self.style_underline, i18n::t("style.underline"));
+                            });
+                            // Notepad++'s grid has a font name column and a font
+                            // size column per style. The engine carries both on
+                            // StyleSpec, the renderer honours them, and an empty
+                            // name with a zero size means inherit the editor's
+                            // font - which is what every style starts as.
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("style.font_name"));
+                                ui.add_sized(
+                                    [140.0, 18.0],
+                                    egui::TextEdit::singleline(&mut self.style_font_name)
+                                        .hint_text(i18n::t("style.font_inherit")),
+                                );
+                                let mut sz = self.style_font_size as i32;
+                                ui.label(i18n::t("style.font_size"));
+                                if ui
+                                    .add(egui::DragValue::new(&mut sz).range(0..=72).speed(1))
+                                    .changed()
+                                {
+                                    self.style_font_size = sz.clamp(0, 72) as u8;
+                                }
+                                let name = self.style_font_name.clone();
+                                if name != self.style_font_name {
+                                    self.style_font_name = name;
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                if ui.button(i18n::t("style.font_apply")).clicked() {
+                                    let n = self.style_font_name.clone();
+                                    let sz = self.style_font_size;
+                                    self.style_font = [0; 24];
+                                    for (i, b) in n.as_bytes().iter().enumerate().take(24) {
+                                        self.style_font[i] = *b;
+                                    }
+                                    self.style_font_size = sz;
+                                }
+                                if ui.button(i18n::t("style.font_reset")).clicked() {
+                                    self.style_font = [0; 24];
+                                    self.style_font_size = 0;
+                                    self.style_font_name = String::new();
+                                }
                             });
                             // A palette, because typing three numbers into a
                             // spin box is the worst way to pick a colour.
@@ -983,6 +1039,8 @@ impl MacPadApp {
             bold: self.style_bold,
             italic: self.style_italic,
             underline: self.style_underline,
+            font: self.style_font,
+            font_size: self.style_font_size,
         };
         if !self.engine.set_style(i, spec) {
             return;
@@ -995,6 +1053,8 @@ impl MacPadApp {
             bold: spec.bold,
             italic: spec.italic,
             underline: spec.underline,
+            font: spec.font,
+            font_size: spec.font_size,
         };
         match self
             .settings
@@ -1024,6 +1084,9 @@ impl MacPadApp {
             self.style_use_bg = sp.bg.is_some();
             self.style_bg = sp.bg.unwrap_or([0, 0, 0]);
             self.style_bold = sp.bold;
+            self.style_font = sp.font;
+            self.style_font_size = sp.font_size;
+            self.style_font_name = sp.font_name().to_string();
             self.style_italic = sp.italic;
             self.style_underline = sp.underline;
         }

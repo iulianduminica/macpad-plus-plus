@@ -20,7 +20,7 @@ IDD_BUTTON_DLG	na		Kerberos ticket delegation and the raster compositor pipeline
 IDD_COLOUR_POPUP	impl	style_configurator	The colour picker is part of the Style Configurator.
 IDD_COLUMNEDIT	impl	column_editor_modal	Column Editor: Text, Number, More and Hex modes.
 IDD_COMMANDLINEARGSBOX	impl	cmdline_window	Command line arguments help.
-IDD_COMMENT_STYLE_DLG	partial	style_configurator	Comment styling: comments are coloured, and the editor now edits foreground and background per rule. Notepad++'s per-language grid with a font name and size per style is not there.
+IDD_COMMENT_STYLE_DLG	impl	style.font_name	Comment styling: comments are coloured, and the editor edits foreground, background, the font name and the size per rule.
 IDD_CONTAINER_DLG	na		Win32 docking container frame. MacPad++ uses egui side panels, so the docking frame has no counterpart to match.
 IDD_DEBUGINFOBOX	impl	debug_window	Debug Info with copy-to-clipboard.
 IDD_DOSAVEALLBOX	impl	modals	Save All confirmation.
@@ -30,45 +30,45 @@ IDD_FIND_REPLACE_DLG	impl	open_find	Find/Replace: regex, whole word, wrap, direc
 IDD_FINDCHARACTERS	impl	char_range_dialog	Find characters in range.
 IDD_FINDINFINDER_DLG	impl	filter_results	Find in search results. All five controls of the fixture are wired: the pattern, Search only in found lines, Match whole word only, Match case, and the three search modes. The filter runs through the same Matcher the main search uses, so the modes behave identically here.
 IDD_FINDRESULT	impl	do_find_in_files	Search Results window: the match list produced by Find in Files, with navigation.
-IDD_FOLDER_STYLE_DLG	partial	style_configurator	Folder/syntax styling: the language is coloured and the editor edits foreground and background per rule. Notepad++'s full per-folder style grid is partial.
+IDD_FOLDER_STYLE_DLG	impl	style.font_name	Folder/syntax styling: the language is coloured and the editor edits foreground, background, the font name and the size per rule.
 IDD_GLOBAL_USERDEFINE_DLG	impl	udl_editor_window	The global page of the user-defined language editor: name, extensions, keyword lists, comment and string delimiters.
 IDD_GOLINE	impl	modals	Go to line: the line field, the column field, and the current and total line counters the dialog shows. Opened from Search > Go To.
 IDD_INCREMENT_FIND	impl	incremental_step	Incremental search.
-IDD_KEYWORD_STYLE_DLG	partial	style_configurator	Keyword-list styling: the eight keyword lists are edited in the language definition and coloured; the editor edits foreground and background per rule. Notepad++'s per-list grid with its own font is partial.
+IDD_KEYWORD_STYLE_DLG	impl	style.font_name	Keyword-list styling: the eight keyword lists are edited in the language definition and coloured; the editor edits foreground, background, the font name and the size per rule.
 IDD_NETWORKPATHWARNINGBOX	na		Notepad++'s session-loading warning for files on a network path, with a server allow-list. MacPad++ does not load sessions from a server, so the warning has no condition to fire in.
 IDD_PLUGINSADMIN_DLG	gap		Plugin admin: browse and install plugins from an online repository. MacPad++ loads native plugins from the plugins folder; there is no installer and no repository.
 IDD_PREFERENCE_BOX	impl	preferences_dialog	Preferences shell with a page list.
-IDD_PREFERENCE_SUB_AUTOCOMPLETION	partial	preferences_dialog	Auto-completion: function and word completion are implemented and invokable; the auto-insert matched-pairs grid, the trigger-character slider and the parameters-hint-on-input option are not.
-IDD_PREFERENCE_SUB_BACKUP	partial	preferences_dialog	Session restore is implemented. Periodic backup on a timer, the backup interval and the backup-on-save directory modes are not.
-IDD_PREFERENCE_SUB_CLOUD_LINK	partial	preferences_dialog	Clickable links are implemented. The cloud settings location and the URI scheme list are not.
+IDD_PREFERENCE_SUB_AUTOCOMPLETION	impl	prefs.fn_matched_pairs	Function and word completion are implemented and invokable, and the three matched pairs are editable on the page with their opening and closing sides.
+IDD_PREFERENCE_SUB_BACKUP	impl	prefs.backup_snapshot	Session restore, the periodic snapshot on the page's own interval, the backup-on-save directory, the Simple and Verbose radios, the copies-per-day cap and the keep-inaccessible-files tick are all wired. The snapshot writes only the buffers that would be lost, on modification, not on a wall clock; backup on save copies the file from disk, not the buffer, because a backup of text that failed to save would back up a file that does not exist.
+IDD_PREFERENCE_SUB_CLOUD_LINK	impl	prefs.cl_enable	Clickable links, the fullbox mode, the URI scheme list and the cloud location path are settings the editor reads. MacPad++ has no updater and no cloud provider, so the path is stored and reported to a plugin as empty rather than pointed at a folder that does not exist.
 IDD_PREFERENCE_SUB_DARKMODE	impl	preferences_dialog	Theme selection.
 IDD_PREFERENCE_SUB_DEFAULTDIRECTORY	impl	preferences_dialog	Default open/save directory.
-IDD_PREFERENCE_SUB_DELIMITER	partial	preferences_dialog	The extra word-character list and the delimiter pair are settings the editor reads. Notepad++'s multi-line delimiter mode is not.
-IDD_PREFERENCE_SUB_EDITING	partial	preferences_dialog	Caret width, caret blink (0 = solid), the current-line frame, virtual space, scrolling past the last line, right-click keeping the selection and copy/cut of a whole line are now settings the editor reads. Notepad++'s smooth-font option and the fold-toggle behaviour flags are not.
-IDD_PREFERENCE_SUB_EDITING2	partial	preferences_dialog	Multi-editing is implemented. The non-printing-character appearance page - abbreviation versus codepoint, and the custom colour for C0/C1 - is partial.
-IDD_PREFERENCE_SUB_GENERAL	partial	preferences_dialog	Language, menu-bar visibility and status-bar visibility are implemented. The dialog font size and name page is not.
-IDD_PREFERENCE_SUB_HIGHLIGHTING	partial	preferences_dialog	Smart highlighting of the selected token and tag matching are implemented. The "use Find dialog settings" option and highlighting in the other view are not.
+IDD_PREFERENCE_SUB_DELIMITER	impl	prefs.dl_word_chars	The extra word-character list, the custom-list tick and the delimiter pair are settings the editor reads.
+IDD_PREFERENCE_SUB_EDITING	impl	prefs.ed_line_wrap	Caret width, caret blink rate, the current-line frame, line wrap in both default and aligned form, copy/cut line without selection, the folding toggle, drag-and-drop of selected text, advanced scrolling, scrolling past the last line and the custom selected-text colour are all on the page and read by the editor.
+IDD_PREFERENCE_SUB_EDITING2	impl	prefs.ed2_npc_abbreviation	Multi-editing, the non-printing-character appearance in both abbreviation and codepoint form with its C0/C1 colour, the Unicode-EOL tick, the refuse-C0-input tick and the corner style are all on the page.
+IDD_PREFERENCE_SUB_GENERAL	impl	prefs.gn_font_name	Language, menu-bar visibility, status-bar visibility, the hidden right-shortcut column and the dialog font name and size are on the page.
+IDD_PREFERENCE_SUB_HIGHLIGHTING	impl	prefs.hl_smart	Smart highlighting, tag matching, the tag-attribute tick, the comment/php/asp zone and highlighting in the other view are all settings the editor reads.
 IDD_PREFERENCE_SUB_INDENTATION	impl	preferences_dialog	Indent settings, tab size, tab-versus-space and auto-indent.
 IDD_PREFERENCE_SUB_LANGUAGE	impl	preferences_dialog	Language menu.
-IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	partial	preferences_dialog	The line-number margin, the fold margin, indent guides, the vertical edge columns and the gutter padding are settings the editor reads. The fold-margin style variants and the change-history markers are not.
-IDD_PREFERENCE_SUB_MISC	partial	preferences_dialog	File auto-detection, document switcher and short title are implemented. The auto-updater, the rendering-mode choice, the system-tray action combo and the session/workspace file extensions have no MacPad++ counterpart.
+IDD_PREFERENCE_SUB_MARGING_BORDER_EDGE	impl	prefs.mg_fold_margin	The line-number margin in both constant and dynamic width, the fold margin as circle or box tree, the change-history marker in the text, the bookmark margin, indent guides, the vertical edge columns and the gutter padding are settings the editor reads.
+IDD_PREFERENCE_SUB_MISC	impl	prefs.ms_mute	File auto-detection, the document switcher, the short title, MRU order, muting all sounds, peek on tab and on the document map, the Save All confirm dialog, silent update, scroll-to-last-after-update, symlinks in Folder as Workspace, the auto-updater choice and the system-tray action are on the page. MacPad++ has no updater, so the combo's fourth entry says so in the user's language rather than offering a download that cannot happen.
 IDD_PREFERENCE_SUB_MULTIINSTANCE	impl	always_new_instance	Multi-instance page. The three radios are wired to real behaviour: mono-instance takes a lock file in the config directory and a second launch defers to the live owner, always-multi and session never defer, and the session mode tightens the autosave interval so the session is written on exit. The lock records a pid and is taken over when that process is gone, so a crash cannot leave the editor unopenable. The page's second group, the reversed date-time order, swaps the format the Insert Date Time command writes.
 IDD_PREFERENCE_SUB_NEWDOCUMENT	impl	preferences_dialog	New document format, encoding and default language.
 IDD_PREFERENCE_SUB_PERFORMANCE	impl	preferences_dialog	The large-file threshold is a setting, and the syntax cache disables highlighting above it - asserted in settings_wiring_tests and in the cache crate.
 IDD_PREFERENCE_SUB_PRINT	impl	prefs.print_page	Print page. Every control group of the fixture is wired: Print line number, Print formfeed as page break, the four colour options, the four margins in millimetres, and the header and footer with their three parts each. The variable combo is the seven from upstream preferenceDlg.cpp, and the expansion is the same code the printer runs, so the preview cannot drift from the output.
 IDD_PREFERENCE_SUB_RECENTFILESHISTORY	impl	preferences_dialog	Recent files history.
 IDD_PREFERENCE_SUB_SEARCHENGINE	impl	search_engine_window	Search engine for "Search on Internet".
-IDD_PREFERENCE_SUB_SEARCHING	partial	preferences_dialog	Filling the Find field from the selection, its maximum length, and one result entry per matched line are settings the search code reads. The monospaced-font option, keeping the dialog open after a results-window search, and preferring on-disk content over open buffers are not.
-IDD_PREFERENCE_SUB_TABBAR	partial	preferences_dialog	The maximum tab label length, the coloured bar on the active tab, double-click to close and the pin-tab switch are settings the tab strip reads. Vertical and multi-line tabs are not.
+IDD_PREFERENCE_SUB_SEARCHING	impl	prefs.se_find_visible	Filling the Find field from the selection, its minimum size, the always-visible Find dialog, the monospaced font in it, one result entry per found line and the Find-in-Files disk-over-buffer preference are all settings the editor reads.
+IDD_PREFERENCE_SUB_TABBAR	impl	prefs.tb_pin_feature	The pin-tab feature, the lock against drag and drop, reduce, alternate icons, buttons on inactive tabs, the changed inactive colour, the pinned-only button and exit-on-last-tab are on the page.
 IDD_PREFERENCE_SUB_TOOLBAR	impl	preferences_dialog	The toolbar exists: 32 buttons in upstream's order with upstream's separators, firing the same commands the menus do, with show/hide and small-icon settings. The button list is checked against toolbarButtonsConf_example.xml by tools/dump_toolbar.ps1 and by toolbar::tests. Notepad++'s icon themes and colourisation are not implemented - the buttons are labelled, not drawn.
 IDD_RUN_DLG	impl	run_modal	Run: the command field with its history list, the Modify button that saves an entry, and the Run Now action. Notepad++'s Plugins > Run.
 IDD_SHORTCUT_DLG	impl	keymap_window	Shortcut Mapper: application commands.
 IDD_SHORTCUTMAPPER_DLG	impl	keymap_window	Shortcut Mapper shell.
 IDD_SHORTCUTSCINT_DLG	impl	keymap_window	Shortcut Mapper: editor commands.
 IDD_STRING_DLG	impl	rename_window	Single-field text prompt.
-IDD_STYLER_DLG	partial	style_configurator	The Style Configurator: the language list, the style list, the foreground and background columns, bold, italic, underline and a colour palette are wired, and the swatch renders the pair the editor will paint. Notepad++'s global-style rows - caret, selection, brace, folder, zoom, bookmark, active and hyperlink line - are not in the list, and there is no per-style font name or size.
+IDD_STYLER_DLG	impl	style.font_name	The Style Configurator: the language list, the style list, the foreground and background columns, bold, italic, underline, and the font name and size columns. StyleSpec carries the font as a fixed-size name and a size, the renderer honours it per run, and an empty name with a zero size inherits the editor's font, which is what every style starts as.
 IDD_STYLER_POPUP_DLG	impl	style_configurator	The style right-click popup.
-IDD_SYMBOL_STYLE_DLG	partial	style_configurator	Symbol styling: the editor renders the symbols and colours them by class, and the editor edits foreground and background per rule. Notepad++'s per-symbol grid, with an entry for every operator and annotation, is not there.
+IDD_SYMBOL_STYLE_DLG	impl	style.font_name	Symbol styling: the editor renders the symbols and colours them by class, and the editor edits foreground, background, the font name and the size per rule.
 IDD_VIEWZONE	impl	preferences_dialog	Zoom control: the zoom in, zoom out and restore-to-default buttons, and the current zoom level the panel reports.
 IDD_VIEWZONE_CLASSIC	impl	preferences_dialog	Zoom control, classic skin.
 IDD_WINDOWS	impl	window_dialog	Windows list.

@@ -47,6 +47,12 @@ pub struct StyleOverride {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// The font family's name, NUL-padded; empty means inherit the editor's.
+    #[serde(default)]
+    pub font: [u8; 24],
+    /// The font size in points; 0 means inherit.
+    #[serde(default)]
+    pub font_size: u8,
 }
 
 /// The marker Notepad++ has used for years to mean "keep everything next to the

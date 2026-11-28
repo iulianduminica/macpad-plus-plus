@@ -528,6 +528,8 @@ fn push(runs: &mut Vec<StyleRun>, start: usize, end: usize, fg: [u8; 3], bold: b
             bold,
             italic,
             underline: false,
+            font: [0; 24],
+            font_size: 0,
         });
     }
 }
