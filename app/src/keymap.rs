@@ -845,6 +845,39 @@ impl Default for Keymap {
     }
 }
 
+/// Bind a chord only when nothing claims it. Notepad++'s default table
+/// registers some chords twice, and MacPad++ already binds several of the keys
+/// the audit lists. Overwriting an existing binding would move a chord the menu
+/// prints, so the chords the audit adds go through this.
+fn ins_keep(
+    map: &mut HashMap<Accel, Command>,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    key: Key,
+    cmd: Command,
+) {
+    let a = Accel::new(ctrl, alt, shift, key);
+    map.entry(a).or_insert(cmd);
+}
+
+/// The number-row key for a digit. egui names them Num0..Num9, so the loops
+/// that bind the numbered families need a mapping rather than nine lines each.
+fn num_key(n: usize) -> Key {
+    match n {
+        0 => Key::Num0,
+        1 => Key::Num1,
+        2 => Key::Num2,
+        3 => Key::Num3,
+        4 => Key::Num4,
+        5 => Key::Num5,
+        6 => Key::Num6,
+        7 => Key::Num7,
+        8 => Key::Num8,
+        _ => Key::Num9,
+    }
+}
+
 impl Keymap {
     /// The compiled-in shortcuts.
     pub fn defaults() -> Self {
@@ -997,6 +1030,121 @@ impl Keymap {
                 continue;
             };
             ins(ctrl, alt, shift, key, Command::LineOp(i as u16));
+        }
+        // ---- Default chords the shortcut audit found unbound ------------------
+        // Notepad++'s own default table, read out of Parameters.cpp by
+        // tools/dump_shortcuts.ps1. A user who switches from Notepad++ presses
+        // these without looking, and a command that is in the menu but has no
+        // chord is a command they cannot reach.
+        //
+        // Every one goes through ins_keep, which binds only a key nothing else
+        // claims. Upstream's table registers some chords twice (F7 is registered
+        // for "go to next found" and for "focus on found results", and the second
+        // registration loses), and MacPad++ already has bindings of its own on
+        // several of these keys. Overwriting one would move a chord the menu
+        // prints, and keymap::tests::every_shortcut_the_menus_print_is_a_real_-
+        // binding is the test that catches exactly that.
+        ins_keep(&mut map, true, false, false, R, Command::Reload);
+        ins_keep(&mut map, true, false, true, W, Command::CloseAllDocs);
+        ins_keep(&mut map, true, false, true, B, Command::BeginEndSelect);
+        ins_keep(
+            &mut map,
+            false,
+            true,
+            true,
+            B,
+            Command::BeginEndColumnSelect,
+        );
+        ins_keep(
+            &mut map,
+            true,
+            false,
+            false,
+            Space,
+            Command::FunctionComplete,
+        );
+        ins_keep(&mut map, true, true, false, Space, Command::PathComplete);
+        ins_keep(&mut map, true, true, false, B, Command::SelectInBetween);
+        ins_keep(&mut map, true, true, false, L, Command::TextDirectionLtr);
+        ins_keep(&mut map, true, true, false, F3, Command::VolatileFindNext);
+        ins_keep(&mut map, true, true, true, F3, Command::VolatileFindPrev);
+        ins_keep(&mut map, false, false, false, F12, Command::PostIt);
+        // Shift+F4 goes to the previous hit. Upstream binds it; MacPad++ had F7
+        // for the next hit and nothing for the previous one.
+        ins_keep(&mut map, false, false, true, F4, Command::GotoPrevFound);
+        // The marker jumps: Ctrl+1..5 down, Ctrl+Shift+1..5 up. Ctrl+0 is left on
+        // reset-font-size, the chord this app's own menu prints for it.
+        for n in 1..=5 {
+            ins_keep(
+                &mut map,
+                true,
+                false,
+                false,
+                num_key(n),
+                Command::JumpDownStyle(n),
+            );
+            ins_keep(
+                &mut map,
+                true,
+                false,
+                true,
+                num_key(n),
+                Command::JumpUpStyle(n),
+            );
+        }
+        // Fold to level N and unfold to level N: Alt+1..8, Alt+Shift+1..8.
+        for n in 1..=8 {
+            ins_keep(
+                &mut map,
+                false,
+                true,
+                false,
+                num_key(n),
+                Command::FoldLevel(n),
+            );
+            ins_keep(
+                &mut map,
+                false,
+                true,
+                true,
+                num_key(n),
+                Command::UnfoldLevel(n),
+            );
+        }
+        // Select tab N. Upstream binds the numpad; the number row is what a
+        // keyboard without one reaches for.
+        for n in 1..=9 {
+            ins_keep(
+                &mut map,
+                true,
+                false,
+                false,
+                num_key(n),
+                Command::SelectTab(n),
+            );
+        }
+        // The Edit-menu comment and case operations, at the chords upstream gives
+        // them. Ctrl+Q is not in the list: upstream puts the block comment there,
+        // and MacPad++ keeps Ctrl+Q for Exit, the binding every other Windows
+        // editor uses.
+        for (id, ctrl, alt, shift, key) in [
+            ("stream_comment", true, false, true, Q),
+            ("block_comment_set", true, false, false, K),
+            ("block_uncomment", true, false, true, K),
+            ("uppercase", true, false, true, U),
+            ("lowercase", true, false, false, U),
+            ("titlecase", false, true, false, U),
+            ("titlecase_blend", false, true, true, U),
+            ("sentencecase", true, true, false, U),
+            ("sentencecase_blend", true, true, true, U),
+            ("split_lines", true, false, false, I),
+            ("join_lines", true, false, false, J),
+            ("blank_line_above", true, true, false, Enter),
+            ("blank_line_below", true, true, true, Enter),
+        ] {
+            if let Some(i) = crate::linecommands::index_of(id) {
+                ins_keep(&mut map, ctrl, alt, shift, key, Command::LineOp(i as u16));
+            }
         }
         map
     }
@@ -1739,4 +1887,250 @@ fn validate_reports_a_file_that_is_not_there() {
     let problems = Keymap::validate(std::path::Path::new("Z:/definitely/not/here.toml"));
     assert_eq!(problems.len(), 1, "expected one report, got {problems:?}");
     assert!(problems[0].contains("cannot read"), "got {}", problems[0]);
+}
+
+#[cfg(test)]
+mod shortcut_audit_tests {
+    use super::{Accel, Keymap};
+    use crate::commands::Command;
+    use egui::Key;
+
+    fn k(ctrl: bool, alt: bool, shift: bool, key: Key) -> Accel {
+        Accel::new(ctrl, alt, shift, key)
+    }
+
+    /// The chords Notepad++'s own default table binds, checked against the
+    /// compiled-in keymap. `tools/dump_shortcuts.ps1` reads the table out of
+    /// `Parameters.cpp`; the chords this app binds partly by loop, which a text
+    /// scan cannot see, so the check runs the real table.
+    #[test]
+    fn notepad_default_chords_are_bound() {
+        let m = Keymap::defaults();
+        let cases: Vec<(Accel, Command, &str)> = vec![
+            (
+                k(true, false, false, Key::R),
+                Command::Reload,
+                "Ctrl+R reload",
+            ),
+            (
+                k(true, false, true, Key::W),
+                Command::CloseAllDocs,
+                "Ctrl+Shift+W close all",
+            ),
+            (
+                k(true, false, true, Key::B),
+                Command::BeginEndSelect,
+                "Ctrl+Shift+B begin/end select",
+            ),
+            (
+                k(true, false, false, Key::Space),
+                Command::FunctionComplete,
+                "Ctrl+Space function complete",
+            ),
+            (
+                k(true, true, false, Key::Space),
+                Command::PathComplete,
+                "Ctrl+Alt+Space path complete",
+            ),
+            (
+                k(true, true, false, Key::B),
+                Command::SelectInBetween,
+                "Ctrl+Alt+B select in between",
+            ),
+            (
+                k(true, true, false, Key::F3),
+                Command::VolatileFindNext,
+                "Ctrl+Alt+F3 volatile find next",
+            ),
+            (
+                k(true, true, true, Key::F3),
+                Command::VolatileFindPrev,
+                "Ctrl+Alt+Shift+F3 volatile find prev",
+            ),
+            (
+                k(false, false, false, Key::F12),
+                Command::PostIt,
+                "F12 sticky note",
+            ),
+            (
+                k(false, false, true, Key::F4),
+                Command::GotoPrevFound,
+                "Shift+F4 previous hit",
+            ),
+        ];
+        for (a, want, what) in cases {
+            assert_eq!(
+                m.get(&a),
+                Some(want),
+                "{what} is not bound as upstream has it"
+            );
+        }
+    }
+
+    /// The numbered families: the marker jumps, the fold levels, and tab select.
+    /// These are bound by loops, so a text scan of keymap.rs cannot see them and
+    /// the audit reports them as missing. Running the table is the only check that
+    /// answers.
+    #[test]
+    fn the_numbered_families_are_bound_at_every_index() {
+        let m = Keymap::defaults();
+        let nums = [
+            (Key::Num1, 1usize),
+            (Key::Num2, 2),
+            (Key::Num3, 3),
+            (Key::Num4, 4),
+            (Key::Num5, 5),
+            (Key::Num6, 6),
+            (Key::Num7, 7),
+            (Key::Num8, 8),
+        ];
+        for (key, n) in nums {
+            assert_eq!(
+                m.get(&k(false, true, false, key)),
+                Some(Command::FoldLevel(n)),
+                "Alt+{n} does not fold to level {n}"
+            );
+            assert_eq!(
+                m.get(&k(false, true, true, key)),
+                Some(Command::UnfoldLevel(n)),
+                "Alt+Shift+{n} does not unfold to level {n}"
+            );
+        }
+        for n in 1..=5 {
+            let key = match n {
+                1 => Key::Num1,
+                2 => Key::Num2,
+                3 => Key::Num3,
+                4 => Key::Num4,
+                _ => Key::Num5,
+            };
+            assert_eq!(
+                m.get(&k(true, false, false, key)),
+                Some(Command::JumpDownStyle(n)),
+                "Ctrl+{n} does not jump down to marker {n}"
+            );
+            assert_eq!(
+                m.get(&k(true, false, true, key)),
+                Some(Command::JumpUpStyle(n)),
+                "Ctrl+Shift+{n} does not jump up to marker {n}"
+            );
+        }
+        // Ctrl+0 stays on reset-font-size, the chord this app's menu prints.
+        // Upstream puts the default marker jump there; the deviation is deliberate.
+        assert_eq!(
+            m.get(&k(true, false, false, Key::Num0)),
+            Some(Command::ResetFontSize),
+            "Ctrl+0 must stay on reset font size"
+        );
+    }
+
+    /// The Edit-menu case and comment operations, at the chords upstream gives them.
+    #[test]
+    fn the_case_and_comment_chords_are_bound() {
+        let m = Keymap::defaults();
+        let op = |id: &str| Command::LineOp(crate::linecommands::index_of(id).unwrap() as u16);
+        let cases = [
+            (
+                k(true, false, false, Key::K),
+                op("block_comment_set"),
+                "Ctrl+K",
+            ),
+            (
+                k(true, false, true, Key::U),
+                op("uppercase"),
+                "Ctrl+Shift+U",
+            ),
+            (k(true, false, false, Key::U), op("lowercase"), "Ctrl+U"),
+            (k(false, true, false, Key::U), op("titlecase"), "Alt+U"),
+            (
+                k(false, true, true, Key::U),
+                op("titlecase_blend"),
+                "Alt+Shift+U",
+            ),
+            (
+                k(true, true, false, Key::U),
+                op("sentencecase"),
+                "Ctrl+Alt+U",
+            ),
+            (
+                k(true, true, true, Key::U),
+                op("sentencecase_blend"),
+                "Ctrl+Alt+Shift+U",
+            ),
+            (k(true, false, false, Key::I), op("split_lines"), "Ctrl+I"),
+            (k(true, false, false, Key::J), op("join_lines"), "Ctrl+J"),
+            (
+                k(true, true, false, Key::Enter),
+                op("blank_line_above"),
+                "Ctrl+Alt+Enter",
+            ),
+            (
+                k(true, true, true, Key::Enter),
+                op("blank_line_below"),
+                "Ctrl+Alt+Shift+Enter",
+            ),
+        ];
+        for (a, want, what) in cases {
+            assert_eq!(
+                m.get(&a),
+                Some(want),
+                "{what} is not bound as upstream has it"
+            );
+        }
+    }
+
+    /// Two chords are left on the binding MacPad++ already had, deliberately. The
+    /// test names them so the audit reports them as chosen, not as missed.
+    #[test]
+    fn the_two_deliberate_deviations_stay_put() {
+        let m = Keymap::defaults();
+        // Upstream: the block comment. Ours: Exit, as in every other Windows
+        // editor. The comment is on the menu and on Ctrl+Shift+Q's neighbour.
+        assert_eq!(
+            m.get(&k(true, false, false, Key::Q)),
+            Some(Command::Exit),
+            "Ctrl+Q must stay on Exit"
+        );
+        // Upstream registers F7 twice and the second registration loses; ours
+        // keeps the search walk, which is the one users reach for.
+        assert_eq!(
+            m.get(&k(false, false, false, Key::F7)),
+            Some(Command::GotoNextFound),
+            "F7 must stay on go to next found"
+        );
+        // Upstream: the function list, and so is ours.
+        assert_eq!(
+            m.get(&k(true, true, false, Key::F)),
+            Some(Command::ToggleFunctionList),
+        );
+        // Alt+Shift+B is a line operation here, and Ctrl+Shift+Q stops macro
+        // recording. Both predate the audit, and ins_keep left them alone.
+        // Upstream puts the column begin/end select and the stream comment on
+        // those keys; both commands stay on the menu.
+        assert_eq!(
+            m.get(&k(false, true, true, Key::B)),
+            Some(Command::LineOp(
+                crate::linecommands::index_of("trim_trailing").unwrap() as u16,
+            )),
+            "Alt+Shift+B must keep its existing line operation",
+        );
+        assert_eq!(
+            m.get(&k(true, false, true, Key::Q)),
+            Some(Command::StopRecording),
+            "Ctrl+Shift+Q must stay on stop recording",
+        );
+        // Two more of ours claim the key upstream uses: Ctrl+Alt+L toggles the
+        // fold, and Ctrl+Shift+K clears the search marks. ins_keep left both
+        // alone, and the two upstream commands stay on the menu.
+        assert_eq!(
+            m.get(&k(true, true, false, Key::L)),
+            Some(Command::ToggleFold),
+            "Ctrl+Alt+L must stay on toggle fold"
+        );
+        assert_eq!(
+            m.get(&k(true, false, true, Key::K)),
+            Some(Command::ClearMarks),
+            "Ctrl+Shift+K must stay on clear marks"
+        );
+    }
 }

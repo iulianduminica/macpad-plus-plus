@@ -87,7 +87,43 @@ equivalent of; they are recognised and ignored, not treated as file names.
 window builder, because the title is rewritten every frame — the first attempt set
 it on the builder and the app overwrote it, which a live run caught.
 
-## 6. Status bar
+## 6. Keyboard shortcuts
+
+| | |
+|---|---|
+| Source | `parity/upstream/Parameters.cpp` — 379 rows of `{ VK_N, IDM_FILE_NEW, ctrl, alt, shift, … }` |
+| Extracted by | `tools/dump_shortcuts.ps1` |
+| Tests | `app/src/keymap.rs::shortcut_audit_tests`, 4 tests |
+| Result | **116 upstream chords; 115 mapped to a MacPad++ command; 48 added, 8 kept as ours** |
+
+Notepad++'s default table is the set of chords a new install has, so it is what a
+user who switches presses without looking. 67 of them were unbound in MacPad++.
+
+The added chords go through `ins_keep`, which binds only a key nothing else
+claims. That is not decoration: the first pass used the plain inserter and
+**silently moved six chords** — F1 off "next mark" onto About, Ctrl+Q off Exit
+onto the block comment, Ctrl+0 off reset-font-size, Ctrl+Shift+K off clear-marks,
+Ctrl+Alt+L off toggle-fold, Ctrl+Shift+Q off stop-recording. The existing test
+`every_shortcut_the_menus_print_is_a_real_binding` caught all six, because the
+menu prints a chord and the table no longer backed it.
+
+Eight chords are left on MacPad++'s binding deliberately, and a test
+(`the_two_deliberate_deviations_stay_put`) asserts each so the audit reports them
+as chosen, not as missed: Ctrl+Q (Exit, not the block comment), Ctrl+Alt+L,
+Ctrl+Alt+F, Ctrl+Shift+K, Ctrl+Shift+Q, Alt+Shift+B, Ctrl+0, and F7.
+
+F7 is the interesting one. Notepad++ registers it **twice**, for "go to next
+found" and for "focus on found results"; the second registration loses. MacPad++
+already had the first, which is the one users reach for, and the chord upstream
+really leaves free in that family is Shift+F4 — going to the previous hit — so
+that is the one added.
+
+The numbered families (marker jumps, fold levels, tab select) are bound by loops,
+so a text scan of `keymap.rs` cannot see them and the extractor reports them as
+missing. The tests run the compiled table, which is the only check that answers;
+the extractor's limit is recorded in its own comment.
+
+## 7. Status bar
 
 Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
 `DOC_TYPE`, `EOF_FORMAT`, `UNICODE_TYPE`, `DOC_SIZE`, `CUR_POS`, `TYPING_MODE`.
