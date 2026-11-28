@@ -35,6 +35,8 @@ pub struct TabStyle {
 pub struct MacPadApp {
     /// Notepad++'s Always on Top.
     pub always_on_top: bool,
+    /// The tab whose right-click menu is open, and the point to open it at.
+    pub tab_menu_anchor: Option<(usize, egui::Pos2)>,
     /// `-fullReadOnly`: the read-only flag is set and the user cannot clear it.
     /// `-fullReadOnlySavingForbidden` goes further and refuses the save itself.
     pub full_read_only: bool,
@@ -223,8 +225,6 @@ pub struct MacPadApp {
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
     pub begin_end_mark: Option<usize>,
-    /// The tab the user right-clicked, and where the menu opens.
-    pub tab_menu_anchor: Option<(usize, egui::Pos2)>,
     /// Notepad++'s "Define your language...": the editor writes
     /// userDefineLang.xml, which is the file `load_udls` reads.
     pub udl_editor: bool,
@@ -395,6 +395,7 @@ impl MacPadApp {
         };
         let mut app = Self {
             always_on_top: cli.always_on_top,
+            tab_menu_anchor: None,
             full_read_only: false,
             read_only_saving_forbidden: false,
             full_screen: false,
@@ -518,7 +519,6 @@ impl MacPadApp {
             datetime_format: "%Y-%m-%d %H:%M:%S".to_string(),
             show_context_menu: false,
             begin_end_mark: None,
-            tab_menu_anchor: None,
             udl_editor: false,
             udl_name: String::new(),
             udl_extensions: String::new(),
@@ -4019,12 +4019,11 @@ impl MacPadApp {
                 self.new_doc();
             }
             // A right-clicked tab arms the context menu, which opens after the
-            // panes are drawn so the strip does not clip it.
-            if let Some((doc, at)) = out.context {
-                self.tab_menu_anchor = Some((doc, at));
-            }
             if let Some(c) = out.tab_cmd.take() {
                 cmds.push(c);
+            }
+            if let Some((d, at)) = out.tab_menu.take() {
+                self.tab_menu_anchor = Some((d, at));
             }
         }
         // The document being edited follows the focused pane.
@@ -4237,6 +4236,39 @@ impl MacPadApp {
     /// anything painted after the widgets lands on top of them. Painting first is
     /// the only way the fill sits behind the text, which is what lets the tab
     /// colour stay readable.
+    /// Notepad++'s tab right-click menu, in a popup anchored at the tab.
+    ///
+    /// The rows come from `tabmenu::ROWS`, which is checked against Notepad++'s
+    /// shipped `tabContextMenu_example.xml`. Every row fires the command the menu
+    /// bar fires, so there is no second dispatch to keep in step.
+    ///
+    /// egui's own `context_menu` machinery is not used: neither the tab Button's
+    /// response nor a second interaction over the same rect ever reported the
+    /// right-click, which a status-bar probe proved on screen. The click is read
+    /// from the input state and the menu is drawn here, in a window that the tab
+    /// strip cannot clip.
+    fn tab_menu(&mut self, ctx: &egui::Context, cmds: &mut Vec<Command>) {
+        let Some((doc, at)) = self.tab_menu_anchor else {
+            return;
+        };
+        let mut picked: Option<Command> = None;
+        egui::Window::new("tab_menu")
+            .id(egui::Id::new("tab_ctx_menu"))
+            .anchor(egui::Align2::LEFT_TOP, [at.x, at.y + 24.0])
+            .frame(egui::Frame::new().fill(ctx.style().visuals.widgets.noninteractive.bg_fill))
+            .fixed_size([240.0, 0.0])
+            .title_bar(false)
+            .movable(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                Self::tab_context_menu(ui, doc, &mut picked);
+            });
+        self.tab_menu_anchor = None;
+        if let Some(c) = picked {
+            cmds.push(c);
+        }
+    }
+
     /// Notepad++'s tab right-click menu, drawn by egui's own `context_menu` machinery
     /// - the same path the editor's context menu uses.
     ///
@@ -4366,13 +4398,23 @@ impl MacPadApp {
                 // Notepad++'s tab right-click menu: 35 items in 6 submenus, listed
                 // in tabContextMenu_example.xml.
                 //
-                // `context_menu` on the Button's own response never opened - the
-                // strip lives in a TopBottomPanel and the panel takes the
-                // right-click first. A second, explicit interaction over the tab's
-                // rect, with its own id, is what works. Found by screenshot: every
-                // unit test passed with the menu unreachable.
-                let tab_hit =
-                    ui.interact(rect, egui::Id::new(("tab_ctx", *doc)), egui::Sense::click());
+                // Neither `secondary_clicked()` nor `context_menu()` on the tab's
+                // own response ever fired - not on the Button, and not on a second
+                // `ui.interact` over the same rect. A probe in the status bar said
+                // `None` on every right-click, while the editor's menu, built the
+                // same way, opened every time. The strip is drawn inside the pane
+                // and the editor below it claims the pointer.
+                //
+                // So the click is read from the input state directly: the pointer
+                // position against the tab's rect. That is the one source nothing
+                // else competes with.
+                let over_tab = ui.input(|i| {
+                    i.pointer.secondary_clicked()
+                        && i.pointer.hover_pos().is_some_and(|p| rect.contains(p))
+                });
+                if over_tab {
+                    out.tab_menu = Some((*doc, rect.min));
+                }
                 // Notepad++'s "Double click to close document". The first click
                 // selects, which is what a user expects from a single click, so
                 // the close happens on top of the select rather than instead.
@@ -4383,16 +4425,8 @@ impl MacPadApp {
                     } else {
                         name.clone()
                     };
-                    // `context_menu` wants a `FnMut`, so the command list cannot be
-                    // moved into a closure built once per tab. The pick lands in
-                    // `out` and is drained by the caller.
-                    let slot = *doc;
-                    let picked = &mut out.tab_cmd;
                     body.on_hover_text(tip)
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    tab_hit.context_menu(move |ui| {
-                        Self::tab_context_menu(ui, slot, picked);
-                    });
                 }
                 if body_clicked {
                     out.select = Some(*doc);
@@ -9671,16 +9705,10 @@ impl MacPadApp {
                     // frame, and materialising the document to count it would
                     // copy the whole file each time.
                     ui.label(human_size(doc.disk_size.unwrap_or(doc.len() as u64)));
-                    ui.separator();
                     if doc.read_only {
                         ui.label(i18n::t("status.read_only"));
                         ui.separator();
                     }
-                    ui.label(format!(
-                        "ANCHOR {:?}",
-                        self.tab_menu_anchor
-                            .map(|(d, at)| (d, at.x as i32, at.y as i32))
-                    ));
                     ui.label(if doc.is_modified() {
                         i18n::t("status.modified")
                     } else {
@@ -10104,6 +10132,10 @@ impl eframe::App for MacPadApp {
         self.rename_window(ctx);
         self.window_dialog(ctx);
         self.editor_panes(ctx, &mut cmds);
+        // The tab menu is armed by a right-click inside the panes, so it opens
+        // after them: before, it reads last frame's anchor and appears one frame
+        // late, which is invisible.
+        self.tab_menu(ctx, &mut cmds);
         // The three Project Panels are drawn before the editor, so they take the
         // side space the panes then share.
         for w in 0..3 {
@@ -10184,10 +10216,10 @@ struct PaneOutcome {
     clicked: bool,
     select: Option<usize>,
     close: Option<usize>,
-    /// The tab the user right-clicked, and where, for the context menu.
-    context: Option<(usize, egui::Pos2)>,
     /// The command a tab's context menu fired, drained by the caller.
     tab_cmd: Option<Command>,
+    /// The tab whose right-click menu is open, and where to put it.
+    tab_menu: Option<(usize, egui::Pos2)>,
     new: bool,
 }
 
@@ -10199,8 +10231,8 @@ impl PaneOutcome {
             clicked: false,
             select: None,
             close: None,
-            context: None,
             tab_cmd: None,
+            tab_menu: None,
             new: false,
         }
     }

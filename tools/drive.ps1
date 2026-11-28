@@ -134,6 +134,15 @@ function Click-At([int]$x, [int]$y) {
 # Right button: MOUSEEVENTF_RIGHTDOWN 0x08, RIGHTUP 0x10. This is how the
 # editor's context menu is driven.
 function Right-Click-At([int]$x, [int]$y) {
+    # The pointer has to be *seen* at the target before the button goes down.
+    # egui reports the click position from pointer motion, and a warp-and-click
+    # in one step gives it a click with no position at all - which is why a
+    # right-click on a tab never reached the app. Two steps, with a pause, so
+    # the motion lands in an earlier frame than the press.
+    [Win32.Drive]::SetCursorPos($rect.L + $x, $rect.T + $y) | Out-Null
+    Start-Sleep -Milliseconds 250
+    [Win32.Drive]::SetCursorPos($rect.L + $x + 1, $rect.T + $y) | Out-Null
+    Start-Sleep -Milliseconds 120
     [Win32.Drive]::SetCursorPos($rect.L + $x, $rect.T + $y) | Out-Null
     Start-Sleep -Milliseconds 120
     [Win32.Drive]::mouse_event(0x08, 0, 0, 0, 0)   # right down
