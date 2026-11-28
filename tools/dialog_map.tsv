@@ -16,7 +16,7 @@
 # verify_dialogs.ps1 rejects a row whose name is neither, so a claim cannot point
 # at a window that was never written.
 IDD_ABOUTBOX	impl	modals	About window: version, licence, links.
-IDD_BUTTON_DLG	na		Restore-button helper for a minimized Win32 docked panel. MacPad++ panels are egui side panels with no Win32 restore button, so there is nothing here to match.
+IDD_BUTTON_DLG	na		Kerberos ticket delegation and the raster compositor pipeline
 IDD_COLOUR_POPUP	impl	style_configurator	The colour picker is part of the Style Configurator.
 IDD_COLUMNEDIT	impl	column_editor_modal	Column Editor: Text, Number, More and Hex modes.
 IDD_COMMANDLINEARGSBOX	impl	cmdline_window	Command line arguments help.
@@ -32,7 +32,7 @@ IDD_FINDINFINDER_DLG	impl	filter_results	Find in search results. All five contro
 IDD_FINDRESULT	impl	do_find_in_files	Search Results window: the match list produced by Find in Files, with navigation.
 IDD_FOLDER_STYLE_DLG	partial	style_configurator	Folder/syntax styling: the language is coloured and editable; Notepad++'s full per-folder style grid is partial.
 IDD_GLOBAL_USERDEFINE_DLG	impl	udl_editor_window	The global page of the user-defined language editor: name, extensions, keyword lists, comment and string delimiters.
-IDD_GOLINE	impl	modals	Go to line.
+IDD_GOLINE	impl	modals	Go to line: the line field, the column field, and the current and total line counters the dialog shows. Opened from Search > Go To.
 IDD_INCREMENT_FIND	impl	incremental_step	Incremental search.
 IDD_KEYWORD_STYLE_DLG	partial	style_configurator	Keyword-list styling: keyword lists are coloured and editable; Notepad++'s eight-list grid with per-list font and colour is partial.
 IDD_NETWORKPATHWARNINGBOX	na		Notepad++'s session-loading warning for files on a network path, with a server allow-list. MacPad++ does not load sessions from a server, so the warning has no condition to fire in.
@@ -61,7 +61,7 @@ IDD_PREFERENCE_SUB_SEARCHENGINE	impl	search_engine_window	Search engine for "Sea
 IDD_PREFERENCE_SUB_SEARCHING	partial	preferences_dialog	Filling the Find field from the selection, its maximum length, and one result entry per matched line are settings the search code reads. The monospaced-font option, keeping the dialog open after a results-window search, and preferring on-disk content over open buffers are not.
 IDD_PREFERENCE_SUB_TABBAR	partial	preferences_dialog	The maximum tab label length, the coloured bar on the active tab, double-click to close and the pin-tab switch are settings the tab strip reads. Vertical and multi-line tabs are not.
 IDD_PREFERENCE_SUB_TOOLBAR	impl	preferences_dialog	The toolbar exists: 32 buttons in upstream's order with upstream's separators, firing the same commands the menus do, with show/hide and small-icon settings. The button list is checked against toolbarButtonsConf_example.xml by tools/dump_toolbar.ps1 and by toolbar::tests. Notepad++'s icon themes and colourisation are not implemented - the buttons are labelled, not drawn.
-IDD_RUN_DLG	impl	run_modal	Run.
+IDD_RUN_DLG	impl	run_modal	Run: the command field with its history list, the Modify button that saves an entry, and the Run Now action. Notepad++'s Plugins > Run.
 IDD_SHORTCUT_DLG	impl	keymap_window	Shortcut Mapper: application commands.
 IDD_SHORTCUTMAPPER_DLG	impl	keymap_window	Shortcut Mapper shell.
 IDD_SHORTCUTSCINT_DLG	impl	keymap_window	Shortcut Mapper: editor commands.
@@ -69,6 +69,6 @@ IDD_STRING_DLG	impl	rename_window	Single-field text prompt.
 IDD_STYLER_DLG	partial	style_configurator	The Style Configurator: the language list, the style list and colour editing are implemented. Notepad++'s full global-style grid - caret, selection, brace, folder, zoom, bookmark, active/hyperlink line, and per-style font, bold, italic, underline, stroke and font quality - is partial.
 IDD_STYLER_POPUP_DLG	impl	style_configurator	The style right-click popup.
 IDD_SYMBOL_STYLE_DLG	partial	style_configurator	Symbol styling: the editor renders the symbols and colours them by class. Notepad++'s per-symbol colour grid, with an entry for every operator and annotation, is not.
-IDD_VIEWZONE	impl	preferences_dialog	Zoom control.
+IDD_VIEWZONE	impl	preferences_dialog	Zoom control: the zoom in, zoom out and restore-to-default buttons, and the current zoom level the panel reports.
 IDD_VIEWZONE_CLASSIC	impl	preferences_dialog	Zoom control, classic skin.
 IDD_WINDOWS	impl	window_dialog	Windows list.

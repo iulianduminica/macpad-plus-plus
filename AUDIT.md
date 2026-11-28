@@ -181,6 +181,39 @@ selection, and INS/OVR with click-to-toggle — plus read-only and modified stat
   dialog map claimed a toolbar that did not exist, and the verifier accepted it.
   Treat a `partial` note as a claim to re-check, not as a checked fact.
 
+## The prose verifier — `tools/verify_prose.ps1`
+
+The name verifier checks that a claimed function exists. It cannot check that the
+note beside it is true, and that gap is not hypothetical: a row in the first
+revision of the dialog map claimed "Toolbar visibility and icon size" for a
+dialog, naming a function that existed, and MacPad++ had no toolbar at all. The
+name check passed.
+
+So the notes are now read. Each row's note is split into its substantive words,
+and every word is joined to two bodies of evidence: the controls that dialog
+actually has, taken from the vendored resource scripts through
+`tools/dialog_inventory.tsv` (built from `dump_dialogs.ps1`, so the two tools
+cannot disagree about what a dialog contains), and MacPad++'s own source. A row
+where fewer than half the words are grounded fails the run.
+
+**51 rows carry claims; all 51 pass.** The gate was tested by injection, not by
+reading the code: a note reading "Kerberos ticket delegation and the raster
+compositor pipeline" was written into a real row, and the verifier reported
+`0 of 6 note words are grounded` and exited 1. Restoring the row returns it to
+clean.
+
+Two things the test exposed in the verifier itself, both real:
+
+- The word-count variable was named `$hit`, the same name the outer loop used for
+  the row index. Every row reported as the injected row, and the gate never
+  fired. Renamed to `$grounded`.
+- The first injection targeted a row classified `na`, which the tool skips by
+  design — an `na` row makes no claim, so it has nothing to ground. The test was
+  passing on a row it never checked.
+
+The heuristic is allowed to be noisy; a false alarm costs a look. What it must
+never be is silent.
+
 ## Reproducing
 
 ```powershell
