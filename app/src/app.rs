@@ -192,6 +192,15 @@ pub struct MacPadApp {
     pub plugin_dark_icons: Vec<String>,
     /// A `-pluginMessage=` string, delivered to the plugins once at startup.
     pub plugin_startup_message: String,
+    /// The Plugins Admin dialog: the list of installed plugins, the search
+    /// box, and the log line. Notepad++'s dialog is the same shape; the
+    /// difference is the repository, which MacPad++ has none of, so the
+    /// Install and Update buttons report that in the log rather than
+    /// pretending to have a list to install from.
+    pub show_plugins_admin: bool,
+    pub plugin_admin_search: String,
+    pub plugin_admin_log: Vec<String>,
+    pub plugin_admin_row: usize,
     /// True when the launch used `-notepadStyleCmdline`.
     pub notepad_style: bool,
     /// Split view: which documents sit in which pane.
@@ -530,6 +539,10 @@ impl MacPadApp {
             print_variable_next: 0,
             plugin_dark_icons: Vec::new(),
             plugin_startup_message: String::new(),
+            show_plugins_admin: false,
+            plugin_admin_search: String::new(),
+            plugin_admin_log: Vec::new(),
+            plugin_admin_row: 0,
             notepad_style: false,
             split: Split::default(),
             tray: None,
@@ -4167,6 +4180,102 @@ impl MacPadApp {
     /// appear in the menu, and then do nothing. Finding that out by clicking is a
     /// bad experience, and the import table says it before the DLL is ever loaded.
     /// This screen is the reason the reader exists.
+    /// Notepad++'s Plugins Admin, as far as it can exist without a
+    /// repository. The dialog is the same shape: a plugin list, a search
+    /// box that walks the list, a read-only log, the list version and the
+    /// repository line. What MacPad++ cannot do is install, update,
+    /// activate or remove against a server it does not have, so those
+    /// four buttons write the reason into the log. A button that silently
+    /// does nothing is the failure this avoids.
+    fn plugins_admin_dialog(&mut self, ctx: &egui::Context) {
+        if !self.show_plugins_admin {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new(i18n::t("plugins.admin_title"))
+            .id(egui::Id::new("plugins_admin"))
+            .open(&mut open)
+            .default_width(500.0)
+            .show(ctx, |ui| {
+                let q = self.plugin_admin_search.to_lowercase();
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("plugins.admin_search"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.plugin_admin_search)
+                            .desired_width(150.0),
+                    );
+                    if ui.button(i18n::t("plugins.admin_next")).clicked() {
+                        self.plugin_admin_row += 1;
+                        ctx.request_repaint();
+                    }
+                });
+                let rows: Vec<(usize, String, String)> = self
+                    .plugins
+                    .plugins()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, pl)| (i, pl.name.clone(), pl.path.display().to_string()))
+                    .filter(|(_, name, path)| {
+                        q.is_empty()
+                            || name.to_lowercase().contains(&q)
+                            || path.to_lowercase().contains(&q)
+                    })
+                    .collect();
+                if self.plugin_admin_row >= rows.len() {
+                    self.plugin_admin_row = 0;
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(110.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for (i, name, path) in rows {
+                            let on = self.plugin_admin_row == i;
+                            if ui.selectable_label(on, format!("{name}  {path}")).clicked() {
+                                self.plugin_admin_row = i;
+                            }
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    for key in [
+                        "plugins.admin_install",
+                        "plugins.admin_update",
+                        "plugins.admin_activate",
+                        "plugins.admin_deactivate",
+                        "plugins.admin_remove",
+                    ] {
+                        if ui.button(i18n::t(key)).clicked() {
+                            let why = i18n::t("plugins.admin_no_repo");
+                            self.plugin_admin_log.push(why);
+                            ctx.request_repaint();
+                        }
+                    }
+                });
+                egui::ScrollArea::vertical()
+                    .max_height(60.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for line in &self.plugin_admin_log {
+                            ui.label(line);
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("plugins.admin_list_version"));
+                    ui.label(i18n::t("plugins.admin_list_none"));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(i18n::t("plugins.admin_repository"));
+                    ui.label(i18n::t("plugins.admin_repository_none"));
+                });
+                if ui.button(i18n::t("dlg.close")).clicked() {
+                    close = true;
+                }
+            });
+        if !open || close {
+            self.show_plugins_admin = false;
+        }
+    }
+
     fn plugin_verdict_dialog(&mut self, ctx: &egui::Context) {
         if !self.show_verdict {
             return;
@@ -7381,6 +7490,7 @@ impl MacPadApp {
         let now = Instant::now();
         let i = self.active;
         match cmd {
+            Command::PluginsAdmin => self.show_plugins_admin = true,
             Command::New => self.new_doc(),
             Command::Open => {
                 for p in self.pick_files() {
@@ -10943,6 +11053,13 @@ impl MacPadApp {
                                 cmds,
                                 Command::PluginVerdict,
                             );
+                            item(
+                                ui,
+                                i18n::t("plugins.admin_title"),
+                                "",
+                                cmds,
+                                Command::PluginsAdmin,
+                            );
                         });
                     }
 
@@ -11802,6 +11919,7 @@ impl eframe::App for MacPadApp {
         self.print_preview(ctx);
         self.init_scintilla(ctx);
         self.plugin_verdict_dialog(ctx);
+        self.plugins_admin_dialog(ctx);
         // Notepad++'s Post-It floats above the editor.
         self.post_it_window(ctx, &mut cmds);
         // Notepad++'s Tools > hash dialog.

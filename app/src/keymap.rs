@@ -550,6 +550,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         ShowSettings => "show_settings",
         Preferences => "preferences",
         PluginVerdict => "plugin_verdict",
+        PluginsAdmin => "plugins_admin",
         PrintPreview => "print_preview",
         About => "about",
         LineOp(i) => crate::linecommands::COMMANDS

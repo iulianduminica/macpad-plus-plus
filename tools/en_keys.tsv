@@ -1045,6 +1045,19 @@ complete.no_tags	No tags file next to this document.
 msg.no_scintilla	This build has no native Scintilla, so plugins that message the editor will not work.
 msg.scintilla_failed	Could not create the native editor surface.
 verdict.menu	Plugin Compatibility...
+plugins.admin_title	Plugins Admin...
+plugins.admin_search	Search:
+plugins.admin_next	Next
+plugins.admin_install	Install
+plugins.admin_update	Update
+plugins.admin_activate	Activate
+plugins.admin_deactivate	Deactivate
+plugins.admin_remove	Remove
+plugins.admin_no_repo	MacPad++ has no plugin repository, so this build cannot install, update, activate or remove a plugin. To load a .dll you already have, use the Import command on the Plugin menu.
+plugins.admin_list_version	Plugin list version:
+plugins.admin_list_none	none
+plugins.admin_repository	Plugin list repository
+plugins.admin_repository_none	no repository
 verdict.title	Plugin Compatibility
 verdict.pick	Choose a plugin DLL...
 verdict.pick_hint	Pick a plugin DLL to read its imports.
