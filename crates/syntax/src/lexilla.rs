@@ -35,6 +35,11 @@ pub struct LexillaLang {
 /// The languages, in Notepad++'s menu order.
 pub const LANGUAGES: &[LexillaLang] = &[
     LexillaLang {
+        name: "F#",
+        lexer: "fsharp",
+        extensions: &["fs", "fsi", "fsx"],
+    },
+    LexillaLang {
         name: "Ada",
         lexer: "ada",
         extensions: &["adb", "ads"],

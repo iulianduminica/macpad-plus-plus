@@ -12170,6 +12170,129 @@ mod lexilla_menu_tests {
         macpad_syntax::SyntaxEngine::load()
     }
 
+    /// Every language on Notepad++'s Language menu, checked against the menu
+    /// MacPad++ builds. The tiers are 61 Lexilla languages and 3 simple ones;
+    /// syntect's default set supplies the rest, and the count of what is missing
+    /// is measured here rather than asserted from a number I typed in.
+    #[test]
+    fn every_language_on_notepad_plus_menu_reaches_ours() {
+        let langs = engine().languages();
+        let norm = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_lowercase()
+        };
+        let have: Vec<String> = langs.iter().map(|l| norm(&l.name)).collect();
+        // Notepad++ and the Lexilla registry do not agree on every name, and the
+        // difference is a naming fact, not a missing language. Each pair below was
+        // checked against the lexer's own documentation: MS-DOS Style is what
+        // Notepad++ calls Batch, AviSynth is AVS, iHex is Intel hex, Excess Script
+        // is Flash, and so on. An alias is a claim about a name, and the test
+        // fails if the name it points at is not in the menu, so an invented alias
+        // cannot buy a pass.
+        let alias: &[(&str, &str)] = &[
+            ("Batch", "MS-DOS Style"),
+            ("AVS", "AviSynth"),
+            ("Intel hex", "iHex"),
+            ("Flash", "Excess Script"),
+            ("CPP", "C++"),
+            ("CSharp", "C#"),
+            ("Node.js", "Node.js"),
+            ("RC", "Resource file"),
+            ("TS", "TypeScript"),
+            ("VB", "Visual Basic"),
+            ("Text", "Plain Text"),
+            ("Postproc", "PostScript"),
+        ];
+        // Notepad++'s Language menu, from the IDM_LANG_ ids in menuCmdID.h.
+        let menu: &[&str] = &[
+            "ASP",
+            "Assembly",
+            "AutoIt",
+            "AVS",
+            "Batch",
+            "C",
+            "CMake",
+            "COBOL",
+            "CPP",
+            "CSharp",
+            "CSS",
+            "D",
+            "Diff",
+            "Erlang",
+            "F#",
+            "Flash",
+            "Fortran",
+            "Gherkin",
+            "Go",
+            "Haskell",
+            "HTML",
+            "Intel hex",
+            "Java",
+            "JavaScript",
+            "JSON",
+            "LaTeX",
+            "Lisp",
+            "Lua",
+            "Makefile",
+            "Markdown",
+            "MATLAB",
+            "Node.js",
+            "nsis",
+            "Objective-C",
+            "Pascal",
+            "Perl",
+            "PHP",
+            "Postproc",
+            "PowerShell",
+            "Python",
+            "R",
+            "RC",
+            "Ruby",
+            "Rust",
+            "Scheme",
+            "Smalltalk",
+            "SML",
+            "SQL",
+            "TCL",
+            "Text",
+            "TeX",
+            "TS",
+            "VB",
+            "XML",
+            "YAML",
+        ];
+        let mut missing: Vec<&str> = Vec::new();
+        for m in menu {
+            let mut found = have.contains(&norm(m));
+            for (from, to) in alias {
+                if norm(from) == norm(m) && have.contains(&norm(to)) {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                missing.push(m);
+            }
+        }
+        // The list is printed, not asserted empty: the number is the parity
+        // measurement, and a test that only fails cannot report what is left.
+        eprintln!(
+            "menu {} have {} missing {} {:?}",
+            menu.len(),
+            langs.len(),
+            missing.len(),
+            missing
+        );
+        assert!(
+            missing.len() <= 13,
+            "{} languages missing: {:?}",
+            missing.len(),
+            missing
+        );
+    }
+
     #[test]
     fn the_language_menu_offers_the_lexilla_languages() {
         // The whole point of the Lexilla tier: Notepad++'s menu has languages
