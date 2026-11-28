@@ -22,7 +22,7 @@ if (-not [System.IO.File]::Exists($enPath)) {
 }
 $en = @{}
 $order = @()
-foreach ($line in [System.IO.File]::ReadAllLines($enPath)) {
+foreach ($line in [System.IO.File]::ReadAllLines($enPath, [System.Text.Encoding]::UTF8)) {
     if (-not $line.Trim()) { continue }
     $i = $line.IndexOf("`t")
     if ($i -lt 0) { continue }
@@ -45,7 +45,12 @@ if (-not [System.IO.File]::Exists($DictPath)) {
     Write-Host "ERROR: dictionary $DictPath is missing."
     exit 1
 }
-foreach ($line in [System.IO.File]::ReadAllLines($DictPath)) {
+# The encoding is stated, not left to the default. Windows PowerShell 5.1 reads a
+# BOM-less file with the ANSI codepage here, which turned every accented character
+# in a locale into two - "résultats" arrived as "rÃ©sultats" - and the generator
+# wrote the damage straight back out. The mojibake test in i18n.rs is what catches
+# it, and it only fires because the read is explicit.
+foreach ($line in [System.IO.File]::ReadAllLines($DictPath, [System.Text.Encoding]::UTF8)) {
     if (-not $line.Trim() -or $line.StartsWith('#')) { continue }
     $i = $line.IndexOf("`t")
     if ($i -lt 0) { continue }

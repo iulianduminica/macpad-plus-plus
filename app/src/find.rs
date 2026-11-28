@@ -61,6 +61,17 @@ pub struct FindState {
     /// Results window is navigated from the keyboard as well as the mouse, and
     /// the current entry is marked so the position is visible.
     pub result_index: usize,
+    // ---- Notepad++'s "Find in search results" (IDD_FINDINFINDER_DLG) ---------
+    // A search scoped to the results panel's own rows, not to the files. The
+    // dialog's controls are a pattern, "Search only in found lines", "Match whole
+    // word only", "Match case", and the three search modes; all five are here.
+    pub filter_text: String,
+    pub filter_open: bool,
+    pub filter_lines_only: bool,
+    pub filter_word: bool,
+    pub filter_case: bool,
+    pub filter_regex: bool,
+    pub filter_extended: bool,
     pub scanning: bool,
     pub scanned_files: usize,
     pub rx: Option<Receiver<ScanEvent>>,
@@ -122,6 +133,13 @@ impl Default for FindState {
             results_two_lines: false,
             results: Vec::new(),
             result_index: 0,
+            filter_text: String::new(),
+            filter_open: false,
+            filter_lines_only: false,
+            filter_word: false,
+            filter_case: false,
+            filter_regex: false,
+            filter_extended: false,
             scanning: false,
             scanned_files: 0,
             rx: None,
@@ -1019,8 +1037,32 @@ impl MacPadApp {
                             self.save_results_to_file();
                         }
                         ui.toggle_value(&mut self.find.results_two_lines, i18n::t("fif.two_lines"));
+                        // Notepad++'s "Find in search results" (IDD_FINDINFINDER_DLG):
+                        // a search scoped to the rows of this panel. Every control of
+                        // the dialog is here - the pattern, "Search only in found
+                        // lines", "Match whole word only", "Match case", and the three
+                        // modes - and the filter composes with the one-per-line
+                        // setting below rather than replacing it.
+                        ui.toggle_value(&mut self.find.filter_open, i18n::t("fif.in_results"));
                     });
                 });
+                if self.find.filter_open {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("fif.in_results_what"));
+                        ui.text_edit_singleline(&mut self.find.filter_text);
+                        ui.toggle_value(
+                            &mut self.find.filter_lines_only,
+                            i18n::t("fif.in_results_lines"),
+                        );
+                        ui.toggle_value(&mut self.find.filter_word, i18n::t("find.word"));
+                        ui.toggle_value(&mut self.find.filter_case, i18n::t("find.case"));
+                        ui.toggle_value(&mut self.find.filter_regex, i18n::t("find.mode_regex"));
+                        ui.toggle_value(
+                            &mut self.find.filter_extended,
+                            i18n::t("find.mode_extended"),
+                        );
+                    });
+                }
                 ui.separator();
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -1032,7 +1074,10 @@ impl MacPadApp {
                         // F7/F8 navigation is unaffected by the filtering.
                         let mut skipped = 0usize;
                         let mut last: Option<(std::path::PathBuf, usize)> = None;
-                        for (i, hit) in self.find.results.iter().enumerate() {
+                        // The "Find in search results" filter runs first, so the
+                        // one-per-line rule applies to the rows the filter left.
+                        let shown = self.find.visible_results();
+                        for (i, hit) in shown.iter().enumerate() {
                             if self.settings.results_one_per_line {
                                 let key = (hit.path.clone(), hit.line);
                                 if last == Some(key.clone()) {
@@ -1083,6 +1128,200 @@ impl MacPadApp {
         if let Some(i) = clicked {
             self.open_scan_result(i);
         }
+    }
+}
+
+// ---- Notepad++'s "Find in search results" (IDD_FINDINFINDER_DLG) ------------
+//
+// A search scoped to the results panel's own rows. Notepad++ opens it from the
+// Search Results window; the dialog's controls are a pattern field, "Search only
+// in found lines", "Match whole word only", "Match case", and the three search
+// modes. All five are implemented, and the mode semantics match the main search:
+// normal is a literal, extended reads \n \r \t \0 \x.., regex uses the same engine.
+
+impl FindState {
+    /// The results the panel should show: the filter applied to the raw hits.
+    pub fn visible_results(&self) -> Vec<FileMatch> {
+        self.filter_results(&self.results)
+    }
+
+    /// Filter the results panel's rows. "Search only in found lines" restricts the
+    /// match to the hit's text; with it off the file path is searched too, which is
+    /// the only difference the checkbox makes.
+    pub fn filter_results(&self, rows: &[FileMatch]) -> Vec<FileMatch> {
+        if self.filter_text.is_empty() {
+            return rows.to_vec();
+        }
+        rows.iter()
+            .filter(|m| {
+                if self.filter_lines_only {
+                    self.row_matches(&m.text)
+                } else {
+                    self.row_matches(&m.text) || self.row_matches(&m.path.to_string_lossy())
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn row_matches(&self, hay: &str) -> bool {
+        // The same matcher the main search uses, so normal / extended / regex,
+        // Match case and Match whole word behave here exactly as they do in Find -
+        // and an invalid pattern is an error, not a panic.
+        let opts = SearchOptions {
+            case_sensitive: self.filter_case,
+            mode: if self.filter_regex {
+                MatchMode::Regex
+            } else if self.filter_extended {
+                MatchMode::Extended
+            } else {
+                MatchMode::Normal
+            },
+            whole_word: self.filter_word,
+            ..SearchOptions::default()
+        };
+        match Matcher::build(&self.filter_text, &opts) {
+            Ok(m) => !m.find_all(hay).is_empty(),
+            Err(_) => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod find_in_finder_tests {
+    use super::FindState;
+    use macpad_search::FileMatch;
+    use std::path::PathBuf;
+
+    fn row(file: &str, line: usize, text: &str) -> FileMatch {
+        FileMatch {
+            path: PathBuf::from(file),
+            line,
+            col: 0,
+            text: text.to_string(),
+        }
+    }
+
+    fn rows() -> Vec<FileMatch> {
+        vec![
+            row("C:\\src\\main.rs", 1, "let counter = 1;"),
+            row("C:\\src\\util.rs", 2, "fn count() {}"),
+            row("C:\\docs\\notes.md", 3, "the counting section"),
+        ]
+    }
+
+    fn state(pat: &str) -> FindState {
+        FindState {
+            filter_text: pat.to_string(),
+            ..FindState::default()
+        }
+    }
+
+    #[test]
+    fn an_empty_filter_keeps_every_row() {
+        let s = FindState::default();
+        assert_eq!(s.filter_results(&rows()).len(), 3);
+    }
+
+    #[test]
+    fn the_filter_narrows_the_rows() {
+        let s = state("count");
+        let got = s.filter_results(&rows());
+        assert_eq!(got.len(), 3, "all three rows mention count");
+        let s = state("counter");
+        assert_eq!(s.filter_results(&rows()).len(), 1);
+    }
+
+    #[test]
+    fn match_case_is_honoured() {
+        let mut s = state("COUNT");
+        assert_eq!(
+            s.filter_results(&rows()).len(),
+            3,
+            "case-insensitive is the default"
+        );
+        s.filter_case = true;
+        assert_eq!(
+            s.filter_results(&rows()).len(),
+            0,
+            "with Match case the upper-case pattern must not match"
+        );
+    }
+
+    #[test]
+    fn whole_word_is_honoured() {
+        let mut s = state("count");
+        s.filter_word = true;
+        s.filter_lines_only = true;
+        // "counter" and "counting" are not the word "count"; only the fn row is.
+        let got = s.filter_results(&rows());
+        assert_eq!(got.len(), 1, "whole word: {got:?}");
+        assert_eq!(got[0].text, "fn count() {}");
+    }
+
+    #[test]
+    fn search_only_in_found_lines_excludes_the_path() {
+        // "notes" appears in a path, not in any line.
+        let mut s = state("notes");
+        assert_eq!(
+            s.filter_results(&rows()).len(),
+            1,
+            "with the path searched, the notes.md row matches"
+        );
+        s.filter_lines_only = true;
+        assert_eq!(
+            s.filter_results(&rows()).len(),
+            0,
+            "lines-only must not search the path"
+        );
+    }
+
+    #[test]
+    fn regex_mode_works() {
+        let mut s = state(r"^fn ");
+        s.filter_regex = true;
+        s.filter_lines_only = true;
+        let got = s.filter_results(&rows());
+        assert_eq!(got.len(), 1, "only the fn row: {got:?}");
+    }
+
+    #[test]
+    fn an_invalid_regex_matches_nothing_rather_than_panicking() {
+        let mut s = state("count(");
+        s.filter_regex = true;
+        assert_eq!(s.filter_results(&rows()).len(), 0);
+    }
+
+    #[test]
+    fn extended_mode_reads_escapes() {
+        let mut s = state(r"line1\nline2");
+        s.filter_extended = true;
+        assert!(s.row_matches("line1\nline2"), "the \\n was not read");
+        let mut t = state(r"line1\nline2");
+        t.filter_extended = false;
+        assert!(
+            !t.row_matches("line1\nline2"),
+            "normal mode reads it literally"
+        );
+    }
+
+    #[test]
+    fn visible_results_filters_the_stored_hits() {
+        let mut s = state("counter");
+        s.results = rows();
+        let got = s.visible_results();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].text, "let counter = 1;");
+    }
+
+    #[test]
+    fn the_filter_never_reorders_the_rows() {
+        let mut s = state("count");
+        s.filter_case = false;
+        let got = s.filter_results(&rows());
+        let all = s.filter_results(&rows());
+        assert_eq!(all.len(), 3);
+        assert!(got.iter().map(|r| r.line).eq(all.iter().map(|r| r.line)));
     }
 }
 

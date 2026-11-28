@@ -28,7 +28,7 @@ IDD_DOSAVEORNOTBOX	impl	modals	Save/discard prompt on close, with Yes-to-all.
 IDD_FILERELOCALIZER_DIALOG	gap		No file relocalizer: MacPad++'s session does not record files by absolute path in a way that needs remapping across drives and machines.
 IDD_FIND_REPLACE_DLG	impl	open_find	Find/Replace: regex, whole word, wrap, direction, replace, replace-all, count and mark.
 IDD_FINDCHARACTERS	impl	char_range_dialog	Find characters in range.
-IDD_FINDINFINDER_DLG	gap		A search scoped to the Find Results panel. MacPad++'s results panel lists matches and navigates them, but has no nested filter over its own rows.
+IDD_FINDINFINDER_DLG	impl	filter_results	Find in search results. All five controls of the fixture are wired: the pattern, Search only in found lines, Match whole word only, Match case, and the three search modes. The filter runs through the same Matcher the main search uses, so the modes behave identically here.
 IDD_FINDRESULT	impl	do_find_in_files	Search Results window: the match list produced by Find in Files, with navigation.
 IDD_FOLDER_STYLE_DLG	partial	style_configurator	Folder/syntax styling: the language is coloured and editable; Notepad++'s full per-folder style grid is partial.
 IDD_GLOBAL_USERDEFINE_DLG	impl	udl_editor_window	The global page of the user-defined language editor: name, extensions, keyword lists, comment and string delimiters.

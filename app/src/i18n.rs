@@ -744,6 +744,9 @@ const ENGLISH: &[(&str, &str)] = &[
     ("fif.copy", "Copy"),
     ("fif.save", "Save to file…"),
     ("fif.two_lines", "2-line display"),
+    ("fif.in_results", "Find in search results"),
+    ("fif.in_results_what", "Find what:"),
+    ("fif.in_results_lines", "Search only in found lines"),
     ("fif.saved", "Search results saved."),
     // Status and messages
     ("status.ready", "Ready"),
