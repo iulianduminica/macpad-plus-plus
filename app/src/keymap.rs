@@ -300,6 +300,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         OpenDocs => "open_docs",
         OpenForum => "open_forum",
         OpenIssues => "open_issues",
+        UdlCollection => "udl_collection",
         ToggleSyncScroll => "toggle_sync_scroll",
         WordComplete => "word_complete",
         PathComplete => "path_complete",

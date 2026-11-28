@@ -712,6 +712,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("help.docs", "Online Documentation"),
     ("help.forum", "User Forum"),
     ("help.issues", "Report a Bug / Issues"),
+    ("lang.udl_collection", "User Defined Languages Collection"),
     // Find / Replace / Find in Files
     ("find.title", "Find"),
     ("replace.title", "Replace"),

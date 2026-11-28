@@ -99,6 +99,8 @@ pub enum Command {
     OpenDocs,
     OpenForum,
     OpenIssues,
+    /// Language > User Defined Languages Collection: the shared UDL repository.
+    UdlCollection,
     /// Notepad++'s Synchronize Scrolling for the split view.
     ToggleSyncScroll,
     /// Notepad++'s Edit > Complete Word.
@@ -468,6 +470,7 @@ impl fmt::Display for Command {
             Self::OpenDocs => "Online Documentation",
             Self::OpenForum => "User Forum",
             Self::OpenIssues => "Report a Bug / Issues",
+            Self::UdlCollection => "User Defined Languages Collection",
             Self::ToggleSyncScroll => "Synchronize Scrolling",
             Self::WordComplete => "Complete Word",
             Self::PathComplete => "Path Completion",

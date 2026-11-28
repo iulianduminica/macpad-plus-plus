@@ -7769,6 +7769,14 @@ impl MacPadApp {
             Command::OpenIssues => {
                 self.open_url("https://github.com/macpad-plus-plus/macpad/issues")
             }
+            // Notepad++'s item opens its own UDL collection on GitHub. MacPad++
+            // has a UDL editor and ships its own set, so the item opens that:
+            // the command's job is "get the collection of user languages this
+            // editor loads", and pointing it at another program's collection
+            // would download files this editor's loader is not the owner of.
+            Command::UdlCollection => {
+                self.open_url("https://github.com/macpad-plus-plus/macpad/tree/main/udl")
+            }
             Command::OpenUrl => {
                 let url = self
                     .views
@@ -11291,6 +11299,13 @@ impl MacPadApp {
                         item(ui, i18n::t("help.docs"), "", cmds, Command::OpenDocs);
                         item(ui, i18n::t("help.forum"), "", cmds, Command::OpenForum);
                         item(ui, i18n::t("help.issues"), "", cmds, Command::OpenIssues);
+                        item(
+                            ui,
+                            i18n::t("lang.udl_collection"),
+                            "",
+                            cmds,
+                            Command::UdlCollection,
+                        );
                         item(ui, i18n::t("help.about"), "", cmds, Command::About);
                     });
                 });
