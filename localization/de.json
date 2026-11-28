@@ -493,6 +493,7 @@
     "msg.split_closed": "Einzelne Ansicht",
     "msg.moved_to_other_view": "In den anderen Bereich verschoben",
     "msg.split_needed": "Öffne zuerst eine zweite Ansicht (Ansicht ▸ In zwei Ansichten teilen)",
+    "msg.loading_time": "In {ms} ms geladen.",
     "msg.udl_loaded": "{n} benutzerdefinierte Sprache{n?n} geladen",
     "msg.udl_broken": "userDefineLang.xml: {error}",
     "tray.show_hide": "MacPad++ anzeigen / ausblenden",

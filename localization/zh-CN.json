@@ -493,6 +493,7 @@
     "msg.split_closed": "单一视图",
     "msg.moved_to_other_view": "已移到另一视图",
     "msg.split_needed": "请先打开第二个视图（视图 ▸ 拆分为两个视图）",
+    "msg.loading_time": "加载用时 {ms} 毫秒。",
     "msg.udl_loaded": "已载入 {n} 个用户自定义语言",
     "msg.udl_broken": "userDefineLang.xml：{error}",
     "tray.show_hide": "显示 / 隐藏 MacPad++",

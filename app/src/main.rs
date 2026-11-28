@@ -105,6 +105,11 @@ fn window_icon() -> egui::IconData {
     }
 }
 
+/// When the process started. `-loadingTime` reports the gap between this and the
+/// first frame, which is what Notepad++'s switch of the same name measures.
+pub static STARTUP: std::sync::LazyLock<std::time::Instant> =
+    std::sync::LazyLock::new(std::time::Instant::now);
+
 fn main() -> eframe::Result {
     let settings = settings::Settings::load();
     let cli = cli::parse(std::env::args_os().skip(1));
@@ -131,6 +136,12 @@ fn main() -> eframe::Result {
     }
     if cli.minimised {
         builder = builder.with_visible(false);
+    }
+    // `-titleAdd=` is a viewport property, so it belongs here: the window manager
+    // owns the title. `-alwaysOnTop` is applied inside the app, which already has
+    // a working mechanism for it (`View > Always on Top`).
+    if let Some(suffix) = &cli.title_suffix {
+        builder = builder.with_title(format!("MacPad++ - {suffix}"));
     }
 
     let options = eframe::NativeOptions {

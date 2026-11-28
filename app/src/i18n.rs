@@ -861,6 +861,7 @@ const ENGLISH: &[(&str, &str)] = &[
         "msg.split_needed",
         "Open a second view first (View ▸ Split into Two Views)",
     ),
+    ("msg.loading_time", "Loaded in {ms} ms."),
     ("msg.udl_loaded", "{n} user-defined language{n?s} loaded"),
     ("msg.udl_broken", "userDefineLang.xml: {error}"),
     ("tray.show_hide", "Show / hide MacPad++"),

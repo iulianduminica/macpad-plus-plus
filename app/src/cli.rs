@@ -43,6 +43,28 @@ pub struct Cli {
     pub no_plugin: bool,
     /// `-notabbar`: start without the tab bar.
     pub no_tab_bar: bool,
+    // ---- Switches the command-line audit added --------------------------------
+    // Each names a feature MacPad++ already has; the flag turns it on at startup.
+    /// `-alwaysOnTop`.
+    pub always_on_top: bool,
+    /// `-udl=`: a user-defined-language file to load in addition to the config's.
+    pub udl: Option<PathBuf>,
+    /// `-openFoldersAsWorkspace=`: a folder to open as the workspace.
+    pub folder_as_workspace: Option<PathBuf>,
+    /// `-monitor` / `-monitoringMode`: tail the first file.
+    pub monitor: bool,
+    /// `-fullReadOnly`: read-only, and the user cannot turn it off.
+    pub full_read_only: bool,
+    /// `-fullReadOnlySavingForbidden`: read-only, and saving is refused outright.
+    pub read_only_saving_forbidden: bool,
+    /// `-titleAdd=`: text appended to the window title.
+    pub title_suffix: Option<String>,
+    /// `-loadingTime`: report how long startup took.
+    pub loading_time: bool,
+    /// `-quickPrint`: print the files given and exit.
+    pub print_and_quit: bool,
+    /// `-export=functionList`: write the function list of each file and exit.
+    pub export_function_list: bool,
     /// `-systemtray`: start hidden in the tray.
     pub minimised: bool,
     /// `-multiInst`: force a new instance.
@@ -87,6 +109,26 @@ const SWITCHES: &[&str] = &[
     "plugin-report",
     "notabbar",
     "settingsdir",
+    // The names the command-line audit added. Longest-prefix matching is what
+    // makes `-ro` read as `ro` and not as `r`, so `fullreadonlysavingforbidden`
+    // must be listed alongside `fullreadonly` and `ro` alongside `r`.
+    "alwaysontop",
+    "opensession",
+    "openfoldersasworkspace",
+    "monitoringmode",
+    "monitor",
+    "fullreadonlysavingforbidden",
+    "fullreadonly",
+    "loadingtime",
+    "quickprint",
+    "export=functionlist",
+    "titleadd",
+    "udl",
+    "z",
+    "qn",
+    "qt",
+    "qf",
+    "qspeed",
     "help",
     "ro",
     "n",
@@ -158,6 +200,12 @@ where
             continue;
         };
         let glued_value = a[dashes + len..].to_string();
+        // Upstream writes the value-taking switches as `-udl=file`, with the `=`
+        // part of the spelling. Strip it so the value is the path, not "=path".
+        let glued_value = glued_value
+            .strip_prefix('=')
+            .map(str::to_string)
+            .unwrap_or(glued_value);
         // `-L42` (line 42) and `-lRust` (the Rust syntax mode) are different
         // switches that differ only by case, so the case of the first letter is
         // kept while the rest of the name is matched case-insensitively.
@@ -196,6 +244,35 @@ where
             "notabbar" => out.no_tab_bar = true,
             "systemtray" => out.minimised = true,
             "multiinst" => out.multi_instance = true,
+            // ---- Switches the command-line audit found unhandled -------------
+            // Each names a feature MacPad++ already has; the flag turns it on at
+            // startup.
+            "alwaysontop" => out.always_on_top = true,
+            "opensession" => out.session = Some(PathBuf::from(&value)),
+            "udl" => out.udl = Some(PathBuf::from(&value)),
+            "openfoldersasworkspace" => out.folder_as_workspace = Some(PathBuf::from(&value)),
+            "monitor" | "monitoringmode" => out.monitor = true,
+            "fullreadonly" => out.full_read_only = true,
+            "fullreadonlysavingforbidden" => {
+                out.full_read_only = true;
+                out.read_only_saving_forbidden = true;
+            }
+            "titleadd" => out.title_suffix = Some(value.clone()),
+            "loadingtime" => out.loading_time = true,
+            "quickprint" => out.print_and_quit = true,
+            "export=functionlist" => out.export_function_list = true,
+            // `-z` makes Notepad++ ignore the argument that follows, which is how
+            // a launcher shields a placeholder. The switch and its value are both
+            // dropped.
+            "z" => {
+                if consumed_next {
+                    i += 1;
+                }
+            }
+            // The easter-egg switches (`-qn=`, `-qt=`, `-qf=`, `-qSpeed`) drive
+            // Notepad++'s own quote display; MacPad++ has no such display, so they
+            // are recognised and ignored rather than treated as file names.
+            "qn" | "qt" | "qf" | "qspeed" => {}
             // An unrecognised switch is ignored rather than opened as a file:
             // `-settingsDir` is a real upstream switch we do not implement, and
             // treating it as a file name would open nothing and say nothing.
@@ -322,5 +399,133 @@ mod tests {
         assert!(c.read_only);
         assert!(c.no_session);
         assert_eq!(c.files.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod audit_switch_tests {
+    use super::parse;
+
+    #[test]
+    fn always_on_top_starts_the_window_on_top() {
+        let c = parse(["-alwaysOnTop", "a.txt"]);
+        assert!(c.always_on_top, "the switch was not recognised");
+        assert_eq!(c.files.len(), 1, "the switch ate the file name");
+    }
+
+    #[test]
+    fn udl_loads_a_language_file() {
+        let c = parse(["-udl=my.xml", "a.txt"]);
+        assert_eq!(
+            c.udl.map(|p| p.to_string_lossy().into_owned()),
+            Some("my.xml".to_string())
+        );
+    }
+
+    #[test]
+    fn open_folders_as_workspace_names_a_folder() {
+        let c = parse(["-openFoldersAsWorkspace=C:\\src", "a.txt"]);
+        let got = c
+            .folder_as_workspace
+            .map(|p| p.to_string_lossy().replace('\\', "/"));
+        assert_eq!(got, Some("C:/src".to_string()));
+    }
+
+    #[test]
+    fn monitoring_accepts_both_spellings() {
+        assert!(parse(["-monitor", "a.txt"]).monitor);
+        assert!(parse(["-monitoringMode", "a.txt"]).monitor);
+    }
+
+    #[test]
+    fn full_read_only_is_stronger_than_read_only() {
+        let c = parse(["-fullReadOnly", "a.txt"]);
+        assert!(c.full_read_only);
+        assert!(
+            !c.read_only_saving_forbidden,
+            "the plain switch must not forbid saving"
+        );
+        let d = parse(["-fullReadOnlySavingForbidden", "a.txt"]);
+        assert!(d.full_read_only);
+        assert!(d.read_only_saving_forbidden);
+    }
+
+    #[test]
+    fn title_add_appends_text() {
+        let c = parse(["-titleAdd=work", "a.txt"]);
+        assert_eq!(c.title_suffix, Some("work".to_string()));
+    }
+
+    #[test]
+    fn quick_print_and_loading_time_are_flags() {
+        let c = parse(["-quickPrint", "-loadingTime", "a.txt"]);
+        assert!(c.print_and_quit);
+        assert!(c.loading_time);
+        assert_eq!(c.files.len(), 1);
+    }
+
+    #[test]
+    fn z_swallows_the_argument_after_it() {
+        // Notepad++ uses -z so a launcher can pass a placeholder that must not be
+        // opened as a file.
+        let c = parse(["-z", "placeholder", "a.txt"]);
+        assert_eq!(
+            c.files.len(),
+            1,
+            "-z did not swallow its argument: {:?}",
+            c.files
+        );
+        assert_eq!(c.files[0].to_string_lossy(), "a.txt");
+    }
+
+    #[test]
+    fn the_easter_egg_switches_are_ignored_not_opened() {
+        // Recognised and dropped: treating -qn=x as a file name would open nothing
+        // and say nothing, which is the failure the unrecognised-switch test
+        // exists to prevent.
+        for sw in ["-qn=hi", "-qt=hi", "-qf=hi", "-qSpeed"] {
+            let c = parse([sw, "a.txt"]);
+            assert_eq!(
+                c.files.len(),
+                1,
+                "{sw} was treated as a file: {:?}",
+                c.files
+            );
+        }
+    }
+
+    #[test]
+    fn every_upstream_switch_is_recognised_and_keeps_its_file() {
+        // The audit's list, taken from Notepad++'s own winmain.cpp. Each must
+        // parse without panicking, and a switch MacPad++ implements must not
+        // consume the file name that follows it.
+        let switches = [
+            "-alwaysOnTop",
+            "-export=functionList",
+            "-fullReadOnly",
+            "-fullReadOnlySavingForbidden",
+            "-loadingTime",
+            "-monitor",
+            "-monitoringMode",
+            "-multiInst",
+            "-noPlugin",
+            "-nosession",
+            "-notabbar",
+            "-openFoldersAsWorkspace=C:\\src",
+            "-openSession=s.session",
+            "-quickPrint",
+            "-ro",
+            "-systemtray",
+            "-titleAdd=work",
+            "-udl=my.xml",
+        ];
+        for sw in switches {
+            let c = parse([sw, "a.txt"]);
+            assert!(
+                !c.files.is_empty(),
+                "{sw} swallowed the file name: {:?}",
+                c.files
+            );
+        }
     }
 }

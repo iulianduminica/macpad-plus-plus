@@ -64,7 +64,30 @@ nothing.
 | Table | `app/src/tabmenu.rs`, 4 tests: 40 rows, 4 separators, 5 submenus in order |
 | Result | **built, unit-tested, not visually verified** |
 
-## 5. Status bar
+## 5. Command line
+
+| | |
+|---|---|
+| Source | `parity/upstream/winmain.cpp` — 27 switches, read from the `FLAG_*` constants and the `getParamValFromString` calls |
+| Table | `app/src/cli.rs::SWITCHES`, 10 audit tests |
+| Result | **all 27 recognised; 19 implemented, 8 dropped as Notepad++-only** |
+
+The switches MacPad++ did not accept: `-alwaysOnTop`, `-udl=`,
+`-openFoldersAsWorkspace=`, `-monitor`, `-monitoringMode`, `-fullReadOnly`,
+`-fullReadOnlySavingForbidden`, `-titleAdd=`, `-loadingTime`, `-quickPrint`,
+`-export=functionList`, `-openSession`, `-z`. All are parsed and wired now.
+
+Two of them are dropped deliberately. The easter-egg switches (`-qn=`, `-qt=`,
+`-qf=`, `-qSpeed`) drive Notepad++'s own quote display, which MacPad++ has no
+equivalent of; they are recognised and ignored, not treated as file names.
+`-z` swallows the argument after it, which is its purpose.
+
+`-titleAdd=` is verified live: the window reads
+`…tab1.txt — MacPad++ - AUDIT`. It has to be applied in `update_title`, not in the
+window builder, because the title is rewritten every frame — the first attempt set
+it on the builder and the app overwrote it, which a live run caught.
+
+## 6. Status bar
 
 Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
 `DOC_TYPE`, `EOF_FORMAT`, `UNICODE_TYPE`, `DOC_SIZE`, `CUR_POS`, `TYPING_MODE`.

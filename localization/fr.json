@@ -493,6 +493,7 @@
     "msg.split_closed": "Vue unique",
     "msg.moved_to_other_view": "Déplacé dans l'autre vue",
     "msg.split_needed": "Ouvrez d'abord une seconde vue (Affichage ▸ Fenêtrer en deux vues)",
+    "msg.loading_time": "Chargé en {ms} ms.",
     "msg.udl_loaded": "{n} langage{n?s} défini par l'utilisateur chargé{n?s}",
     "msg.udl_broken": "userDefineLang.xml : {error}",
     "tray.show_hide": "Afficher / masquer MacPad++",

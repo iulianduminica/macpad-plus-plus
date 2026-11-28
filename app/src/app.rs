@@ -35,6 +35,10 @@ pub struct TabStyle {
 pub struct MacPadApp {
     /// Notepad++'s Always on Top.
     pub always_on_top: bool,
+    /// `-fullReadOnly`: the read-only flag is set and the user cannot clear it.
+    /// `-fullReadOnlySavingForbidden` goes further and refuses the save itself.
+    pub full_read_only: bool,
+    pub read_only_saving_forbidden: bool,
     /// Notepad++'s Full Screen, Post-It and Distraction Free window states.
     pub full_screen: bool,
     pub show_post_it: bool,
@@ -390,7 +394,9 @@ impl MacPadApp {
             match_brackets: settings.match_brackets,
         };
         let mut app = Self {
-            always_on_top: false,
+            always_on_top: cli.always_on_top,
+            full_read_only: false,
+            read_only_saving_forbidden: false,
             full_screen: false,
             show_post_it: false,
             distraction_free: false,
@@ -558,6 +564,62 @@ impl MacPadApp {
             for d in app.docs.iter_mut() {
                 d.read_only = true;
             }
+        }
+        // `-fullReadOnly`: read-only as well, and the toggle is refused, which is
+        // the whole difference between the two upstream switches.
+        if cli.full_read_only {
+            app.full_read_only = true;
+            app.read_only_saving_forbidden = cli.read_only_saving_forbidden;
+            for d in app.docs.iter_mut() {
+                d.read_only = true;
+            }
+        }
+        // `-udl=`: load one more user-defined-language file, on top of the ones
+        // the config folder already provides.
+        if let Some(p) = &cli.udl {
+            if p.is_file() {
+                match app.engine.load_udls(p) {
+                    Ok(n) => {
+                        app.status = i18n::trf("msg.udl_loaded", &[("n", &n.to_string())]);
+                    }
+                    Err(e) => {
+                        app.status = i18n::trf("msg.udl_broken", &[("error", &e.to_string())])
+                    }
+                }
+            }
+        }
+        // `-openFoldersAsWorkspace=`: a project named for the folder, holding the
+        // files in it, shown in the first workspace panel.
+        if let Some(dir) = &cli.folder_as_workspace {
+            if dir.is_dir() {
+                let label = dir
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| dir.display().to_string());
+                let idx = app.projects.add_project(0, &label);
+                let found: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+                    .map(|it| {
+                        it.filter_map(|e| e.ok())
+                            .map(|e| e.path())
+                            .filter(|p| p.is_file())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !found.is_empty() {
+                    app.projects.add_files(0, idx, &found);
+                }
+                app.show_project[0] = true;
+                app.save_projects();
+            }
+        }
+        // `-monitor` / `-monitoringMode`: tail the first file.
+        if cli.monitor && !app.docs.is_empty() {
+            app.toggle_monitoring();
+        }
+        // `-loadingTime`: report how long startup took, the way upstream does.
+        if cli.loading_time {
+            let ms = crate::STARTUP.elapsed().as_millis();
+            app.status = i18n::trf("msg.loading_time", &[("ms", &ms.to_string())]);
         }
         // `-l <language>`: force the syntax on the active document.
         if let Some(lang) = &cli.language {
@@ -9883,8 +9945,17 @@ impl MacPadApp {
             .map(|d| d.full_path_display())
             .unwrap_or_else(|| "MacPad++".into());
         let modified = self.docs.get(i).map(|d| d.is_modified()).unwrap_or(false);
+        // `-titleAdd=` appends text, the way upstream's switch does. It goes here
+        // rather than into the window builder, because this runs every frame and
+        // would otherwise overwrite whatever the builder set.
+        let suffix = self
+            .cli
+            .title_suffix
+            .as_ref()
+            .map(|s| format!(" - {s}"))
+            .unwrap_or_default();
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
-            "{}{name} — MacPad++",
+            "{}{name} — MacPad++{suffix}",
             if modified { "*" } else { "" }
         )));
     }
