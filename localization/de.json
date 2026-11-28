@@ -181,6 +181,8 @@
     "style.save": "Speichern und schließen",
     "style.use_fg": "Dieser Regel eine eigene Farbe geben",
     "style.fg": "Farbe:",
+    "style.use_bg": "Diese Regel hat eine eigene Hintergrundfarbe",
+    "style.bg": "Hintergrund:",
     "style.palette": "Waehle:",
     "style.bold": "Fett",
     "style.italic": "Kursiv",

@@ -20,7 +20,7 @@ IDD_BUTTON_DLG	na		Kerberos ticket delegation and the raster compositor pipeline
 IDD_COLOUR_POPUP	impl	style_configurator	The colour picker is part of the Style Configurator.
 IDD_COLUMNEDIT	impl	column_editor_modal	Column Editor: Text, Number, More and Hex modes.
 IDD_COMMANDLINEARGSBOX	impl	cmdline_window	Command line arguments help.
-IDD_COMMENT_STYLE_DLG	partial	style_configurator	Comment styling: comments are coloured and the style editor edits them; Notepad++'s per-language colour grid with font, bold, italic, underline and foreground/background per comment kind is partial.
+IDD_COMMENT_STYLE_DLG	partial	style_configurator	Comment styling: comments are coloured, and the editor now edits foreground and background per rule. Notepad++'s per-language grid with a font name and size per style is not there.
 IDD_CONTAINER_DLG	na		Win32 docking container frame. MacPad++ uses egui side panels, so the docking frame has no counterpart to match.
 IDD_DEBUGINFOBOX	impl	debug_window	Debug Info with copy-to-clipboard.
 IDD_DOSAVEALLBOX	impl	modals	Save All confirmation.
@@ -30,11 +30,11 @@ IDD_FIND_REPLACE_DLG	impl	open_find	Find/Replace: regex, whole word, wrap, direc
 IDD_FINDCHARACTERS	impl	char_range_dialog	Find characters in range.
 IDD_FINDINFINDER_DLG	impl	filter_results	Find in search results. All five controls of the fixture are wired: the pattern, Search only in found lines, Match whole word only, Match case, and the three search modes. The filter runs through the same Matcher the main search uses, so the modes behave identically here.
 IDD_FINDRESULT	impl	do_find_in_files	Search Results window: the match list produced by Find in Files, with navigation.
-IDD_FOLDER_STYLE_DLG	partial	style_configurator	Folder/syntax styling: the language is coloured and editable; Notepad++'s full per-folder style grid is partial.
+IDD_FOLDER_STYLE_DLG	partial	style_configurator	Folder/syntax styling: the language is coloured and the editor edits foreground and background per rule. Notepad++'s full per-folder style grid is partial.
 IDD_GLOBAL_USERDEFINE_DLG	impl	udl_editor_window	The global page of the user-defined language editor: name, extensions, keyword lists, comment and string delimiters.
 IDD_GOLINE	impl	modals	Go to line: the line field, the column field, and the current and total line counters the dialog shows. Opened from Search > Go To.
 IDD_INCREMENT_FIND	impl	incremental_step	Incremental search.
-IDD_KEYWORD_STYLE_DLG	partial	style_configurator	Keyword-list styling: keyword lists are coloured and editable; Notepad++'s eight-list grid with per-list font and colour is partial.
+IDD_KEYWORD_STYLE_DLG	partial	style_configurator	Keyword-list styling: the eight keyword lists are edited in the language definition and coloured; the editor edits foreground and background per rule. Notepad++'s per-list grid with its own font is partial.
 IDD_NETWORKPATHWARNINGBOX	na		Notepad++'s session-loading warning for files on a network path, with a server allow-list. MacPad++ does not load sessions from a server, so the warning has no condition to fire in.
 IDD_PLUGINSADMIN_DLG	gap		Plugin admin: browse and install plugins from an online repository. MacPad++ loads native plugins from the plugins folder; there is no installer and no repository.
 IDD_PREFERENCE_BOX	impl	preferences_dialog	Preferences shell with a page list.
@@ -66,9 +66,9 @@ IDD_SHORTCUT_DLG	impl	keymap_window	Shortcut Mapper: application commands.
 IDD_SHORTCUTMAPPER_DLG	impl	keymap_window	Shortcut Mapper shell.
 IDD_SHORTCUTSCINT_DLG	impl	keymap_window	Shortcut Mapper: editor commands.
 IDD_STRING_DLG	impl	rename_window	Single-field text prompt.
-IDD_STYLER_DLG	partial	style_configurator	The Style Configurator: the language list, the style list and colour editing are implemented. Notepad++'s full global-style grid - caret, selection, brace, folder, zoom, bookmark, active/hyperlink line, and per-style font, bold, italic, underline, stroke and font quality - is partial.
+IDD_STYLER_DLG	partial	style_configurator	The Style Configurator: the language list, the style list, the foreground and background columns, bold, italic, underline and a colour palette are wired, and the swatch renders the pair the editor will paint. Notepad++'s global-style rows - caret, selection, brace, folder, zoom, bookmark, active and hyperlink line - are not in the list, and there is no per-style font name or size.
 IDD_STYLER_POPUP_DLG	impl	style_configurator	The style right-click popup.
-IDD_SYMBOL_STYLE_DLG	partial	style_configurator	Symbol styling: the editor renders the symbols and colours them by class. Notepad++'s per-symbol colour grid, with an entry for every operator and annotation, is not.
+IDD_SYMBOL_STYLE_DLG	partial	style_configurator	Symbol styling: the editor renders the symbols and colours them by class, and the editor edits foreground and background per rule. Notepad++'s per-symbol grid, with an entry for every operator and annotation, is not there.
 IDD_VIEWZONE	impl	preferences_dialog	Zoom control: the zoom in, zoom out and restore-to-default buttons, and the current zoom level the panel reports.
 IDD_VIEWZONE_CLASSIC	impl	preferences_dialog	Zoom control, classic skin.
 IDD_WINDOWS	impl	window_dialog	Windows list.

@@ -181,6 +181,8 @@
     "style.save": "Enregistrer et fermer",
     "style.use_fg": "Donner à cette règle sa propre couleur",
     "style.fg": "Premier plan",
+    "style.use_bg": "Donner é cette régle son propre fond",
+    "style.bg": "Fond :",
     "style.palette": "Choisir :",
     "style.bold": "Gras",
     "style.italic": "Italique",

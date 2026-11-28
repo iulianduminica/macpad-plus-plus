@@ -154,6 +154,9 @@ pub struct MacPadApp {
     pub style_filter: String,
     pub style_use_fg: bool,
     pub style_fg: [u8; 3],
+    /// The background column of Notepad++'s style grid.
+    pub style_use_bg: bool,
+    pub style_bg: [u8; 3],
     pub style_bold: bool,
     pub style_italic: bool,
     pub style_underline: bool,
@@ -477,6 +480,8 @@ impl MacPadApp {
             style_filter: String::new(),
             style_use_fg: true,
             style_fg: [255, 255, 255],
+            style_use_bg: false,
+            style_bg: [0, 0, 0],
             style_bold: false,
             style_italic: false,
             style_underline: false,
@@ -797,6 +802,12 @@ impl MacPadApp {
                                         if let Some(sp) = self.engine.style_of(i) {
                                             self.style_use_fg = sp.fg.is_some();
                                             self.style_fg = sp.fg.unwrap_or([255, 255, 255]);
+                                            // Notepad++'s grid has a background
+                                            // column per style and the theme
+                                            // carries one; the editor only ever
+                                            // showed the foreground.
+                                            self.style_use_bg = sp.bg.is_some();
+                                            self.style_bg = sp.bg.unwrap_or([0, 0, 0]);
                                             self.style_bold = sp.bold;
                                             self.style_italic = sp.italic;
                                             self.style_underline = sp.underline;
@@ -815,6 +826,22 @@ impl MacPadApp {
                                 ui.label(i18n::t("style.fg"));
                                 ui.add_enabled_ui(self.style_use_fg, |ui| {
                                     for (n, v) in self.style_fg.iter_mut().enumerate() {
+                                        ui.horizontal(|ui| {
+                                            ui.label(["R", "G", "B"][n]);
+                                            ui.add(egui::DragValue::new(v).range(0..=255).speed(2));
+                                        });
+                                    }
+                                });
+                            });
+                            // The background column. Notepad++'s grid has one per
+                            // style and the theme carries one; the editor only
+                            // exposed the foreground, so a user could not see a
+                            // highlighted-token style change at all.
+                            ui.checkbox(&mut self.style_use_bg, i18n::t("style.use_bg"));
+                            ui.horizontal(|ui| {
+                                ui.label(i18n::t("style.bg"));
+                                ui.add_enabled_ui(self.style_use_bg, |ui| {
+                                    for (n, v) in self.style_bg.iter_mut().enumerate() {
                                         ui.horizontal(|ui| {
                                             ui.label(["R", "G", "B"][n]);
                                             ui.add(egui::DragValue::new(v).range(0..=255).speed(2));
@@ -854,13 +881,30 @@ impl MacPadApp {
                                 self.engine.plain_color()
                             };
                             let (r, g, b) = (swatch[0], swatch[1], swatch[2]);
+                            // The swatch is drawn on the background the style
+                            // actually has, so a user sees the pair the way the
+                            // editor will render it.
+                            let bgc = if self.style_use_bg {
+                                self.style_bg
+                            } else {
+                                self.engine.plain_bg()
+                            };
                             ui.horizontal(|ui| {
-                                ui.colored_label(
-                                    egui::Color32::from_rgb(r, g, b),
-                                    "AaBbCcDd 0123456789",
-                                );
+                                egui::Frame::new()
+                                    .fill(egui::Color32::from_rgb(bgc[0], bgc[1], bgc[2]))
+                                    .inner_margin(egui::Margin::symmetric(6, 2))
+                                    .show(ui, |ui| {
+                                        ui.colored_label(
+                                            egui::Color32::from_rgb(r, g, b),
+                                            "AaBbCcDd 0123456789",
+                                        );
+                                    });
                                 ui.label(
-                                    RichText::new(format!("#{r:02X}{g:02X}{b:02X}")).monospace(),
+                                    RichText::new(format!(
+                                        "#{r:02X}{g:02X}{b:02X} on #{:02X}{:02X}{:02X}",
+                                        bgc[0], bgc[1], bgc[2]
+                                    ))
+                                    .monospace(),
                                 );
                             });
                         }
@@ -911,7 +955,15 @@ impl MacPadApp {
             } else {
                 None
             },
-            bg: None,
+            // The background was hardcoded to None, so the theme's background for
+            // a rule was thrown away on every apply - and a style whose whole
+            // point is a highlight (the selected-token style, a tag match, a
+            // bookmarked line) could not be edited at all.
+            bg: if self.style_use_bg {
+                Some(self.style_bg)
+            } else {
+                None
+            },
             bold: self.style_bold,
             italic: self.style_italic,
             underline: self.style_underline,
@@ -953,6 +1005,8 @@ impl MacPadApp {
             self.engine.set_style(i, sp);
             self.style_use_fg = sp.fg.is_some();
             self.style_fg = sp.fg.unwrap_or([255, 255, 255]);
+            self.style_use_bg = sp.bg.is_some();
+            self.style_bg = sp.bg.unwrap_or([0, 0, 0]);
             self.style_bold = sp.bold;
             self.style_italic = sp.italic;
             self.style_underline = sp.underline;

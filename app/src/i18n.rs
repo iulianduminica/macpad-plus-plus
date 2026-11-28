@@ -505,6 +505,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ("style.save", "Save & Close"),
     ("style.use_fg", "Give this rule its own colour"),
     ("style.fg", "Colour:"),
+    ("style.use_bg", "Give this rule its own background"),
+    ("style.bg", "Background:"),
     ("style.palette", "Pick:"),
     ("style.bold", "Bold"),
     ("style.italic", "Italic"),

@@ -181,6 +181,8 @@
     "style.save": "保存并关闭",
     "style.use_fg": "为此规则使用自己的颜色",
     "style.fg": "前景色",
+    "style.use_bg": "为此规则指定独立的背景色",
+    "style.bg": "背景色：",
     "style.palette": "选择：",
     "style.bold": "粗体",
     "style.italic": "斜体",
