@@ -28,6 +28,14 @@ pub fn strip(ui: &mut egui::Ui, small: bool, cmds: &mut Vec<Command>) {
                 continue;
             };
             let tip = i18n::t(slot.label_key);
+            // A slot whose command has no icon is a defect, not a design choice:
+            // the fallback dot would look intentional on screen. Ask for the icon
+            // explicitly so the omission is visible in the strip, and the test
+            // that pairs the two lists is what fails.
+            debug_assert!(
+                crate::toolbaricons::has_icon(cmd),
+                "toolbar slot for {cmd:?} has no icon"
+            );
             // The button is a fixed square, like Notepad++'s, and the icon is
             // painted into it afterwards. The order matters: the button owns the
             // frame, the hover highlight and the click, and the icon goes on top

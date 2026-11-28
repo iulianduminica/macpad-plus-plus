@@ -2163,6 +2163,7 @@ name = "macpad-plugins"
 version = "0.1.0"
 dependencies = [
  "libloading 0.8.9",
+ "winapi",
 ]
 
 [[package]]

@@ -1,0 +1,946 @@
+//! Answering the `NPPM_*` messages a plugin sends.
+//!
+//! A plugin asks for things by sending a window message whose `lParam` is a
+//! pointer to a buffer it owns, and reading the answer out of that buffer. The
+//! window procedure is Win32 glue, and it is in `subclass`; this file is the
+//! answer itself, written as a pure function over a snapshot of the editor.
+//!
+//! The split is deliberate. The Win32 half cannot be tested without a window, a
+//! plugin DLL and a message loop; the answer half is where every bug actually
+//! lives - the buffer conventions, the two-call length-then-copy protocol, the
+//! off-by-one on the terminating NUL, which view a buffer id belongs to. Those
+//! are testable here, on any platform, with a stack buffer and a snapshot.
+//!
+//! Two conventions from upstream recur and are worth stating, because getting
+//! either one wrong produces a plugin that reads garbage without crashing:
+//!
+//! * The string getters take `(0, char*)` and write ANSI, NUL-terminated, into a
+//!   buffer the plugin sized itself - `char filePath[MAX_PATH]` in every example
+//!   upstream ships.
+//! * The name getters (`NPPM_GETLANGUAGENAME`, `NPPM_GETLANGUAGEDESC`,
+//!   `NPPM_GETPLUGINSCONFIGDIR`) are two-call: pass a null pointer to learn the
+//!   length, allocate, pass the buffer. Upstream's own header says so in
+//!   comments, and a plugin that follows it must get a length that includes the
+//!   terminator, or it under-allocates by one byte.
+
+use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::path::PathBuf;
+
+use crate::messages::*;
+
+/// One open document, as the getters see it.
+#[derive(Clone, Debug, Default)]
+pub struct DocInfo {
+    /// The file on disk, if the buffer has ever been saved.
+    pub path: Option<PathBuf>,
+    /// The buffer id Notepad++ assigns and the getters index by.
+    pub buffer_id: usize,
+    /// The active language's id, `-1` for Plain Text.
+    pub lang: i32,
+    /// True for a buffer that has never been written to disk.
+    pub is_new: bool,
+}
+
+/// The editor state the getters read. The app fills this in once per message
+/// pump; it is a snapshot, not a live view, so the answer cannot race the UI.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub docs: Vec<DocInfo>,
+    pub active: usize,
+    /// 0 = the main view, 1 = the secondary view.
+    pub view: i32,
+    /// How many views exist: 1, or 2 when the editor is split.
+    pub views: usize,
+    pub npp_dir: PathBuf,
+    pub config_dir: PathBuf,
+    /// Language names and descriptions, indexed by language id.
+    pub lang_names: Vec<String>,
+    pub lang_descs: Vec<String>,
+    pub user_langs: usize,
+    pub tab_bar_hidden: bool,
+    pub menu_hidden: bool,
+    pub status_bar_hidden: bool,
+    pub doc_list_shown: bool,
+    pub appdata_plugins_allowed: bool,
+    pub sessions: Vec<PathBuf>,
+    /// Editor colours as COLORREF: 0x00BBGGRR.
+    pub fg_color: u32,
+    pub bg_color: u32,
+    /// The code page Notepad++ would report as the native encoding.
+    pub code_page: u32,
+    /// Command id -> (modifier, virtual key), for `NPPM_GETSHORTCUTBYCMDID`.
+    pub shortcuts: Vec<(u32, u8, u8)>,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            docs: vec![DocInfo::default()],
+            active: 0,
+            view: 0,
+            views: 1,
+            npp_dir: PathBuf::from("."),
+            config_dir: PathBuf::from("."),
+            lang_names: Vec::new(),
+            lang_descs: Vec::new(),
+            user_langs: 0,
+            tab_bar_hidden: false,
+            menu_hidden: false,
+            status_bar_hidden: false,
+            doc_list_shown: false,
+            appdata_plugins_allowed: true,
+            sessions: Vec::new(),
+            fg_color: 0x0000_0000,
+            bg_color: 0x00FF_FFFF,
+            code_page: 65_001,
+            shortcuts: Vec::new(),
+        }
+    }
+}
+
+impl Snapshot {
+    /// The document the plugin is talking about: the active one.
+    pub fn current(&self) -> Option<&DocInfo> {
+        self.docs.get(self.active)
+    }
+
+    /// The index of a buffer id, the way `NPPM_GETBUFFERIDFROMPOS` inverts it.
+    pub fn index_of_buffer(&self, id: usize) -> Option<usize> {
+        self.docs.iter().position(|d| d.buffer_id == id)
+    }
+}
+
+/// A change a message asked for. The window procedure cannot touch the editor, so
+/// the answer records the request and the app applies it on the next frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// `NPPM_SETCURRENTLANGTYPE`
+    SetLang(i32),
+    /// `NPPM_OPENFILE` / `NPPM_DOOPEN`
+    Open(PathBuf),
+    /// `NPPM_SWITCHTOFILE`
+    SwitchTo(PathBuf),
+    /// `NPPM_RELOADFILE`
+    Reload(usize),
+    /// `NPPM_SAVECURRENTFILEAS`
+    SaveAs(PathBuf),
+    /// `NPPM_ACTIVATEDOC`
+    Activate(usize, usize),
+    /// `NPPM_HIDETABBAR`, `NPPM_ISTABBARHIDDEN`
+    TabBar(bool),
+    Menu(bool),
+    StatusBar(bool),
+    /// `NPPM_SHOWDOCLIST`
+    DocList(bool),
+    /// `NPPM_MAKECURRENTBUFFERDIRTY`
+    MarkDirty,
+    /// `NPPM_SETSTATUSBAR`
+    StatusText(String),
+    /// `NPPM_MENUCOMMAND`
+    MenuCommand(u32),
+    /// `NPPM_LAUNCHFINDINFILESDLG`
+    FindInFiles {
+        dir: String,
+        filter: String,
+    },
+    /// `NPPM_TRIGGERTABBARCONTEXTMENU`
+    TabMenu(usize),
+}
+
+/// The result of answering one message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    /// The value to return from the window procedure.
+    pub value: isize,
+    /// A change the app has to apply.
+    pub effect: Option<Effect>,
+}
+
+impl Answer {
+    fn ok(value: isize) -> Self {
+        Self {
+            value,
+            effect: None,
+        }
+    }
+    fn with(value: isize, effect: Effect) -> Self {
+        Self {
+            value,
+            effect: Some(effect),
+        }
+    }
+    /// The message is not one the host answers.
+    pub fn unhandled() -> Self {
+        Self {
+            value: 0,
+            effect: None,
+        }
+    }
+}
+
+/// `TRUE` / `FALSE` as Win32 spells them.
+const TRUE: isize = 1;
+const FALSE: isize = 0;
+
+/// `NPPM_GETNBOPENFILES` argument values.
+pub const ALL_OPEN_FILES: usize = 0;
+pub const PRIMARY_VIEW: usize = 1;
+pub const SECOND_VIEW: usize = 2;
+
+/// Answer one plugin message from `snap`.
+///
+/// `w` and `l` are the window procedure's WPARAM and LPARAM, passed as the
+/// `usize` Win32 uses for both. A pointer argument is null when the plugin is
+/// asking for a length.
+///
+/// Returns `None` when the message is not one the host answers, which is the
+/// signal for the window procedure to fall through to the original one.
+///
+/// # Safety
+///
+/// `l` is dereferenced as a pointer for the string getters, exactly as upstream's
+/// window procedure dereferences it. The caller - the window procedure -
+/// guarantees the plugin supplied the pointer, which is the same contract
+/// Notepad++ accepts.
+pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option<Answer> {
+    // One unsafe block for the whole function. Every pointer dereferenced below
+    // came from a plugin, and the contract that makes reading it legal is the
+    // window procedure's, not this function's. Edition 2024 requires the calls to
+    // be wrapped explicitly, which is the right nudge: it makes the boundary a
+    // place you can see rather than an implication of the signature.
+    unsafe {
+        let cur = snap.current();
+        match msg {
+            // ---- The path getters ------------------------------------------------
+            // All take (0, char*) and write ANSI into the plugin's buffer.
+            NPPM_GETFULLCURRENTPATH => {
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETCURRENTDIRECTORY => {
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .and_then(|p| p.parent())
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETFILENAME => {
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETNAMEPART => {
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .and_then(|p| p.file_stem())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETEXTPART => {
+                let s = cur
+                    .and_then(|d| d.path.as_ref())
+                    .and_then(|p| p.extension())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETCURRENTWORD => Some(Answer::ok(copy_ansi(l, ""))),
+            NPPM_GETNPPDIRECTORY => Some(Answer::ok(copy_ansi(
+                l,
+                &snap.npp_dir.display().to_string(),
+            ))),
+            NPPM_GETNPPFULLFILEPATH => Some(Answer::ok(copy_ansi(
+                l,
+                &snap.npp_dir.display().to_string(),
+            ))),
+
+            // ---- Buffers ---------------------------------------------------------
+            NPPM_GETCURRENTBUFFERID => {
+                Some(Answer::ok(cur.map(|d| d.buffer_id as isize).unwrap_or(-1)))
+            }
+            NPPM_GETBUFFERIDFROMPOS => {
+                // (index, view) -> buffer id. The index is per view.
+                let idx = w;
+                let view = l as i32;
+                let list = view_docs(snap, view);
+                Some(Answer::ok(
+                    list.get(idx).map(|d| d.buffer_id as isize).unwrap_or(-1),
+                ))
+            }
+            NPPM_GETFULLPATHFROMBUFFERID => {
+                // (bufferId, char*)
+                let s = snap
+                    .index_of_buffer(w)
+                    .and_then(|i| snap.docs.get(i))
+                    .and_then(|d| d.path.as_ref())
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                Some(Answer::ok(copy_ansi(l, &s)))
+            }
+            NPPM_GETNBOPENFILES => {
+                let n = match w {
+                    PRIMARY_VIEW => view_docs(snap, 0).len(),
+                    SECOND_VIEW => view_docs(snap, 1).len(),
+                    _ => snap.docs.len(),
+                };
+                Some(Answer::ok(n as isize))
+            }
+            NPPM_GETCURRENTDOCINDEX => {
+                // (0, view) -> index of the active document in that view.
+                let view = l as i32;
+                if view as usize >= snap.views {
+                    return Some(Answer::ok(-1));
+                }
+                Some(Answer::ok(snap.active as isize))
+            }
+
+            // ---- Language --------------------------------------------------------
+            NPPM_GETCURRENTLANGTYPE => {
+                // (0, langType*) -> BOOL. Two-call is not used here: the pointer is
+                // an int out-parameter.
+                let Some(d) = cur else {
+                    return Some(Answer::ok(FALSE));
+                };
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = d.lang;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_SETCURRENTLANGTYPE => {
+                let lang = (w & 0xFFFF_FFFF) as i32;
+                Some(Answer::with(TRUE, Effect::SetLang(lang)))
+            }
+            NPPM_GETLANGUAGENAME => {
+                let n = cur.map(|d| d.lang).unwrap_or(-1);
+                let s = snap
+                    .lang_names
+                    .get(n.max(0) as usize)
+                    .cloned()
+                    .unwrap_or_else(|| "Plain Text".to_string());
+                Some(Answer::ok(two_call(l, &s)))
+            }
+            NPPM_GETLANGUAGEDESC => {
+                let n = cur.map(|d| d.lang).unwrap_or(-1);
+                let s = snap
+                    .lang_descs
+                    .get(n.max(0) as usize)
+                    .cloned()
+                    .unwrap_or_else(|| "Plain text documents".to_string());
+                Some(Answer::ok(two_call(l, &s)))
+            }
+            NPPM_GETNBUSERLANG => Some(Answer::ok(snap.user_langs as isize)),
+
+            // ---- Identity and directories ----------------------------------------
+            NPPM_GETNPPVERSION => {
+                // (ADD_ZERO_PADDING, 0). Packed major<<16 | minor.
+                Some(Answer::ok(NPP_VERSION as isize))
+            }
+            NPPM_GETPLUGINSCONFIGDIR => Some(Answer::ok(two_call(
+                l,
+                &snap.config_dir.display().to_string(),
+            ))),
+            NPPM_GETCURRENTNATIVELANGENCODING => Some(Answer::ok(snap.code_page as isize)),
+            NPPM_GETWINDOWSVERSION => {
+                // 4 = Windows 10/11, the value upstream's enum gives for a modern OS.
+                Some(Answer::ok(4))
+            }
+            NPPM_GETAPPDATAPLUGINSALLOWED => Some(Answer::ok(if snap.appdata_plugins_allowed {
+                TRUE
+            } else {
+                FALSE
+            })),
+            NPPM_GETMENUHANDLE => Some(Answer::ok(0)),
+            NPPM_GETCURRENTSCINTILLA => {
+                // (0, view*) -> TRUE. The view the caret is in.
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = snap.view;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_GETCURRENTVIEW => Some(Answer::ok(snap.view as isize)),
+            NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR => Some(Answer::ok(snap.fg_color as isize)),
+            NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR => Some(Answer::ok(snap.bg_color as isize)),
+
+            // ---- Visibility ------------------------------------------------------
+            NPPM_ISTABBARHIDDEN => Some(Answer::ok(if snap.tab_bar_hidden { TRUE } else { FALSE })),
+            NPPM_HIDETABBAR => Some(Answer::with(TRUE, Effect::TabBar(l != 0))),
+            NPPM_ISMENUHIDDEN => Some(Answer::ok(if snap.menu_hidden { TRUE } else { FALSE })),
+            NPPM_HIDEMENU => Some(Answer::with(TRUE, Effect::Menu(l != 0))),
+            NPPM_ISSTATUSBARHIDDEN => Some(Answer::ok(if snap.status_bar_hidden {
+                TRUE
+            } else {
+                FALSE
+            })),
+            NPPM_HIDESTATUSBAR => Some(Answer::with(TRUE, Effect::StatusBar(l != 0))),
+            NPPM_ISDOCLISTSHOWN => Some(Answer::ok(if snap.doc_list_shown { TRUE } else { FALSE })),
+            NPPM_SHOWDOCLIST => Some(Answer::with(TRUE, Effect::DocList(l != 0))),
+            NPPM_SETSTATUSBAR => {
+                // (whichPart, char* text)
+                Some(Answer::with(TRUE, Effect::StatusText(read_ansi(l))))
+            }
+
+            // ---- Commands --------------------------------------------------------
+            NPPM_MENUCOMMAND => Some(Answer::with(TRUE, Effect::MenuCommand(w as u32))),
+            NPPM_SWITCHTOFILE => Some(Answer::with(
+                TRUE,
+                Effect::SwitchTo(PathBuf::from(read_ansi(l))),
+            )),
+            NPPM_DOOPEN => Some(Answer::with(
+                TRUE,
+                Effect::Open(PathBuf::from(read_ansi(l))),
+            )),
+            NPPM_SAVECURRENTFILEAS => Some(Answer::with(
+                TRUE,
+                Effect::SaveAs(PathBuf::from(read_ansi(l))),
+            )),
+            NPPM_RELOADFILE => Some(Answer::with(TRUE, Effect::Reload(w))),
+            NPPM_ACTIVATEDOC => Some(Answer::with(TRUE, Effect::Activate(w, l))),
+            NPPM_MAKECURRENTBUFFERDIRTY => Some(Answer::with(TRUE, Effect::MarkDirty)),
+            NPPM_LAUNCHFINDINFILESDLG => {
+                // (dir*, filter*)
+                Some(Answer::with(
+                    TRUE,
+                    Effect::FindInFiles {
+                        dir: read_ansi(w),
+                        filter: read_ansi(l),
+                    },
+                ))
+            }
+            NPPM_TRIGGERTABBARCONTEXTMENU => Some(Answer::with(TRUE, Effect::TabMenu(w))),
+
+            // ---- Sessions --------------------------------------------------------
+            NPPM_GETNBSESSIONFILES => Some(Answer::ok(snap.sessions.len() as isize)),
+            NPPM_GETSESSIONFILES => Some(Answer::ok(snap.sessions.len() as isize)),
+
+            // ---- Allocation ------------------------------------------------------
+            NPPM_ALLOCATECMDID => {
+                // (numberRequested, allocatedNumber*) -> TRUE
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = w.min(100) as c_int;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_ALLOCATEMARKER => {
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                *(l as *mut c_int) = w.min(32) as c_int;
+                Some(Answer::ok(TRUE))
+            }
+            NPPM_GETSHORTCUTBYCMDID => {
+                // (cmdID, Shortcut*) -> BOOL
+                let Some((_, mod_, key)) = snap.shortcuts.iter().find(|(id, _, _)| *id == w as u32)
+                else {
+                    return Some(Answer::ok(FALSE));
+                };
+                if l == 0 {
+                    return Some(Answer::ok(FALSE));
+                }
+                // SHORTCUT: { unsigned char _0; unsigned char _1; char _2; char _3; int _4; }
+                let p = l as *mut u8;
+                *p = *mod_;
+                *p.add(1) = *key;
+                Some(Answer::ok(TRUE))
+            }
+
+            _ => None,
+        }
+    }
+}
+
+/// The documents in one view. With a single view every document is in view 0 and
+/// view 1 is empty - which is what `NPPM_GETNBOPENFILES` with `SECOND_VIEW` has
+/// to report, or a plugin counting the second pane's files gets the first pane's.
+fn view_docs(snap: &Snapshot, view: i32) -> &[DocInfo] {
+    if view == 0 { &snap.docs } else { &[] }
+}
+
+/// Write `s` as ANSI into the plugin's buffer at `dst`, NUL-terminated.
+/// Returns the number of characters written, excluding the terminator - the
+/// convention upstream's string getters use.
+///
+/// # Safety
+///
+/// `dst` must be a buffer the plugin owns and sized for `s`.
+unsafe fn copy_ansi(dst: usize, s: &str) -> isize {
+    if dst == 0 {
+        return 0;
+    }
+    unsafe {
+        let p = dst as *mut c_char;
+        let bytes = s.as_bytes();
+        let mut n = 0;
+        for &b in bytes {
+            // Non-ASCII becomes '?': the plugin asked for ANSI, and inventing a
+            // codepage mapping would be worse than an honest replacement.
+            *p.add(n) = if b.is_ascii() {
+                b as c_char
+            } else {
+                b'?' as c_char
+            };
+            n += 1;
+        }
+        *p.add(n) = 0;
+        n as isize
+    }
+}
+
+/// Read a NUL-terminated ANSI string the plugin supplied.
+///
+/// # Safety
+///
+/// `src` must be a readable pointer, and is treated as NUL-terminated.
+unsafe fn read_ansi(src: usize) -> String {
+    if src == 0 {
+        return String::new();
+    }
+    unsafe {
+        let p = src as *const c_char;
+        let mut bytes = Vec::new();
+        let mut i = 0;
+        // A plugin's buffer is not guaranteed to be terminated; stop at a sane
+        // ceiling so a malformed message cannot hang the window procedure.
+        while i < 65_536 {
+            let b = *p.add(i);
+            if b == 0 {
+                break;
+            }
+            bytes.push(b as u8);
+            i += 1;
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+/// The two-call protocol: a null pointer asks for the length, a real one asks
+/// for the text. The length includes the terminator, because the plugin sizes
+/// its allocation from it.
+///
+/// # Safety
+///
+/// `dst` must be a buffer the plugin owns and sized for `s`.
+unsafe fn two_call(dst: usize, s: &str) -> isize {
+    if dst == 0 {
+        return (s.len() + 1) as isize;
+    }
+    unsafe { copy_ansi(dst, s) }
+}
+
+pub const NPPM_INTERNAL_NOTEPADPLUS_USER_INTERNAL: c_uint = WM_USER + 1;
+
+/// A pointer type alias kept for the doc comments' readability.
+#[allow(dead_code)]
+type RawPtr = *mut c_void;
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    fn snap() -> Snapshot {
+        Snapshot {
+            docs: vec![
+                DocInfo {
+                    path: Some(PathBuf::from(r"C:\work\src\main.rs")),
+                    buffer_id: 7,
+                    lang: 2,
+                    is_new: false,
+                },
+                DocInfo {
+                    path: None,
+                    buffer_id: 9,
+                    lang: -1,
+                    is_new: true,
+                },
+            ],
+            active: 0,
+            view: 0,
+            views: 1,
+            npp_dir: PathBuf::from(r"C:\Program Files\MacPad"),
+            config_dir: PathBuf::from(r"C:\Users\u\AppData\MacPad\config"),
+            lang_names: vec!["Plain Text".into(), "C++".into(), "Rust".into()],
+            lang_descs: vec![
+                "Plain text".into(),
+                "C++ source".into(),
+                "Rust source".into(),
+            ],
+            user_langs: 3,
+            fg_color: 0x0020_2020,
+            bg_color: 0x00FF_FFFF,
+            code_page: 65_001,
+            sessions: vec![PathBuf::from("a.xml"), PathBuf::from("b.xml")],
+            shortcuts: vec![(4301, 3, 0x46)],
+            ..Snapshot::default()
+        }
+    }
+
+    /// The path getters split one path five ways, the way the dialog shows it.
+    #[test]
+    fn the_path_getters_split_the_active_document() {
+        let s = snap();
+        let mut buf = [0i8; 260];
+        let p = buf.as_mut_ptr() as usize;
+        unsafe {
+            assert_eq!(answer(NPPM_GETFULLCURRENTPATH, 0, p, &s).unwrap().value, 19);
+            assert_eq!(cstr(&buf), r"C:\work\src\main.rs");
+            answer(NPPM_GETCURRENTDIRECTORY, 0, p, &s).unwrap();
+            assert_eq!(cstr(&buf), r"C:\work\src");
+            answer(NPPM_GETFILENAME, 0, p, &s).unwrap();
+            assert_eq!(cstr(&buf), "main.rs");
+            answer(NPPM_GETNAMEPART, 0, p, &s).unwrap();
+            assert_eq!(cstr(&buf), "main");
+            answer(NPPM_GETEXTPART, 0, p, &s).unwrap();
+            assert_eq!(cstr(&buf), "rs");
+        }
+    }
+
+    fn cstr(b: &[i8]) -> String {
+        let bytes: Vec<u8> = b.iter().map(|c| *c as u8).take_while(|c| *c != 0).collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    /// An unsaved document reports an empty path, not a crash and not a lie.
+    #[test]
+    fn an_unsaved_document_reports_no_path() {
+        let mut s = snap();
+        s.active = 1;
+        let mut buf = [0i8; 260];
+        let p = buf.as_mut_ptr() as usize;
+        unsafe {
+            assert_eq!(answer(NPPM_GETFULLCURRENTPATH, 0, p, &s).unwrap().value, 0);
+            assert_eq!(cstr(&buf), "");
+        }
+    }
+
+    /// The two-call protocol: the length has to include the terminator, or the
+    /// plugin under-allocates by one byte and the copy runs off the end.
+    #[test]
+    fn the_two_call_protocol_sizes_the_buffer_itself() {
+        let s = snap();
+        unsafe {
+            let len = answer(NPPM_GETLANGUAGENAME, 0, 0, &s).unwrap().value;
+            assert_eq!(len, 5, "Rust is 4 characters plus the terminator");
+            let mut buf = vec![0i8; len as usize];
+            let got = answer(NPPM_GETLANGUAGENAME, 0, buf.as_mut_ptr() as usize, &s)
+                .unwrap()
+                .value;
+            assert_eq!(got, 4);
+            assert_eq!(cstr(&buf), "Rust");
+            // The buffer the length asked for is exactly big enough.
+            assert_eq!(buf[4], 0);
+        }
+    }
+
+    /// A null pointer for a plain string getter is a length query upstream does
+    /// not define; it must not dereference.
+    #[test]
+    fn a_null_buffer_is_answered_without_writing() {
+        let s = snap();
+        unsafe {
+            assert_eq!(answer(NPPM_GETFULLCURRENTPATH, 0, 0, &s).unwrap().value, 0);
+        }
+    }
+
+    /// Buffer ids are the plugin's handle on a document; the index is ours.
+    #[test]
+    fn buffer_ids_and_indices_invert_each_other() {
+        let s = snap();
+        unsafe {
+            assert_eq!(answer(NPPM_GETCURRENTBUFFERID, 0, 0, &s).unwrap().value, 7);
+            assert_eq!(answer(NPPM_GETBUFFERIDFROMPOS, 0, 0, &s).unwrap().value, 7);
+            assert_eq!(answer(NPPM_GETBUFFERIDFROMPOS, 1, 0, &s).unwrap().value, 9);
+            let mut buf = [0i8; 260];
+            answer(
+                NPPM_GETFULLPATHFROMBUFFERID,
+                9,
+                buf.as_mut_ptr() as usize,
+                &s,
+            )
+            .unwrap();
+            assert_eq!(cstr(&buf), "");
+            answer(
+                NPPM_GETFULLPATHFROMBUFFERID,
+                7,
+                buf.as_mut_ptr() as usize,
+                &s,
+            )
+            .unwrap();
+            assert_eq!(cstr(&buf), r"C:\work\src\main.rs");
+        }
+    }
+
+    #[test]
+    fn the_counts_are_the_documents_we_have() {
+        let s = snap();
+        unsafe {
+            assert_eq!(
+                answer(NPPM_GETNBOPENFILES, ALL_OPEN_FILES, 0, &s)
+                    .unwrap()
+                    .value,
+                2
+            );
+            assert_eq!(
+                answer(NPPM_GETNBOPENFILES, PRIMARY_VIEW, 0, &s)
+                    .unwrap()
+                    .value,
+                2
+            );
+            assert_eq!(
+                answer(NPPM_GETNBOPENFILES, SECOND_VIEW, 0, &s)
+                    .unwrap()
+                    .value,
+                0
+            );
+            assert_eq!(answer(NPPM_GETCURRENTDOCINDEX, 0, 0, &s).unwrap().value, 0);
+            // A view that does not exist has no index.
+            assert_eq!(answer(NPPM_GETCURRENTDOCINDEX, 0, 1, &s).unwrap().value, -1);
+        }
+    }
+
+    /// The language out-parameter is an int the plugin reads back.
+    #[test]
+    fn the_language_getter_writes_the_out_parameter() {
+        let s = snap();
+        let mut lang = -999;
+        unsafe {
+            let r = answer(
+                NPPM_GETCURRENTLANGTYPE,
+                0,
+                &mut lang as *mut i32 as usize,
+                &s,
+            )
+            .unwrap();
+            assert_eq!(r.value, TRUE);
+            assert_eq!(lang, 2);
+            // A null pointer is refused, not written through.
+            assert_eq!(
+                answer(NPPM_GETCURRENTLANGTYPE, 0, 0, &s).unwrap().value,
+                FALSE
+            );
+        }
+    }
+
+    /// The setters come back as effects: the window procedure cannot touch the
+    /// editor, so the app applies them.
+    #[test]
+    fn the_setters_report_effects() {
+        let s = snap();
+        unsafe {
+            let a = answer(NPPM_SETCURRENTLANGTYPE, 5, 0, &s).unwrap();
+            assert_eq!(a.effect, Some(Effect::SetLang(5)));
+            assert_eq!(
+                answer(NPPM_HIDETABBAR, 0, 1, &s).unwrap().effect,
+                Some(Effect::TabBar(true))
+            );
+            assert_eq!(
+                answer(NPPM_HIDETABBAR, 0, 0, &s).unwrap().effect,
+                Some(Effect::TabBar(false))
+            );
+            assert_eq!(
+                answer(NPPM_MENUCOMMAND, 4301, 0, &s).unwrap().effect,
+                Some(Effect::MenuCommand(4301))
+            );
+            assert_eq!(
+                answer(NPPM_MAKECURRENTBUFFERDIRTY, 0, 0, &s)
+                    .unwrap()
+                    .effect,
+                Some(Effect::MarkDirty)
+            );
+        }
+    }
+
+    /// A path the plugin passes in a pointer has to arrive as a path.
+    #[test]
+    fn a_path_argument_is_read_back() {
+        let s = snap();
+        let arg = b"C:\\tmp\\other.rs\0";
+        unsafe {
+            let a = answer(NPPM_SWITCHTOFILE, 0, arg.as_ptr() as usize, &s).unwrap();
+            assert_eq!(
+                a.effect,
+                Some(Effect::SwitchTo(PathBuf::from(r"C:\tmp\other.rs")))
+            );
+        }
+    }
+
+    /// The visibility getters read the snapshot, and the setters change it by
+    /// effect - so a plugin that hides the tab bar and asks whether it is hidden
+    /// sees the truth once the app has applied the request.
+    #[test]
+    fn the_visibility_getters_read_the_snapshot() {
+        let mut s = snap();
+        unsafe {
+            assert_eq!(answer(NPPM_ISTABBARHIDDEN, 0, 0, &s).unwrap().value, FALSE);
+            s.tab_bar_hidden = true;
+            assert_eq!(answer(NPPM_ISTABBARHIDDEN, 0, 0, &s).unwrap().value, TRUE);
+            s.menu_hidden = true;
+            s.status_bar_hidden = true;
+            assert_eq!(answer(NPPM_ISMENUHIDDEN, 0, 0, &s).unwrap().value, TRUE);
+            assert_eq!(
+                answer(NPPM_ISSTATUSBARHIDDEN, 0, 0, &s).unwrap().value,
+                TRUE
+            );
+        }
+    }
+
+    #[test]
+    fn identity_and_appearance_are_answered() {
+        let s = snap();
+        unsafe {
+            assert_eq!(
+                answer(NPPM_GETNPPVERSION, 0, 0, &s).unwrap().value,
+                NPP_VERSION as isize
+            );
+            assert_eq!(answer(NPPM_GETNBUSERLANG, 0, 0, &s).unwrap().value, 3);
+            assert_eq!(
+                answer(NPPM_GETCURRENTNATIVELANGENCODING, 0, 0, &s)
+                    .unwrap()
+                    .value,
+                65_001
+            );
+            assert_eq!(
+                answer(NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR, 0, 0, &s)
+                    .unwrap()
+                    .value,
+                0x202020
+            );
+            assert_eq!(
+                answer(NPPM_GETEDITORDEFAULTBACKGROUNDCOLOR, 0, 0, &s)
+                    .unwrap()
+                    .value,
+                0xFFFFFF
+            );
+            assert_eq!(answer(NPPM_GETNBSESSIONFILES, 0, 0, &s).unwrap().value, 2);
+            let mut view = -1;
+            let r = answer(
+                NPPM_GETCURRENTSCINTILLA,
+                0,
+                &mut view as *mut i32 as usize,
+                &s,
+            )
+            .unwrap();
+            assert_eq!(r.value, TRUE);
+            assert_eq!(view, 0);
+            let mut buf = [0i8; 260];
+            answer(NPPM_GETNPPDIRECTORY, 0, buf.as_mut_ptr() as usize, &s).unwrap();
+            assert_eq!(cstr(&buf), r"C:\Program Files\MacPad");
+        }
+    }
+
+    /// The allocation messages hand out a count. Over-committing is the failure
+    /// mode: a plugin asks for 4000 markers and gets them, then draws nothing.
+    #[test]
+    fn allocation_answers_with_a_count_it_can_honour() {
+        let s = snap();
+        let mut got = 0;
+        unsafe {
+            let r = answer(NPPM_ALLOCATEMARKER, 4000, &mut got as *mut i32 as usize, &s).unwrap();
+            assert_eq!(r.value, TRUE);
+            assert!(got <= 32, "promised {got} markers");
+            let r = answer(NPPM_ALLOCATECMDID, 5000, &mut got as *mut i32 as usize, &s).unwrap();
+            assert_eq!(r.value, TRUE);
+            assert!(got <= 100, "promised {got} command ids");
+            assert_eq!(answer(NPPM_ALLOCATEMARKER, 4, 0, &s).unwrap().value, FALSE);
+        }
+    }
+
+    #[test]
+    fn a_known_shortcut_is_returned() {
+        let s = snap();
+        let mut buf = [0u8; 8];
+        unsafe {
+            let r = answer(NPPM_GETSHORTCUTBYCMDID, 4301, buf.as_mut_ptr() as usize, &s).unwrap();
+            assert_eq!(r.value, TRUE);
+            assert_eq!(buf[0], 3);
+            assert_eq!(buf[1], 0x46);
+            assert_eq!(
+                answer(
+                    NPPM_GETSHORTCUTBYCMDID,
+                    999_999,
+                    buf.as_mut_ptr() as usize,
+                    &s
+                )
+                .unwrap()
+                .value,
+                FALSE
+            );
+        }
+    }
+
+    /// A message the host does not answer must return None, so the window
+    /// procedure falls through to the original one. Answering 0 for a message
+    /// Win32 owns would break the window.
+    #[test]
+    fn an_unanswered_message_falls_through() {
+        let s = snap();
+        unsafe {
+            assert!(answer(0x0111, 0, 0, &s).is_none(), "WM_COMMAND is not ours");
+            assert!(answer(0x000F, 0, 0, &s).is_none(), "WM_PAINT is not ours");
+            assert!(answer(NPPM_INTERNAL_NOTEPADPLUS_USER_INTERNAL, 0, 0, &s).is_none());
+        }
+    }
+
+    /// A non-ASCII path is answered with '?' rather than a codepage guess.
+    #[test]
+    fn a_non_ascii_path_is_answered_honestly() {
+        let mut s = snap();
+        s.docs[0].path = Some(PathBuf::from("C:\\café\\naïve.rs"));
+        let mut buf = [0i8; 260];
+        unsafe {
+            answer(NPPM_GETCURRENTDIRECTORY, 0, buf.as_mut_ptr() as usize, &s).unwrap();
+            let out = cstr(&buf);
+            assert!(
+                out.contains('?'),
+                "the ANSI answer should mark the lossy byte: {out}"
+            );
+            assert!(out.starts_with("C:\\"), "{out}");
+        }
+    }
+
+    /// Every message the host claims to handle must actually be answered, and
+    /// every answered message must be on the list. This is the join between
+    /// `messages::HANDLED` and this function - the two drift apart silently
+    /// otherwise, and a plugin asking a listed message would get 0.
+    #[test]
+    fn every_handled_message_is_actually_answered() {
+        let s = snap();
+        let mut buf = [0i8; 260];
+        let p = buf.as_mut_ptr() as usize;
+        let mut unanswered = Vec::new();
+        unsafe {
+            for msg in HANDLED {
+                if answer(*msg, 0, p, &s).is_none() {
+                    unanswered.push(name_of(*msg).unwrap_or("?").to_string());
+                }
+            }
+        }
+        assert!(
+            unanswered.is_empty(),
+            "{} messages are declared handled but not answered: {}",
+            unanswered.len(),
+            unanswered.join(", ")
+        );
+    }
+
+    /// The read of a plugin's string must stop at the NUL. A plugin that passes
+    /// an unterminated buffer must not hang the window procedure.
+    #[test]
+    fn reading_a_plugin_string_stops_at_the_nul() {
+        let s = snap();
+        let arg = b"abc\0def\0";
+        unsafe {
+            let a = answer(NPPM_SWITCHTOFILE, 0, arg.as_ptr() as usize, &s).unwrap();
+            assert_eq!(a.effect, Some(Effect::SwitchTo(PathBuf::from("abc"))));
+            assert_eq!(read_ansi(0), "");
+        }
+    }
+}

@@ -1486,11 +1486,151 @@ impl MacPadApp {
             self.plugins.set_npp_data(data);
             self.scintilla = Some(surface);
             self.sync_scintilla();
+            // The plugin message surface. A plugin sends NPPM_* to `parent`,
+            // which is the handle it was given, so the messages arrive at
+            // eframe's window procedure and are answered by nothing until a
+            // procedure is chained in front of it.
+            //
+            // Safety: `parent` is the live window winit reports for this
+            // viewport, and this runs on the thread that owns it.
+            unsafe { macpad_plugins::subclass::install(parent) };
         }
         #[cfg(not(windows))]
         {
             let _ = ctx;
         }
+    }
+
+    /// Publish the editor state the plugin getters read, and apply what the
+    /// plugins asked for since the last frame.
+    ///
+    /// The window procedure cannot touch the editor - it runs inside a message a
+    /// plugin sent, often from a thread of its own - so the state flows one way
+    /// as a snapshot and the requests flow back as effects. Both happen here,
+    /// once per frame, on the UI thread.
+    fn pump_plugin_messages(&mut self, ctx: &egui::Context) {
+        #[cfg(windows)]
+        {
+            let snap = self.plugin_snapshot();
+            let effects = macpad_plugins::subclass::set_snapshot_and_drain(snap);
+            for effect in effects {
+                self.apply_plugin_effect(ctx, effect);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = ctx;
+        }
+    }
+
+    /// The editor as a plugin's getters see it.
+    fn plugin_snapshot(&self) -> macpad_plugins::Snapshot {
+        use macpad_plugins::{DocInfo, Snapshot};
+        // The language list is the engine's, in the order the Language menu
+        // shows it, because that index is what a plugin's NPPM_GETLANGUAGENAME
+        // is answered from and what NPPM_SETCURRENTLANGTYPE comes back as.
+        let langs = self.engine.languages();
+        let mut docs = Vec::with_capacity(self.docs.len());
+        for (i, d) in self.docs.iter().enumerate() {
+            let (idx, _) = self.detect_syntax(d);
+            docs.push(DocInfo {
+                path: d.path.clone(),
+                buffer_id: i,
+                lang: idx as i32,
+                is_new: d.path.is_none(),
+            });
+        }
+        let exe = std::env::current_exe().unwrap_or_default();
+        Snapshot {
+            docs,
+            active: self.active,
+            view: 0,
+            views: 1,
+            npp_dir: exe.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
+            config_dir: Settings::config_dir(),
+            lang_names: langs.iter().map(|l| l.name.clone()).collect(),
+            lang_descs: langs.iter().map(|l| l.name.clone()).collect(),
+            user_langs: self.engine.udl_count(),
+            tab_bar_hidden: false,
+            menu_hidden: false,
+            status_bar_hidden: false,
+            doc_list_shown: self.show_doc_list,
+            appdata_plugins_allowed: true,
+            sessions: Vec::new(),
+            fg_color: 0x0020_2020,
+            bg_color: 0x00FF_FFFF,
+            code_page: 65_001,
+            shortcuts: Vec::new(),
+        }
+    }
+
+    /// Apply one change a plugin asked for.
+    fn apply_plugin_effect(&mut self, ctx: &egui::Context, effect: macpad_plugins::Effect) {
+        use macpad_plugins::Effect as E;
+        match effect {
+            E::SetLang(lang) => {
+                if lang >= 0 {
+                    let langs = self.engine.languages();
+                    if let Some(l) = langs.get(lang as usize) {
+                        let name = l.name.clone();
+                        self.set_syntax(lang as usize, &name);
+                    }
+                }
+            }
+            E::Open(p) | E::SwitchTo(p) => {
+                self.open_path(&p);
+            }
+            E::SaveAs(p) => {
+                // The Save As dialog is the app's own; a plugin naming a target
+                // gets the active document written there.
+                if let Some(i) = self.doc_index_for_path(&p) {
+                    self.active = i;
+                }
+                self.save_active(true);
+            }
+            E::Reload(i) => self.reload_doc(i, ctx),
+            E::Activate(_, i) | E::TabMenu(i) => {
+                if i < self.docs.len() {
+                    self.active = i;
+                }
+            }
+            E::TabBar(_) | E::Menu(_) | E::StatusBar(_) => {
+                // MacPad++'s chrome is always visible; the getters report that
+                // truth, and a request to hide it says so rather than silently
+                // doing nothing.
+                self.status = i18n::t("msg.plugin_chrome");
+            }
+            E::DocList(show) => self.show_doc_list = show,
+            E::MarkDirty => {
+                if let Some(d) = self.docs.get_mut(self.active) {
+                    d.mark_dirty();
+                }
+            }
+            E::StatusText(s) => self.status = s,
+            E::MenuCommand(id) => {
+                // A plugin names a menu command by Notepad++'s numeric id. The
+                // ids MacPad++ answers are the toolbar's, whose upstream_id join
+                // the parity verifier checks against the vendored resource
+                // scripts; anything outside that is reported, not guessed at.
+                if let Some(cmd) = crate::toolbar::command_for_upstream_id(id) {
+                    self.run(ctx, cmd);
+                } else {
+                    self.status = format!("{} {id}", i18n::t("msg.plugin_unknown_command"));
+                }
+            }
+            E::FindInFiles { dir, filter } => {
+                self.find.folder = dir;
+                self.find.pattern = filter;
+                self.open_find_in_files();
+            }
+        }
+    }
+
+    /// The index of an already-open document by path, if there is one.
+    fn doc_index_for_path(&self, path: &std::path::Path) -> Option<usize> {
+        self.docs
+            .iter()
+            .position(|d| d.path.as_deref() == Some(path))
     }
 
     /// Keep the Scintilla buffer equal to the active document.
@@ -10206,6 +10346,9 @@ impl eframe::App for MacPadApp {
             }
         }
         self.status_bar(ctx);
+        // The plugin message surface: publish what the getters read, apply what
+        // the plugins asked for. Once per frame, on the UI thread.
+        self.pump_plugin_messages(ctx);
         self.poll_monitors(ctx);
         self.summary_dialog(ctx);
         self.project_rename_box(ctx);

@@ -274,6 +274,21 @@ pub const SLOTS: &[Slot] = &[
     },
 ];
 
+/// The command for one of Notepad++'s numeric menu ids, as a plugin passes it to
+/// `NPPM_MENUCOMMAND`.
+///
+/// The join is the one this table already carries: every slot records the
+/// `upstream_id` from the vendored resource scripts, and the parity verifier
+/// checks that pairing. So the ids answered here are ids that have been checked
+/// against Notepad++'s own resource, and an id outside the set returns None
+/// rather than running a command that merely has a plausible number.
+pub fn command_for_upstream_id(id: u32) -> Option<Command> {
+    SLOTS
+        .iter()
+        .find(|s| s.upstream_id == id)
+        .and_then(|s| s.cmd)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

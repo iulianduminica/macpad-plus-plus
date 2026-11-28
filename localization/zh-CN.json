@@ -404,6 +404,8 @@
     "fif.copy": "复制",
     "fif.save": "保存到文件…",
     "fif.two_lines": "两行显示",
+    "msg.plugin_unknown_command": "插件请求的菜单命令未被MacPad++处理：ID",
+    "msg.plugin_chrome": "插件请求隐藏工具栏、菜单栏或状态栏。MacPad++始终保持它们可见。",
     "prefs.print_page": "打印",
     "prefs.print_line_number": "打印行号",
     "prefs.print_formfeed": "将换页符作为分页符",

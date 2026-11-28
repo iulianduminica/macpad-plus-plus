@@ -13,3 +13,10 @@ path = "src/lib.rs"
 
 [dependencies]
 libloading = "0.8.9"
+
+[target.'cfg(windows)'.dependencies]
+# The plugin message surface is Win32 window messages: a plugin sends NPPM_* to
+# the handle it got in NppData, so the host has to chain a window procedure in
+# front of eframe's. Same crate and version the app already uses, so no second
+# set of bindings is compiled.
+winapi = { version = "0.3.9", features = ["winuser", "windef", "guiddef"] }

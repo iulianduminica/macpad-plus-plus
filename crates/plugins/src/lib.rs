@@ -20,12 +20,16 @@
 //! Only the 64-bit ABI is implemented.
 
 pub mod abi;
+pub mod answer;
 pub mod host;
 pub mod imports;
 pub mod messages;
+pub mod subclass;
 
 pub use abi::{
     FuncItem, GetInfoCallback, NbFuncItem, NppData, SetInfoCallback, array_str, set_array_str,
 };
+pub use answer::{Answer, DocInfo, Effect, Snapshot};
 pub use host::{Plugin, PluginCommand, PluginError, PluginHost};
 pub use messages::{NPP_VERSION, is_handled, name_of};
+pub use subclass::{install, set_snapshot_and_drain, uninstall};

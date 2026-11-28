@@ -404,6 +404,8 @@
     "fif.copy": "Kopieren",
     "fif.save": "In Datei speichern…",
     "fif.two_lines": "2-zeilige Anzeige",
+    "msg.plugin_unknown_command": "Ein Plugin hat einen Menubefehl angefordert, den MacPad++ nicht beantwortet: ID",
+    "msg.plugin_chrome": "MacPad++ leert Symbolleiste, Menueleiste und Statusleiste dauerhaft; ein Plugin hat das Ausblenden angefordert.",
     "prefs.print_page": "Drucken",
     "prefs.print_line_number": "Zeilennummern drucken",
     "prefs.print_formfeed": "Formvorschub als Seitenumbruch",

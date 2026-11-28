@@ -744,6 +744,14 @@ const ENGLISH: &[(&str, &str)] = &[
     ("fif.copy", "Copy"),
     ("fif.save", "Save to file…"),
     ("fif.two_lines", "2-line display"),
+    (
+        "msg.plugin_unknown_command",
+        "A plugin asked for a menu command MacPad++ does not answer: id",
+    ),
+    (
+        "msg.plugin_chrome",
+        "MacPad++ keeps its toolbar, menu bar and status bar visible; a plugin asked to hide one.",
+    ),
     ("prefs.print_page", "Print"),
     ("prefs.print_line_number", "Print line number"),
     ("prefs.print_formfeed", "Print formfeed as page break"),
