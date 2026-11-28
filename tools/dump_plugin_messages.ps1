@@ -59,20 +59,48 @@ if ($msgs.Count -lt 80) { Write-Output "FATAL: only $($msgs.Count) messages pars
 $msgs = @($msgs | Sort-Object Value, Name)
 
 # --- MacPad++'s host ----------------------------------------------------------
-# Every Rust file that names the message counts as handling it. The check is a
-# name join, not a prose claim: a message the host answers has its constant
-# spelled in the dispatch.
+# The join is against the HANDLED list in messages.rs, not a name search across
+# every Rust file. The search counted a `pub const NPPM_X` declaration as handling
+# NPPM_X, and four docking-module messages - DMMSHOW, DMMHIDE, DMMUPDATEDISPINFO,
+# DMMREGASDCKDLG - are declared and never answered, so it reported 112 handled
+# where the host answers 108. A declared message is one a plugin can send and
+# get nothing back from, which is the failure this audit exists to catch:
+# declaring it must not count as closing it. HANDLED is the list the crate's
+# own sweep test walks, asserting every entry returns an Answer, so joining
+# to it inherits that guarantee.
 $srcFiles = @(Get-ChildItem "$MacpadRoot\crates","$MacpadRoot\app" -Recurse -Filter '*.rs' -ErrorAction SilentlyContinue)
 $all = ($srcFiles | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8) }) -join "`n"
+
+$ml = [System.IO.File]::ReadAllLines("$MacpadRoot\crates\plugins\src\messages.rs", [System.Text.Encoding]::UTF8)
+$hstart = -1
+for ($i = 0; $i -lt $ml.Count; $i++) { if ($ml[$i].Trim().StartsWith('pub const HANDLED')) { $hstart = $i; break } }
+if ($hstart -lt 0) { Write-Output 'FATAL: no HANDLED list in messages.rs'; exit 1 }
+$hstop = -1
+for ($i = $hstart + 1; $i -lt $ml.Count; $i++) { if ($ml[$i].Trim() -eq '];') { $hstop = $i; break } }
+if ($hstop -lt 0) { Write-Output 'FATAL: the HANDLED list never closes'; exit 1 }
+$handledNames = @{}
+for ($i = $hstart + 1; $i -lt $hstop; $i++) {
+    $t = $ml[$i].Trim().TrimEnd(',')
+    if ($t -match '^NPPM_[A-Z0-9_]+$') { $handledNames[$t] = $true }
+}
+if ($handledNames.Count -lt 50) { Write-Output "FATAL: HANDLED has only $($handledNames.Count) entries"; exit 1 }
 
 $out = @()
 $handled = 0
 foreach ($m in $msgs) {
-    $hit = $all.Contains($m.Name)
+    $hit = $handledNames.ContainsKey($m.Name)
     if ($hit) { $handled++ }
     $out += "MESSAGE`t$($m.Name)`t0x{0:X}`t$(if ($hit) { 'impl' } else { 'gap' })" -f $m.Value
 }
-$out = @("SUMMARY`t$($msgs.Count) plugin messages`t$handled handled`t$($msgs.Count - $handled) not handled") + $out
+# A name in HANDLED that the header does not define is an invented constant,
+# which is the failure this audit caught three times earlier in the project.
+$invented = @()
+foreach ($k in $handledNames.Keys) {
+    $found = $false
+    foreach ($m in $msgs) { if ($m.Name -eq $k) { $found = $true; break } }
+    if (-not $found) { $invented += $k }
+}
+$out = @("SUMMARY`t$($msgs.Count) plugin messages`t$handled handled`t$($msgs.Count - $handled) not handled`t$($handledNames.Count) in HANDLED`t$($invented.Count) invented") + $out
 $text = $out -join "`n"
 if ($Quiet) {
     $dest = Join-Path $env:TEMP "plugin_messages.tsv"

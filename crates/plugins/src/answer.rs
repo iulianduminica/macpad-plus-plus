@@ -228,6 +228,10 @@ pub enum Effect {
     // ---- The third batch ----------------------------------------------------
     /// `NPPM_SAVESESSION`
     SaveSession(PathBuf),
+    /// `NPPM_LOADSESSION`
+    LoadSession(PathBuf),
+    /// `NPPM_SAVEALLFILES`
+    SaveAll,
     /// `NPPM_MSGTOPLUGIN`
     MsgToPlugin(String),
     /// `NPPM_ADDTOOLBARICON_FORDARKMODE`
@@ -236,6 +240,12 @@ pub enum Effect {
     AutoIndentMode(u32),
     /// `NPPM_ADDSCNMODIFIEDFLAGS`
     ScnModifiedFlags(u32, u32),
+    // ---- The fourth batch: the messages the stricter join exposed -------------
+    /// `NPPM_MODELESSDIALOG`: register (0) or unregister (1) a plugin dialog so
+    /// that Tab, Ctrl-C and the navigation keys reach it.
+    ModelessDialog(bool, isize),
+    /// `NPPM_SETMENUITEMCHECK`: a plugin's menu item is ticked or unticked.
+    MenuItemCheck(u32, bool),
 }
 
 /// The result of answering one message.
@@ -280,6 +290,9 @@ const FALSE: isize = 0;
 pub const ALL_OPEN_FILES: usize = 0;
 pub const PRIMARY_VIEW: usize = 1;
 pub const SECOND_VIEW: usize = 2;
+/// `NPPM_MODELESSDIALOG` action values, from the header.
+pub const MODELESSDIALOGADD: usize = 0;
+pub const MODELESSDIALOGREMOVE: usize = 1;
 
 /// Answer one plugin message from `snap`.
 ///
@@ -651,6 +664,39 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
                 TRUE,
                 Effect::SaveFile(PathBuf::from(read_ansi(l))),
             )),
+            // The five messages the stricter join exposed. Each names a feature
+            // MacPad++ already has, so each is answered rather than refused.
+            NPPM_SAVECURRENTFILE => {
+                let d = snap.docs.get(snap.active);
+                match d.and_then(|x| x.path.as_ref()) {
+                    Some(p) => Some(Answer::with(TRUE, Effect::SaveFile(p.clone()))),
+                    // An untitled buffer has no file to save; upstream's answer
+                    // to that is the same as ours: the save did not happen.
+                    None => Some(Answer::ok(FALSE)),
+                }
+            }
+            NPPM_SAVEALLFILES => Some(Answer::with(TRUE, Effect::SaveAll)),
+            NPPM_SAVECURRENTSESSION => Some(Answer::with(
+                TRUE,
+                Effect::SaveSession(PathBuf::from(read_ansi(l))),
+            )),
+            NPPM_LOADSESSION => Some(Answer::with(
+                TRUE,
+                Effect::LoadSession(PathBuf::from(read_ansi(l))),
+            )),
+            NPPM_MODELESSDIALOG => {
+                // MODELESSDIALOGADD / MODELESSDIALOGREMOVE. The registry is what
+                // makes Tab, Ctrl-C and the arrow keys reach a plugin's dialog
+                // while the editor has the focus; ignoring it, as the header
+                // warns, leaves a plugin's own dialog unable to navigate.
+                Some(Answer::with(
+                    TRUE,
+                    Effect::ModelessDialog(w == MODELESSDIALOGADD, l as isize),
+                ))
+            }
+            NPPM_SETMENUITEMCHECK => {
+                Some(Answer::with(TRUE, Effect::MenuItemCheck(w as u32, l != 0)))
+            }
 
             // Chrome.
             NPPM_ISTOOLBARHIDDEN => {

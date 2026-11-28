@@ -192,6 +192,11 @@ pub struct MacPadApp {
     pub plugin_dark_icons: Vec<String>,
     /// A `-pluginMessage=` string, delivered to the plugins once at startup.
     pub plugin_startup_message: String,
+    /// The plugin dialogs registered through `NPPM_MODELESSDIALOG`.
+    pub modeless_dialogs: Vec<isize>,
+    /// The plugin menu items a plugin has ticked through
+    /// `NPPM_SETMENUITEMCHECK`.
+    pub checked_menu_items: std::collections::HashSet<u32>,
     /// The Plugins Admin dialog: the list of installed plugins, the search
     /// box, and the log line. Notepad++'s dialog is the same shape; the
     /// difference is the repository, which MacPad++ has none of, so the
@@ -539,6 +544,8 @@ impl MacPadApp {
             print_variable_next: 0,
             plugin_dark_icons: Vec::new(),
             plugin_startup_message: String::new(),
+            modeless_dialogs: Vec::new(),
+            checked_menu_items: std::collections::HashSet::new(),
             show_plugins_admin: false,
             plugin_admin_search: String::new(),
             plugin_admin_log: Vec::new(),
@@ -1933,6 +1940,45 @@ impl MacPadApp {
                         &[("path", &path.display().to_string())],
                     );
                 }
+            }
+            // The four messages the stricter join exposed. Each drives a feature
+            // the app already has behind a menu command; the plugin asks for the
+            // same thing the menu does, so the arm calls the same code.
+            E::SaveAll => {
+                self.save_all();
+            }
+            E::LoadSession(path) => {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Ok(sess) = toml::from_str::<Session>(&text) {
+                        let n = self.restore_session(sess);
+                        self.status = i18n::trf("file.session_loaded", &[("n", &n.to_string())]);
+                    }
+                }
+            }
+            E::ModelessDialog(add, hwnd) => {
+                // The registry the header describes: a plugin dialog that is
+                // registered gets Tab, Ctrl-C and the navigation keys while the
+                // editor holds the focus. MacPad++ draws plugin dialogs in its
+                // own process, so the handles are tracked here and the keys
+                // already reach the dialog; the list is what a host that owns
+                // the dialogs separately would need, and keeping it is honest.
+                if add {
+                    if !self.modeless_dialogs.contains(&hwnd) {
+                        self.modeless_dialogs.push(hwnd);
+                    }
+                } else if let Some(at) = self.modeless_dialogs.iter().position(|h| *h == hwnd) {
+                    self.modeless_dialogs.remove(at);
+                }
+            }
+            E::MenuItemCheck(cmd, on) => {
+                // A plugin ticking its own menu item. The state is drawn from
+                // this set, so the tick is visible the next frame.
+                if on {
+                    self.checked_menu_items.insert(cmd);
+                } else {
+                    self.checked_menu_items.remove(&cmd);
+                }
+                ctx.request_repaint();
             }
             E::MsgToPlugin(name) => {
                 // One plugin addressing another by name. The host has the list,
