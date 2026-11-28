@@ -10028,6 +10028,16 @@ mod lexilla_menu_tests {
         // tier is compiled but not wired, and the gap is invisible from the code.
         let langs = engine().languages();
         let names: Vec<String> = langs.iter().map(|l| l.name.clone()).collect();
+        // Pin the size, not just the presence of a few names. A tier that is
+        // compiled but never wired leaves the menu at syntect alone, which is
+        // invisible from the code that adds it.
+        let lexilla = macpad_syntax::lexilla::LANGUAGES.len();
+        assert!(
+            langs.len() >= 75 + lexilla,
+            "the menu offers {} languages; syntect's 75 plus the {} Lexilla ones is the floor",
+            langs.len(),
+            lexilla
+        );
         for want in [
             "Ada",
             "Assembly",
