@@ -37,6 +37,13 @@ pub struct MacPadApp {
     pub always_on_top: bool,
     /// The tab whose right-click menu is open, and the point to open it at.
     pub tab_menu_anchor: Option<(usize, egui::Pos2)>,
+    /// The frame the tab menu opened on, so the click that opened it does not
+    /// also close it. Zero means no menu is open.
+    pub tab_menu_open_frame: u64,
+    /// A frame counter: egui's `InputState` exposes none, and the tab menu
+    /// needs to know which frame it opened on.
+    pub frame: u64,
+
     /// `-fullReadOnly`: the read-only flag is set and the user cannot clear it.
     /// `-fullReadOnlySavingForbidden` goes further and refuses the save itself.
     pub full_read_only: bool,
@@ -396,6 +403,9 @@ impl MacPadApp {
         let mut app = Self {
             always_on_top: cli.always_on_top,
             tab_menu_anchor: None,
+            tab_menu_open_frame: 0,
+            frame: 0,
+
             full_read_only: false,
             read_only_saving_forbidden: false,
             full_screen: false,
@@ -4497,7 +4507,7 @@ impl MacPadApp {
             return;
         };
         let mut picked: Option<Command> = None;
-        egui::Window::new("tab_menu")
+        let resp = egui::Window::new("tab_menu")
             .id(egui::Id::new("tab_ctx_menu"))
             .anchor(egui::Align2::LEFT_TOP, [at.x, at.y + 24.0])
             .frame(egui::Frame::new().fill(ctx.style().visuals.widgets.noninteractive.bg_fill))
@@ -4508,7 +4518,42 @@ impl MacPadApp {
             .show(ctx, |ui| {
                 Self::tab_context_menu(ui, doc, &mut picked);
             });
-        self.tab_menu_anchor = None;
+        // The menu stays open until the user dismisses it. Clearing the anchor at
+        // the end of this frame - which is what the first version did - draws the
+        // menu for exactly one frame, so it is invisible to a screenshot taken a
+        // second later and flashes past a user who clicks slowly.
+        //
+        // The conditions are the ones a native menu has: an item was chosen, a
+        // click landed outside, Escape was pressed. Not "the window lost focus":
+        // egui's `focused()` is the focused *widget*, and it is None on a fresh
+        // app with nothing focused, so that test closed the menu on the very frame
+        // it opened - the same class of bug as the one-frame probe, arriving from
+        // the opposite direction.
+        //
+        // The click that opened the menu has to be ignored, and it is the same
+        // frame's click: `secondary_clicked()` is still true on the frame the menu
+        // is drawn, so a naive "any click outside" dismisses the menu in the frame
+        // that created it. The frame counter the menu opened on is recorded, and a
+        // click only counts from the frame after.
+        let outside = resp
+            .as_ref()
+            .map(|r| !r.response.contains_pointer())
+            .unwrap_or(true);
+        // egui's InputState exposes no frame counter, so the app keeps one.
+        self.frame += 1;
+        let frame = self.frame;
+        if self.tab_menu_open_frame == 0 {
+            self.tab_menu_open_frame = frame;
+        }
+        let clicked_outside = frame > self.tab_menu_open_frame
+            && outside
+            && ctx.input(|i| i.pointer.primary_clicked() || i.pointer.secondary_clicked());
+        let dismissed =
+            picked.is_some() || clicked_outside || ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if dismissed {
+            self.tab_menu_anchor = None;
+            self.tab_menu_open_frame = 0;
+        }
         if let Some(c) = picked {
             cmds.push(c);
         }
@@ -4659,6 +4704,11 @@ impl MacPadApp {
                 });
                 if over_tab {
                     out.tab_menu = Some((*doc, rect.min));
+                    // egui runs reactively: a frame is only drawn when something
+                    // asks for one. The right-click itself produced the frame that
+                    // set the anchor, and nothing after it does - so without this
+                    // the menu is stored and never drawn.
+                    ui.ctx().request_repaint();
                 }
                 // Notepad++'s "Double click to close document". The first click
                 // selects, which is what a user expects from a single click, so
