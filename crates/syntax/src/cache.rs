@@ -161,7 +161,10 @@ impl SyntaxCache {
             self.complete = true;
             return true;
         }
-        if engine.session(syntax_idx).is_none() && !engine.is_lexilla(syntax_idx) {
+        if engine.session(syntax_idx).is_none()
+            && !engine.is_lexilla(syntax_idx)
+            && !engine.is_simple(syntax_idx)
+        {
             self.rev = rev;
             self.lines.clear();
             self.disabled = true;
@@ -169,6 +172,15 @@ impl SyntaxCache {
             return true;
         }
         self.disabled = false;
+
+        // The simple tier is stateful across lines like Lexilla - an open block
+        // comment must stay a comment - so it takes the whole-document pass too.
+        if let Some(lang) = engine.simple_lang(syntax_idx) {
+            self.rev = rev;
+            self.lines = engine.simple_pass(lang, &doc.text());
+            self.complete = true;
+            return true;
+        }
 
         // A Lexilla lexer is stateful across lines and has no incremental session:
         // `Lex()` reads the whole buffer and writes styles back into it, so the

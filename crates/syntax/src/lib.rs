@@ -14,8 +14,10 @@
 pub mod cache;
 pub mod engine;
 pub mod lexilla;
+pub mod simple;
 pub mod udl;
 
 pub use cache::SyntaxCache;
 pub use engine::{HighlightSession, LanguageInfo, StyleInfo, StyleRun, StyleSpec, SyntaxEngine};
+pub use simple::{LANGUAGES as SIMPLE_LANGUAGES, LexState, SimpleLang};
 pub use udl::{UdlError, UdlHighlighter, UdlStyles, UserLang, parse_udl};

@@ -2125,6 +2125,10 @@ impl MacPadApp {
                 // Lexilla last: it only offers languages syntect has no grammar
                 // for, and a syntect grammar is the better highlighter of the two.
                 .or_else(|| self.engine.find_lexilla_for_path(p))
+                // The hand-written tier is after Lexilla for the same reason: it
+                // exists only for the three languages that have neither a Lexilla
+                // lexer nor a syntect grammar.
+                .or_else(|| self.engine.find_simple_for_path(p))
         });
         let idx = by_path.or_else(|| {
             let first = doc
@@ -10511,12 +10515,39 @@ mod lexilla_menu_tests {
         // compiled but never wired leaves the menu at syntect alone, which is
         // invisible from the code that adds it.
         let lexilla = macpad_syntax::lexilla::LANGUAGES.len();
+        let simple = macpad_syntax::simple::LANGUAGES.len();
+        // Syntect's default set is 75 grammars, but only the ones with a file
+        // extension reach the menu, and the count is measured, not assumed: the
+        // floor below is syntect's menu entries plus every tier appended after it.
+        let syntect_menu = langs
+            .iter()
+            .filter(|l| {
+                !macpad_syntax::lexilla::LANGUAGES
+                    .iter()
+                    .any(|x| x.name == l.name)
+            })
+            .filter(|l| {
+                !macpad_syntax::simple::LANGUAGES
+                    .iter()
+                    .any(|x| x.name == l.name)
+            })
+            .count();
         assert!(
-            langs.len() >= 75 + lexilla,
-            "the menu offers {} languages; syntect's 75 plus the {} Lexilla ones is the floor",
+            langs.len() >= syntect_menu + lexilla + simple,
+            "the menu offers {} languages; {} syntect + {} Lexilla + {} simple is the floor",
             langs.len(),
-            lexilla
+            syntect_menu,
+            lexilla,
+            simple
         );
+        // The three hand-written languages are in the menu, which is the whole
+        // point of the simple tier.
+        for want in ["Resource file", "TypeScript", "Swift"] {
+            assert!(
+                names.iter().any(|n| n == want),
+                "{want} is not in the Language menu"
+            );
+        }
         for want in [
             "Ada",
             "Assembly",

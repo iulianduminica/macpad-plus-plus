@@ -299,6 +299,9 @@ impl SyntaxEngine {
         if let Some(lang) = self.lex_lang(index) {
             return Some(lang.name.to_string());
         }
+        if let Some(lang) = self.simple_lang(index) {
+            return Some(lang.name.to_string());
+        }
         self.ss.syntaxes().get(index).map(|s| s.name.clone())
     }
 
@@ -328,13 +331,13 @@ impl SyntaxEngine {
                     extensions: l.extensions.iter().map(|e| e.to_string()).collect(),
                 }),
         );
-        let lbase = self.lex_base();
+        let sbase = self.simple_base();
         out.extend(
-            crate::lexilla::LANGUAGES
+            crate::simple::LANGUAGES
                 .iter()
                 .enumerate()
                 .map(|(i, l)| LanguageInfo {
-                    index: lbase + i,
+                    index: sbase + i,
                     name: l.name.to_string(),
                     extensions: l.extensions.iter().map(|e| e.to_string()).collect(),
                 }),
@@ -454,6 +457,50 @@ impl SyntaxEngine {
             .iter()
             .position(|l| l.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)))
             .map(|i| base + i)
+    }
+
+    // ---- Simple tier --------------------------------------------------------
+    //
+    // After Lexilla: the three languages Notepad++ supports through external
+    // lexer DLLs, lexed here in Rust. Indices run syntect, UDL, Lexilla, simple.
+
+    pub fn simple_base(&self) -> usize {
+        self.lex_base() + crate::lexilla::LANGUAGES.len()
+    }
+
+    pub fn is_simple(&self, index: usize) -> bool {
+        let base = self.simple_base();
+        index >= base && index - base < crate::simple::LANGUAGES.len()
+    }
+
+    pub fn simple_lang(&self, index: usize) -> Option<&'static crate::simple::SimpleLang> {
+        if !self.is_simple(index) {
+            return None;
+        }
+        crate::simple::LANGUAGES.get(index - self.simple_base())
+    }
+
+    /// The simple-tier index for a file's extension, tried after every other tier.
+    pub fn find_simple_for_path(&self, path: &Path) -> Option<usize> {
+        let ext = path.extension().and_then(|e| e.to_str())?;
+        let base = self.simple_base();
+        crate::simple::LANGUAGES
+            .iter()
+            .position(|l| l.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)))
+            .map(|i| base + i)
+    }
+
+    /// Style a whole document with the simple lexer, one `Vec<StyleRun>` per line.
+    /// The state carries an open block comment from line to line, which is the
+    /// only multi-line construct these languages need for colouring.
+    pub fn simple_pass(&self, lang: &crate::simple::SimpleLang, text: &str) -> Vec<Vec<StyleRun>> {
+        let mut st = crate::simple::LexState::default();
+        text.split('\n')
+            .map(|line| {
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                crate::simple::highlight(lang, &mut st, line)
+            })
+            .collect()
     }
 
     /// Style a whole document with a Lexilla lexer, one `Vec<StyleRun>` per line.
@@ -931,5 +978,118 @@ mod tests {
             s.highlight("// a comment")
         };
         assert_eq!(back, before, "clearing restores the theme");
+    }
+}
+
+#[cfg(test)]
+mod simple_tier_tests {
+    use crate::engine::SyntaxEngine;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    fn ts_idx(e: &SyntaxEngine) -> usize {
+        e.find_simple_for_path(&PathBuf::from("a.ts"))
+            .expect("a.ts selects TypeScript")
+    }
+
+    #[test]
+    fn the_three_languages_are_offered_in_the_menu() {
+        let e = SyntaxEngine::load();
+        let names: Vec<String> = e.languages().iter().map(|l| l.name.clone()).collect();
+        for want in ["Resource file", "TypeScript", "Swift"] {
+            assert!(
+                names.iter().any(|n| n == want),
+                "{want} is not in the Language menu"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_extension_selects_the_language() {
+        let e = SyntaxEngine::load();
+        for (file, want) in [
+            ("a.ts", "TypeScript"),
+            ("a.tsx", "TypeScript"),
+            ("a.swift", "Swift"),
+            ("a.rc", "Resource file"),
+        ] {
+            let idx = e
+                .find_simple_for_path(&PathBuf::from(file))
+                .unwrap_or_else(|| panic!("{file} did not select a simple language"));
+            assert_eq!(
+                e.syntax_name(idx).as_deref(),
+                Some(want),
+                "{file} selected the wrong language"
+            );
+        }
+    }
+
+    #[test]
+    fn the_tier_highlights_a_real_construct() {
+        let e = SyntaxEngine::load();
+        let lang = e.simple_lang(ts_idx(&e)).unwrap();
+        let runs = e.simple_pass(lang, "const x = \"hi\"; // note\nlet y = 42;\n");
+        // The text ends in a newline, so the trailing empty line is a line too.
+        assert_eq!(runs.len(), 3, "one Vec per line");
+        assert!(!runs[0].is_empty(), "line 0 has no styles at all");
+        assert!(!runs[1].is_empty(), "line 1 has no styles at all");
+    }
+
+    #[test]
+    fn a_block_comment_survives_the_line_break() {
+        let e = SyntaxEngine::load();
+        let lang = e.simple_lang(ts_idx(&e)).unwrap();
+        let runs = e.simple_pass(lang, "/* open\nstill comment\n*/ done\n");
+        // The middle line is entirely comment: the state carried across the break.
+        assert_eq!(runs[1].len(), 1, "line 1 should be one run");
+        assert_eq!(runs[1][0].start, 0);
+        assert_eq!(runs[1][0].end, "still comment".chars().count());
+    }
+
+    #[test]
+    fn the_cache_highlights_a_simple_language_end_to_end() {
+        use crate::cache::SyntaxCache;
+        use macpad_core::Document;
+        use macpad_core::Rope;
+        let e = SyntaxEngine::load();
+        let idx = ts_idx(&e);
+        let mut d = Document::new();
+        d.rope = Rope::from_text("let x = \"s\"; // c\n");
+        let mut cache = SyntaxCache::new();
+        assert!(
+            cache.for_document(&d, &e, idx, Instant::now(), Duration::ZERO, None),
+            "the cache reported no change"
+        );
+        assert!(!cache.is_disabled(), "the simple tier was marked disabled");
+        assert_eq!(cache.len(), d.line_count());
+        assert!(!cache.get(0).unwrap().is_empty(), "line 0 is unstyled");
+    }
+
+    #[test]
+    fn the_simple_indices_do_not_collide_with_the_other_tiers() {
+        let e = SyntaxEngine::load();
+        let base = e.simple_base();
+        for i in 0..crate::simple::LANGUAGES.len() {
+            let idx = base + i;
+            assert!(e.is_simple(idx), "index {idx} is not in the simple tier");
+            assert!(!e.is_lexilla(idx), "index {idx} is in two tiers");
+            assert!(!e.is_udl(idx), "index {idx} is in two tiers");
+        }
+        assert!(!e.is_simple(base + crate::simple::LANGUAGES.len()));
+    }
+
+    #[test]
+    fn an_existing_language_is_not_reassigned_by_the_new_tier() {
+        // The tier is last in detection, so a file syntect already handles must
+        // keep its grammar.
+        let e = SyntaxEngine::load();
+        for file in ["a.rs", "a.py", "a.cpp", "a.json"] {
+            let old = e.find_for_path(&PathBuf::from(file));
+            assert!(old.is_some(), "{file} lost its grammar");
+            assert!(
+                e.find_simple_for_path(&PathBuf::from(file)).is_none(),
+                "the simple tier claims {file}, which already has a grammar"
+            );
+        }
     }
 }

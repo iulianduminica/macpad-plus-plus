@@ -457,7 +457,7 @@ IDM_LANG_R	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a C
 IDM_LANG_RAKU	impl_ui	lexilla_pass	Lexilla lexer 'raku', offered as 'Raku'.
 IDM_LANG_REBOL	impl_ui	lexilla_pass	Lexilla lexer 'rebol', offered as 'REBOL'.
 IDM_LANG_REGISTRY	impl_ui	lexilla_pass	Lexilla lexer 'registry', offered as 'Registry'.
-IDM_LANG_RC	gap		No Lexilla lexer (SciLexer.h defines no SCLEX_RC) and syntect's default set of 75 grammars has no Resource file. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
+IDM_LANG_RC	impl_ui	find_simple_for_path	Resource file. Closed by the simple tier (crates/syntax/src/simple.rs): a hand-written Rust lexer, because Lexilla has no SCLEX_RC/SCLEX_TS/SCLEX_SWIFT and syntect has no grammar. Notepad++ ships these three as external lexer DLLs; nothing third-party is imported. Verified on screen.
 IDM_LANG_RUBY	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_RUST	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_SAS	impl_ui	lexilla_pass	Lexilla lexer 'sas', offered as 'SAS'.
@@ -467,14 +467,14 @@ IDM_LANG_SMALLTALK	impl_ui	lexilla_pass	Lexilla lexer 'smalltalk', offered as 'S
 IDM_LANG_SPICE	impl_ui	lexilla_pass	Lexilla lexer 'spice', offered as 'Spice'.
 IDM_LANG_SQL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_STTXT	impl_ui	lexilla_pass	Lexilla lexer 'fcST', offered as 'ST (ST.atext)'.
-IDM_LANG_SWIFT	gap		No Lexilla lexer and syntect's default set of 75 grammars has no Swift. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
+IDM_LANG_SWIFT	impl_ui	find_simple_for_path	Swift. Closed by the simple tier (crates/syntax/src/simple.rs): a hand-written Rust lexer, because Lexilla has no SCLEX_RC/SCLEX_TS/SCLEX_SWIFT and syntect has no grammar. Notepad++ ships these three as external lexer DLLs; nothing third-party is imported. Verified on screen.
 IDM_LANG_SREC	impl_ui	lexilla_pass	Lexilla lexer 'srec', offered as 'SRecord'.
 IDM_LANG_TCL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_TEHEX	impl_ui	lexilla_pass	Lexilla lexer 'tehex', offered as 'TEHex'.
 IDM_LANG_TEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_TOML	impl_ui	lexilla_pass	Lexilla lexer 'toml', offered as 'TOML'.
 IDM_LANG_TXT2TAGS	impl_ui	lexilla_pass	Lexilla lexer 'txt2tags', offered as 'txt2tags'.
-IDM_LANG_TYPESCRIPT	gap		No Lexilla lexer and syntect's default set of 75 grammars has no TypeScript. Closing it needs a third-party syntax definition, which is a licensing decision, not a wiring task.
+IDM_LANG_TYPESCRIPT	impl_ui	find_simple_for_path	TypeScript. Closed by the simple tier (crates/syntax/src/simple.rs): a hand-written Rust lexer, because Lexilla has no SCLEX_RC/SCLEX_TS/SCLEX_SWIFT and syntect has no grammar. Notepad++ ships these three as external lexer DLLs; nothing third-party is imported. Verified on screen.
 IDM_LANG_VERILOG	impl_ui	lexilla_pass	Lexilla lexer 'verilog', offered as 'Verilog'.
 IDM_LANG_VHDL	impl_ui	lexilla_pass	Lexilla lexer 'vhdl', offered as 'VHDL'.
 IDM_LANG_VB	impl_ui	set_syntax	Lexilla's `vb` lexer. It defines no style constants of its own and reuses the Basic lexer's SCE_B_* set, which the generated table resolves.
