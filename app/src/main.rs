@@ -29,6 +29,7 @@ mod split;
 mod tabmenu;
 mod textarea;
 mod toolbar;
+mod toolbaricons;
 mod toolbarstrip;
 mod tray;
 mod wrap;

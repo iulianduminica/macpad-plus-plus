@@ -28,6 +28,9 @@ eframe = { version = "0.32.3", default-features = false, features = [
     "x11",
 ] }
 egui = "0.32.3"
+# egui does not re-export epaint's PathStroke, and the toolbar icons stroke their
+# paths with it. Same version egui depends on, so no extra copy is built.
+epaint = "0.32.3"
 macpad-core = { version = "0.1.0", path = "../crates/core" }
 macpad-plugins = { version = "0.1.0", path = "../crates/plugins" }
 macpad-search = { version = "0.1.0", path = "../crates/search" }

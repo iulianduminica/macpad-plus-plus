@@ -2130,6 +2130,7 @@ dependencies = [
  "dirs 7.0.0",
  "eframe",
  "egui",
+ "epaint",
  "macpad-core",
  "macpad-plugins",
  "macpad-scintilla",
