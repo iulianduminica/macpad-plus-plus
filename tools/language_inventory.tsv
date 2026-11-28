@@ -1,0 +1,98 @@
+LANG	IDM_LANG_TEXT	None (Normal Text)	alias	None (Normal Text) = Plain Text
+LANG	IDM_LANG_FLASH	ActionScript	impl	ActionScript
+LANG	IDM_LANG_ADA	Ada	impl	Ada
+LANG	IDM_LANG_ASN1	ASN.1	impl	ASN.1
+LANG	IDM_LANG_ASP	ASP	impl	ASP
+LANG	IDM_LANG_ASM	Assembly	impl	Assembly
+LANG	IDM_LANG_AU3	AutoIt	impl	AutoIt
+LANG	IDM_LANG_AVS	AviSynth	impl	AviSynth
+LANG	IDM_LANG_BAANC	BaanC	impl	BaanC
+LANG	IDM_LANG_BATCH	Batch	alias	Batch = MS-DOS Style
+LANG	IDM_LANG_BLITZBASIC	Blitzbasic	impl	BlitzBasic
+LANG	IDM_LANG_C	C	impl	C++
+LANG	IDM_LANG_CS	C#	impl	C++
+LANG	IDM_LANG_CPP	C++	impl	C++
+LANG	IDM_LANG_CAML	Caml	alias	Caml = OCaml
+LANG	IDM_LANG_CMAKE	CMake	impl	CMake
+LANG	IDM_LANG_COBOL	COBOL	impl	COBOL
+LANG	IDM_LANG_CSOUND	CSound	impl	Csound
+LANG	IDM_LANG_COFFEESCRIPT	CoffeeScript	impl	CoffeeScript
+LANG	IDM_LANG_CSS	CSS	impl	CSS
+LANG	IDM_LANG_D	D	impl	D
+LANG	IDM_LANG_DIFF	Diff	impl	Diff
+LANG	IDM_LANG_ERLANG	Erlang	impl	Erlang
+LANG	IDM_LANG_ERRORLIST	ErrorList	impl	Error list
+LANG	IDM_LANG_ESCSEQ	Escape Sequence (ANSI)	alias	Escape Sequence (ANSI) = ESC-64 (C64) source
+LANG	IDM_LANG_ESCRIPT	ESCRIPT	alias	ESCRIPT = Excess Script
+LANG	IDM_LANG_FORTH	Forth	impl	Forth
+LANG	IDM_LANG_FORTRAN	Fortran (free form)	alias	Fortran (free form) = Fortran
+LANG	IDM_LANG_FORTRAN_77	Fortran (fixed form)	impl	Fortran (Fixed Form)
+LANG	IDM_LANG_FREEBASIC	Freebasic	impl	FreeBasic
+LANG	IDM_LANG_GDSCRIPT	GDScript	impl	GDScript
+LANG	IDM_LANG_GOLANG	Go	impl	Go
+LANG	IDM_LANG_GUI4CLI	Gui4Cli	impl	GUI4CLI
+LANG	IDM_LANG_HASKELL	Haskell	impl	Haskell
+LANG	IDM_LANG_HOLLYWOOD	Hollywood	impl	Hollywood
+LANG	IDM_LANG_HTML	HTML	impl	HTML
+LANG	IDM_LANG_INI	INI file	alias	INI file = INI
+LANG	IDM_LANG_INNO	Inno Setup	impl	Inno Setup
+LANG	IDM_LANG_IHEX	Intel HEX	alias	Intel HEX = iHex
+LANG	IDM_LANG_JAVA	Java	impl	Java
+LANG	IDM_LANG_JS	JavaScript	impl	JavaScript
+LANG	IDM_LANG_JSON	JSON	impl	JSON
+LANG	IDM_LANG_JSON5	JSON5	impl	JSON5
+LANG	IDM_LANG_JSP	JSP	alias	JSP = Java Server Page (JSP)
+LANG	IDM_LANG_KIX	KIXtart	impl	KiXtart
+LANG	IDM_LANG_LISP	LISP	impl	Lisp
+LANG	IDM_LANG_LATEX	LaTeX	impl	LaTeX
+LANG	IDM_LANG_LUA	Lua	impl	Lua
+LANG	IDM_LANG_MAKEFILE	Makefile	impl	Makefile
+LANG	IDM_LANG_MATLAB	Matlab	impl	MATLAB
+LANG	IDM_LANG_MSSQL	Microsoft Transact-SQL	alias	Microsoft Transact-SQL = MSSQL
+LANG	IDM_LANG_MMIXAL	MMIXAL	impl	MMIXAL
+LANG	IDM_LANG_ASCII	MS-DOS Style	impl	MS-DOS Style
+LANG	IDM_LANG_NIM	Nim	impl	Nim
+LANG	IDM_LANG_NNCRONTAB	Nncrontab	impl	NNCrontab
+LANG	IDM_LANG_NSIS	NSIS	impl	NSIS
+LANG	IDM_LANG_OBJC	Objective-C	impl	Objective-C++
+LANG	IDM_LANG_OSCRIPT	OScript	impl	OScript
+LANG	IDM_LANG_PASCAL	Pascal	impl	Pascal
+LANG	IDM_LANG_PERL	Perl	impl	Perl
+LANG	IDM_LANG_PHP	PHP	impl	PHP
+LANG	IDM_LANG_PS	PostScript	impl	PostScript
+LANG	IDM_LANG_POWERSHELL	PowerShell	impl	PowerShell
+LANG	IDM_LANG_PROPS	Properties	alias	Properties = Java Properties
+LANG	IDM_LANG_PUREBASIC	Purebasic	impl	PureBasic
+LANG	IDM_LANG_PYTHON	Python	impl	Python
+LANG	IDM_LANG_R	R	impl	R
+LANG	IDM_LANG_RAKU	Raku	impl	Raku
+LANG	IDM_LANG_REBOL	REBOL	impl	REBOL
+LANG	IDM_LANG_REGISTRY	Registry	impl	Registry
+LANG	IDM_LANG_RC	Resource file	impl	Resource file
+LANG	IDM_LANG_RUBY	Ruby	impl	Ruby
+LANG	IDM_LANG_RUST	Rust	impl	Rust
+LANG	IDM_LANG_SAS	SAS	impl	SAS
+LANG	IDM_LANG_BASH	Shell	alias	Shell = Bourne Again Shell (bash)
+LANG	IDM_LANG_SCHEME	Scheme	impl	Scheme
+LANG	IDM_LANG_SMALLTALK	Smalltalk	impl	Smalltalk
+LANG	IDM_LANG_SPICE	Spice	impl	Spice
+LANG	IDM_LANG_SQL	SQL	impl	SQL
+LANG	IDM_LANG_STTXT	Structured Text	alias	Structured Text = ST (Structured Text)
+LANG	IDM_LANG_SWIFT	Swift	impl	Swift
+LANG	IDM_LANG_SREC	S-Record	impl	SRecord
+LANG	IDM_LANG_TCL	TCL	impl	Tcl
+LANG	IDM_LANG_TEHEX	Tektronix extended HEX	alias	Tektronix extended HEX = TEHex
+LANG	IDM_LANG_TEX	TeX	impl	TeX
+LANG	IDM_LANG_TOML	TOML	impl	TOML
+LANG	IDM_LANG_TXT2TAGS	txt2tags	impl	txt2tags
+LANG	IDM_LANG_TYPESCRIPT	TypeScript	impl	TypeScript
+LANG	IDM_LANG_VERILOG	Verilog	impl	Verilog
+LANG	IDM_LANG_VHDL	VHDL	impl	VHDL
+LANG	IDM_LANG_VB	Visual Basic	impl	Visual Basic
+LANG	IDM_LANG_VISUALPROLOG	Visual Prolog	impl	Visual Prolog
+LANG	IDM_LANG_XML	XML	impl	XML
+LANG	IDM_LANG_YAML	YAML	impl	YAML
+LANG	IDM_LANG_USER_DLG	Define your language...	na	not a language: a UDL command on the popup
+LANG	IDM_LANG_OPENUDLDIR	Open User Defined Language folder...	na	not a language: a UDL command on the popup
+LANG	IDM_LANG_UDLCOLLECTION_PROJECT_SITE	Notepad++ User Defined Languages Collection	na	not a language: a UDL command on the popup
+LANG	IDM_LANG_USER	User-Defined	na	not a language: a UDL command on the popup

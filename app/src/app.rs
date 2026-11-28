@@ -12316,6 +12316,17 @@ mod lexilla_menu_tests {
     /// MacPad++ builds. The tiers are 61 Lexilla languages and 3 simple ones;
     /// syntect's default set supplies the rest, and the count of what is missing
     /// is measured here rather than asserted from a number I typed in.
+    /// Print the menu MacPad++ builds, one line, for tools/verify_languages.ps1.
+    /// The verifier has to see the menu the built app makes, not the tables
+    /// that feed it: a tier that is compiled but never wired leaves the menu
+    /// short, and only the engine can say what it is.
+    #[test]
+    fn print_language_menu() {
+        let langs = engine().languages();
+        let names: Vec<&str> = langs.iter().map(|l| l.name.as_str()).collect();
+        println!("MENU_LANGS {}", names.join("|"));
+    }
+
     #[test]
     fn every_language_on_notepad_plus_menu_reaches_ours() {
         let langs = engine().languages();

@@ -168,6 +168,46 @@ MacPad++'s shows all six — language, line ending, encoding, size, line/column 
 selection, and INS/OVR with click-to-toggle — plus read-only and modified state.
 **At parity.**
 
+## 9. Syntax coverage — `tools/verify_languages.ps1`
+
+| | |
+|---|---|
+| Source | `parity/Notepad_plus.rc` — the `MENUITEM` rows of the `&Language` popup |
+| Dump | `tools/dump_languages.ps1` → 98 menu items, 94 languages, 4 non-language items |
+| Table | `tools/language_inventory.tsv` |
+| Result | **94 of 94 languages, 0 gaps** |
+
+The menu, not a typed number. The parity table carried "128 of 140" for this
+surface, and 140 was a figure written into a note with no fixture behind it; the
+app's own test compared against a 55-name list hand-typed to look like
+Notepad++'s menu. Reading the resource file gives 98 items, of which 4 are not
+languages at all — "Define your language...", the UDL folder, the UDL collection
+site, and the "User-Defined" header. Counting those as languages would inflate
+the denominator, which is the mistake the 140 was.
+
+Notepad++'s `.rc` has **two** `&Language` popups: the menu bar's, and the compact
+menu's, which lists the same languages grouped under A, B, C… A first version of
+the dump took both and reported 196 rows for 98 languages. The terminator is
+matched on indentation, because the alphabet groups are nested `POPUP`s with
+their own `END`.
+
+80 languages match by name. 14 match through an alias table, because Notepad++
+and the Lexilla registry spell the same language differently: Batch is
+"MS-DOS Style", AVS is AviSynth, Intel HEX is iHex, ActionScript is "Excess
+Script", Caml is OCaml, Microsoft Transact-SQL is MSSQL, Shell is "Bourne Again
+Shell (bash)", Tektronix extended HEX is TEHex.
+
+**The alias table is probed, not trusted.** An alias counts only when the name it
+points at is in the menu MacPad++ actually builds — read out of the engine by the
+`print_language_menu` probe, not from the tables that feed it. Pointing one alias
+at a language that does not exist turns the row back into a gap and drops the
+score to 98.9%, which is what an invented alias must do.
+
+Two languages the earlier note listed as gaps are not gaps and never were:
+Gherkin and Node.js. Notepad++'s menu has no Gherkin entry, and Node.js is
+JavaScript, which the menu offers. The 13-language gap was an artefact of the
+hand-typed list.
+
 ## What is not audited
 
 - **Notepad++'s plugin ABI surface beyond the vendored fixtures.** MacPad++ hosts
