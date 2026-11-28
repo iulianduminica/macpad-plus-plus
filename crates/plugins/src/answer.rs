@@ -379,6 +379,25 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
                     .unwrap_or_default();
                 Some(Answer::ok(copy_ansi(l, &s)))
             }
+            NPPM_GETOPENFILENAMES_DEPRECATED => {
+                // (wchar_t** fileNames, int nbFileNames) - both views' paths, in
+                // the order NPPM_GETNBOPENFILES counted them. The header marks
+                // this "kept for the compatibility" and points at
+                // GETBUFFERIDFROMPOS and GETFULLPATHFROMBUFFERID, which MacPad++
+                // answers directly. It is answered here rather than refused
+                // because the data is complete and the shape is exact: a plugin
+                // written before 2015 gets exactly the list it would have got.
+                let list = open_file_paths(snap);
+                Some(Answer::ok(copy_ansi_list(l, &list)))
+            }
+            NPPM_GETOPENFILENAMESPRIMARY_DEPRECATED => {
+                let list = view_paths(snap, 0);
+                Some(Answer::ok(copy_ansi_list(l, &list)))
+            }
+            NPPM_GETOPENFILENAMESSECOND_DEPRECATED => {
+                let list = view_paths(snap, 1);
+                Some(Answer::ok(copy_ansi_list(l, &list)))
+            }
             NPPM_GETNBOPENFILES => {
                 let n = match w {
                     PRIMARY_VIEW => view_docs(snap, 0).len(),
@@ -808,6 +827,66 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
 /// to report, or a plugin counting the second pane's files gets the first pane's.
 fn view_docs(snap: &Snapshot, view: i32) -> &[DocInfo] {
     if view == 0 { &snap.docs } else { &[] }
+}
+
+/// The full paths of the open files, in the order `NPPM_GETNBOPENFILES` counted
+/// them. An untitled buffer has no path; upstream's own loop skips it, and so
+/// does this, so the array the plugin allocated from the count can be longer
+/// than the list it receives - which is what the plugin expects.
+fn open_file_paths(snap: &Snapshot) -> Vec<String> {
+    snap.docs
+        .iter()
+        .filter_map(|d| d.path.as_ref())
+        .map(|p| p.display().to_string())
+        .collect()
+}
+
+/// The same, for one view. MacPad++ has a single view, so view 1 is empty -
+/// which is what `NPPM_GETNBOPENFILES` with `SECOND_VIEW` already reports, so
+/// the count and the list agree.
+fn view_paths(snap: &Snapshot, view: i32) -> Vec<String> {
+    view_docs(snap, view)
+        .iter()
+        .filter_map(|d| d.path.as_ref())
+        .map(|p| p.display().to_string())
+        .collect()
+}
+
+/// Write a list of paths into the plugin's `wchar_t**`-shaped array. `dst` is
+/// the address of the array; each entry is a pointer the plugin allocated, and
+/// each string goes through `copy_ansi`, the same writer the single-string
+/// getters use. Returns the number of paths written, which is the TRUE/FALSE
+/// success value these messages are documented to return: a non-zero count is
+/// true, and a plugin that asked for zero files gets 0, which is honest.
+///
+/// # Safety
+///
+/// `dst` must be a readable array of at least `list.len()` writable pointers,
+/// and each pointer must be a buffer the plugin sized for its path.
+unsafe fn copy_ansi_list(dst: usize, list: &[String]) -> isize {
+    if dst == 0 || list.is_empty() {
+        return 0;
+    }
+    unsafe {
+        let arr = dst as *const usize;
+        let mut n = 0;
+        for s in list {
+            // The array is the plugin's memory, allocated by a C++ module whose
+            // alignment rules Rust does not control. A plain dereference asserts
+            // alignment 8 and is undefined behaviour the moment a plugin hands us
+            // a pointer that is not 8-aligned; `read_unaligned` is the correct
+            // primitive for reading a word out of foreign memory.
+            let slot = std::ptr::read_unaligned(arr.add(n));
+            if slot == 0 {
+                break;
+            }
+            if copy_ansi(slot, s) < 0 {
+                break;
+            }
+            n += 1;
+        }
+        n as isize
+    }
 }
 
 /// Write `s` as ANSI into the plugin's buffer at `dst`, NUL-terminated.
@@ -1271,10 +1350,27 @@ mod answer_tests {
         let s = snap();
         let mut buf = [0i8; 260];
         let p = buf.as_mut_ptr() as usize;
+        // Three of the messages want a `wchar_t**` - an array of pointers,
+        // each one a buffer the plugin owns. The sweep passes one for them,
+        // sized for the paths the fixture's snapshot contains; a plain char
+        // buffer is not an array of pointers, and reading one as such walks
+        // off the end of the fixture.
+        let mut slots = [0usize; 8];
+        let mut pathbufs = [[0i8; 260]; 8];
+        for i in 0..8 {
+            slots[i] = pathbufs[i].as_mut_ptr() as usize;
+        }
+        let arr = slots.as_mut_ptr() as usize;
         let mut unanswered = Vec::new();
         unsafe {
             for msg in HANDLED {
-                if answer(*msg, 0, p, &s).is_none() {
+                let arg = match *msg {
+                    NPPM_GETOPENFILENAMES_DEPRECATED
+                    | NPPM_GETOPENFILENAMESPRIMARY_DEPRECATED
+                    | NPPM_GETOPENFILENAMESSECOND_DEPRECATED => arr,
+                    _ => p,
+                };
+                if answer(*msg, 0, arg, &s).is_none() {
                     unanswered.push(name_of(*msg).unwrap_or("?").to_string());
                 }
             }
@@ -1289,6 +1385,34 @@ mod answer_tests {
 
     /// The read of a plugin's string must stop at the NUL. A plugin that passes
     /// an unterminated buffer must not hang the window procedure.
+    /// The deprecated list getters have to return the same paths the modern
+    /// pair returns, in the same order, or a pre-2015 plugin sees a list that
+    /// disagrees with the count it got from NPPM_GETNBOPENFILES.
+    #[test]
+    fn the_deprecated_path_list_matches_the_modern_getters() {
+        let mut s = snap();
+        s.docs[0].path = Some(PathBuf::from("C:/a/one.txt"));
+        s.docs[1].path = None;
+        s.docs[1].buffer_id = 5;
+        unsafe {
+            let n = answer(NPPM_GETNBOPENFILES, 0, 0, &s).unwrap().value;
+            assert_eq!(n, 2, "the count includes the untitled buffer");
+            // One pointer slot, one buffer: the count is 2, the list is 1, because
+            // an untitled buffer has no path and upstream skips it too.
+            let mut slots = [0usize; 4];
+            let mut buf = [0i8; 260];
+            slots[0] = buf.as_mut_ptr() as usize;
+            let arr = slots.as_mut_ptr() as usize;
+            let a = answer(NPPM_GETOPENFILENAMES_DEPRECATED, 0, arr, &s).unwrap();
+            assert_eq!(a.value, 1, "one path written");
+            assert_eq!(read_ansi(slots[0]), "C:/a/one.txt");
+            let b = answer(NPPM_GETOPENFILENAMESPRIMARY_DEPRECATED, 0, arr, &s).unwrap();
+            assert_eq!(b.value, 1, "the primary view is the only view");
+            let c = answer(NPPM_GETOPENFILENAMESSECOND_DEPRECATED, 0, arr, &s).unwrap();
+            assert_eq!(c.value, 0, "the second view is empty, as the count says");
+        }
+    }
+
     #[test]
     fn reading_a_plugin_string_stops_at_the_nul() {
         let s = snap();
