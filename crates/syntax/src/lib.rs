@@ -13,6 +13,7 @@
 
 pub mod cache;
 pub mod engine;
+pub mod lexilla;
 pub mod udl;
 
 pub use cache::SyntaxCache;

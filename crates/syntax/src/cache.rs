@@ -155,7 +155,7 @@ impl SyntaxCache {
             self.complete = true;
             return true;
         }
-        if engine.session(syntax_idx).is_none() {
+        if engine.session(syntax_idx).is_none() && !engine.is_lexilla(syntax_idx) {
             self.rev = rev;
             self.lines.clear();
             self.disabled = true;
@@ -164,7 +164,12 @@ impl SyntaxCache {
         }
         self.disabled = false;
 
-        if count <= Self::SYNC_MAX_LINES {
+        // A Lexilla lexer is stateful across lines and has no incremental session:
+        // `Lex()` reads the whole buffer and writes styles back into it, so the
+        // only correct call is the whole-document pass. The synchronous per-line
+        // path below would style each line on its own, which makes a block comment
+        // that opens on line 10 stop being a comment on line 11.
+        if !engine.is_lexilla(syntax_idx) && count <= Self::SYNC_MAX_LINES {
             self.rev = rev;
             self.lines.clear();
             self.lines.reserve(count);
@@ -289,7 +294,11 @@ mod tests {
         let engine = SyntaxEngine::load();
         let d = doc("plain text\n");
         let mut cache = SyntaxCache::new();
-        let bogus = engine.syntax_count() + 7;
+        // Past every tier. `syntax_count()` is syntect's alone, and the index
+        // space now continues through the user-defined languages and the Lexilla
+        // languages - so an offset from syntect's count lands on a real grammar
+        // and the test would be checking that a valid language is valid.
+        let bogus = engine.lex_base() + crate::lexilla::LANGUAGES.len() + 7;
         assert!(run(&mut cache, &d, &engine, bogus));
         assert!(cache.is_disabled());
     }
@@ -414,5 +423,50 @@ mod tests {
         println!("highlighted {n} lines / {} chars in {ms} ms", d.len());
         assert_eq!(n, lines);
         assert!(ms < 1500, "a full pass over {lines} lines took {ms} ms");
+    }
+
+    #[test]
+    fn a_lexilla_language_highlights_in_the_cache() {
+        // The cache used to ask for a per-line session, get None for a Lexilla
+        // index, and mark itself disabled - so every Lexilla language opened as
+        // plain text while the engine tests that styled it directly all passed.
+        if !macpad_scintilla::NATIVE {
+            return;
+        }
+        let engine = SyntaxEngine::load();
+        let idx = engine
+            .find_lexilla_for_path(std::path::Path::new("x.toml"))
+            .expect("toml detected");
+        let src = "# a comment\nkey = \"value\"\nn = 12\n";
+        let d = doc(src);
+        let mut cache = SyntaxCache::new();
+        // A Lexilla pass is the whole-document one, which runs on the worker, so
+        // the first call only starts it.
+        let mut done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO);
+        for _ in 0..1000 {
+            if done {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(4));
+            done = cache.for_document(&d, &engine, idx, Instant::now(), Duration::ZERO);
+        }
+        assert!(done, "the Lexilla worker pass should arrive");
+        assert!(
+            !cache.is_disabled(),
+            "the cache disabled a Lexilla language"
+        );
+        assert_eq!(cache.len(), d.line_count());
+        let plain = engine.plain_color();
+        let coloured: usize = (0..cache.len())
+            .flat_map(|i| cache.get(i).unwrap_or(&[]).iter())
+            .filter(|r| r.fg != plain)
+            .map(|r| r.end - r.start)
+            .sum();
+        assert!(coloured > 0, "every run is the plain colour");
+        assert_eq!(
+            cache.get(0).expect("line 0")[0].fg,
+            crate::lexilla::color_for("COMMENT", plain),
+            "the TOML comment is not coloured as a comment"
+        );
     }
 }

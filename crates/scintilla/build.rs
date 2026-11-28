@@ -128,6 +128,15 @@ fn main() {
         sources.extend(lexers);
     }
     sources.push(lexilla.join("src").join("Lexilla.cxx"));
+    // The standalone lexer driver. It is in this crate, not in vendor/, because
+    // vendor/ is upstream's tree and AGENTS.md forbids changing it.
+    sources.push(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("src")
+            .join("lexshim.cxx"),
+    );
 
     for p in &sources {
         println!("cargo:rerun-if-changed={}", p.display());

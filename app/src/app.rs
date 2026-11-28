@@ -1870,6 +1870,9 @@ impl MacPadApp {
             self.engine
                 .find_udl_for_path(p)
                 .or_else(|| self.engine.find_for_path(p))
+                // Lexilla last: it only offers languages syntect has no grammar
+                // for, and a syntect grammar is the better highlighter of the two.
+                .or_else(|| self.engine.find_lexilla_for_path(p))
         });
         let idx = by_path.or_else(|| {
             let first = doc
@@ -9830,5 +9833,129 @@ mod onselect_tests {
     fn non_ascii_is_encoded_as_its_utf8_bytes() {
         // The engine expects UTF-8 bytes; "é" is two of them.
         assert_eq!(url_encode("\u{e9}"), "%C3%A9");
+    }
+}
+
+#[cfg(test)]
+mod lexilla_menu_tests {
+
+    fn engine() -> macpad_syntax::SyntaxEngine {
+        macpad_syntax::SyntaxEngine::load()
+    }
+
+    #[test]
+    fn the_language_menu_offers_the_lexilla_languages() {
+        // The whole point of the Lexilla tier: Notepad++'s menu has languages
+        // syntect's default set does not. If the menu is still 63 entries, the
+        // tier is compiled but not wired, and the gap is invisible from the code.
+        let langs = engine().languages();
+        let names: Vec<String> = langs.iter().map(|l| l.name.clone()).collect();
+        for want in [
+            "Ada",
+            "Assembly",
+            "COBOL",
+            "Fortran",
+            "Nim",
+            "TOML",
+            "Verilog",
+            "VHDL",
+            "Inno Setup",
+        ] {
+            assert!(
+                names.iter().any(|n| n == want),
+                "menu has no {want}: {} entries",
+                names.len()
+            );
+        }
+        assert!(
+            names.len() > 100,
+            "menu has only {} languages; the Lexilla tier is not reaching it",
+            names.len()
+        );
+    }
+
+    #[test]
+    fn every_menu_index_resolves_to_a_name() {
+        // The menu stores an index in each document and the status bar shows the
+        // name for it. An index that resolves to nothing shows "Plain Text" on a
+        // file that is plainly not.
+        let e = engine();
+        for l in e.languages() {
+            let name = e.syntax_name(l.index);
+            assert!(
+                name.is_some(),
+                "index {} ({}) resolves to no name",
+                l.index,
+                l.name
+            );
+            assert_eq!(
+                name.as_deref(),
+                Some(l.name.as_str()),
+                "index {} names itself differently",
+                l.index
+            );
+        }
+    }
+
+    #[test]
+    fn a_lexilla_file_is_detected_by_its_extension() {
+        // Detection is how the feature is felt: open a .nim and it should be Nim
+        // without the user touching the menu.
+        let e = engine();
+        for (file, want) in [
+            ("x.nim", "Nim"),
+            ("x.toml", "TOML"),
+            ("x.iss", "Inno Setup"),
+            ("x.vhd", "VHDL"),
+            ("x.reg", "Registry"),
+        ] {
+            let idx = e
+                .find_lexilla_for_path(std::path::Path::new(file))
+                .unwrap_or_else(|| panic!("{file} was not detected"));
+            assert_eq!(
+                e.syntax_name(idx).as_deref(),
+                Some(want),
+                "{file} detected as something else"
+            );
+        }
+    }
+
+    #[test]
+    fn selecting_a_lexilla_language_styles_the_text() {
+        // The last link: the index the menu stores has to produce coloured runs.
+        // Everything above can pass while the renderer still draws plain text.
+        if !macpad_scintilla::NATIVE {
+            return;
+        }
+        let e = engine();
+        let idx = e
+            .find_lexilla_for_path(std::path::Path::new("x.toml"))
+            .expect("toml detected");
+        let text = "# a comment\nkey = \"value\"\nn = 12\n";
+        let runs = e
+            .lexilla_pass(e.lex_lang(idx).expect("lang").lexer, text)
+            .expect("toml styles");
+        assert_eq!(runs.len(), 4, "one line of runs per line of text");
+        let plain = e.plain_color();
+        let coloured: usize = runs
+            .iter()
+            .flatten()
+            .filter(|r| r.fg != plain)
+            .map(|r| r.end - r.start)
+            .sum();
+        assert!(coloured > 0, "every run is the plain colour: {runs:?}");
+        // Not just "some colour": the comment must read as a comment. A table that
+        // maps style 1 to the keyword colour passes the check above and makes every
+        // TOML file look like a wall of keywords.
+        let comment = &runs[0];
+        assert_eq!(comment.len(), 1, "the comment line is one run: {comment:?}");
+        assert_eq!(
+            comment[0].fg,
+            macpad_syntax::lexilla::color_for("COMMENT", plain),
+            "the TOML comment is not coloured as a comment: {:?}",
+            comment[0]
+        );
+        assert_eq!(comment[0].start, 0);
+        assert_eq!(comment[0].end, text.lines().next().unwrap().chars().count(),);
     }
 }

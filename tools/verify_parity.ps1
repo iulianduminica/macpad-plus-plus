@@ -25,7 +25,16 @@ foreach ($i in $lineIds) { $known[$i] = $true }
 # outside the Command enum cannot be recorded in a macro, cannot be bound in the
 # Shortcut Mapper, and cannot be sent by a plugin.
 $appRs = [System.IO.File]::ReadAllText("$MacpadRoot\app\src\app.rs")
-$fnames = @([regex]::Matches($appRs, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+# The function inventory covers the app and the crates: a feature implemented in
+# the syntax engine (the Lexilla languages are) is not in app.rs, and naming the
+# function that does the work is the point of `impl_ui`, not a formality about
+# which file it lives in.
+$crateFns = @()
+Get-ChildItem "$MacpadRoot\crates" -Recurse -Filter '*.rs' | ForEach-Object {
+    $txt = [System.IO.File]::ReadAllText($_.FullName)
+    $crateFns += @([regex]::Matches($txt, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value })
+}
+$fnames = @(@([regex]::Matches($appRs, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value }) + $crateFns | Sort-Object -Unique)
 $fns = @{}
 foreach ($f in $fnames) { $fns[$f] = $true }
 

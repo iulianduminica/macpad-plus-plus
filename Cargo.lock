@@ -2186,6 +2186,7 @@ name = "macpad-syntax"
 version = "0.1.0"
 dependencies = [
  "macpad-core",
+ "macpad-scintilla",
  "roxmltree",
  "syntect",
 ]

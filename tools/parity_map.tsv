@@ -389,99 +389,99 @@ IDM_FORMAT_WIN_1252	impl	OpenAsCodepage	Code page Western European / Windows-125
 IDM_FORMAT_WIN_1258	impl	OpenAsCodepage	Code page Vietnamese / Windows-1258. Present in core::codepages::CODEPAGES, reached by Encoding > Character sets > Vietnamese.
 IDM_LANG_TEXT	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_FLASH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_ADA	gap		No grammar named 'Ada'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_ASN1	gap		No grammar named 'ASN.1'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ADA	impl_ui	lexilla_pass	Lexilla lexer 'ada', offered as 'Ada'.
+IDM_LANG_ASN1	impl_ui	lexilla_pass	Lexilla lexer 'asn1', offered as 'ASN.1'.
 IDM_LANG_ASP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_ASM	gap		No grammar named 'Assembly'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_AU3	gap		No grammar named 'AutoIt'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_AVS	gap		No grammar named 'AviSynth'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_BAANC	gap		No grammar named 'BaanC'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ASM	impl_ui	lexilla_pass	Lexilla lexer 'asm', offered as 'Assembly'.
+IDM_LANG_AU3	impl_ui	lexilla_pass	Lexilla lexer 'au3', offered as 'AutoIt'.
+IDM_LANG_AVS	impl_ui	lexilla_pass	Lexilla lexer 'avs', offered as 'AviSynth'.
+IDM_LANG_BAANC	impl_ui	lexilla_pass	Lexilla lexer 'baan', offered as 'BaanC'.
 IDM_LANG_BATCH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_BLITZBASIC	gap		No grammar named 'Blitzbasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_BLITZBASIC	impl_ui	lexilla_pass	Lexilla lexer 'blitzbasic', offered as 'BlitzBasic'.
 IDM_LANG_C	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_CS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_CPP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_CAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_CMAKE	gap		No grammar named 'CMake'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_COBOL	gap		No grammar named 'COBOL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_CSOUND	gap		No grammar named 'CSound'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_COFFEESCRIPT	gap		No grammar named 'CoffeeScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_CMAKE	impl_ui	lexilla_pass	Lexilla lexer 'cmake', offered as 'CMake'.
+IDM_LANG_COBOL	impl_ui	lexilla_pass	Lexilla lexer 'COBOL', offered as 'COBOL'.
+IDM_LANG_CSOUND	impl_ui	lexilla_pass	Lexilla lexer 'csound', offered as 'Csound'.
+IDM_LANG_COFFEESCRIPT	impl_ui	lexilla_pass	Lexilla lexer 'coffeescript', offered as 'CoffeeScript'.
 IDM_LANG_CSS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_D	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_DIFF	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_ERLANG	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_ERRORLIST	gap		No grammar named 'ErrorList'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_ESCSEQ	gap		No grammar named 'Escape Sequence (ANSI)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_ESCRIPT	gap		No grammar named 'ESCRIPT'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_FORTH	gap		No grammar named 'Forth'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_FORTRAN	gap		No grammar named 'Fortran (free form)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_FORTRAN_77	gap		No grammar named 'Fortran (fixed form)'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_FREEBASIC	gap		No grammar named 'Freebasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_GDSCRIPT	gap		No grammar named 'GDScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_ERRORLIST	impl_ui	lexilla_pass	Lexilla lexer 'errorlist', offered as 'Error list'.
+IDM_LANG_ESCSEQ	impl_ui	lexilla_pass	Lexilla lexer 'escseq', offered as 'ESC-64 (C64) source'.
+IDM_LANG_ESCRIPT	impl_ui	lexilla_pass	Lexilla lexer 'escript', offered as 'Excess Script'.
+IDM_LANG_FORTH	impl_ui	lexilla_pass	Lexilla lexer 'forth', offered as 'Forth'.
+IDM_LANG_FORTRAN	impl_ui	lexilla_pass	Lexilla lexer 'fortran', offered as 'Fortran'.
+IDM_LANG_FORTRAN_77	impl_ui	lexilla_pass	Lexilla lexer 'f77', offered as 'Fortran (Fixed Form)'.
+IDM_LANG_FREEBASIC	impl_ui	lexilla_pass	Lexilla lexer 'freebasic', offered as 'FreeBasic'.
+IDM_LANG_GDSCRIPT	impl_ui	lexilla_pass	Lexilla lexer 'gdscript', offered as 'GDScript'.
 IDM_LANG_GOLANG	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_GUI4CLI	gap		No grammar named 'Gui4Cli'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_GUI4CLI	impl_ui	lexilla_pass	Lexilla lexer 'gui4cli', offered as 'GUI4CLI'.
 IDM_LANG_HASKELL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_HOLLYWOOD	gap		No grammar named 'Hollywood'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_HOLLYWOOD	impl_ui	lexilla_pass	Lexilla lexer 'hollywood', offered as 'Hollywood'.
 IDM_LANG_HTML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_INI	gap		No grammar named 'INI file'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_INNO	gap		No grammar named 'Inno Setup'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_IHEX	gap		No grammar named 'Intel HEX'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_INI	impl_ui	lexilla_pass	Lexilla lexer 'props', offered as 'INI'.
+IDM_LANG_INNO	impl_ui	lexilla_pass	Lexilla lexer 'inno', offered as 'Inno Setup'.
+IDM_LANG_IHEX	impl_ui	lexilla_pass	Lexilla lexer 'ihex', offered as 'iHex'.
 IDM_LANG_JAVA	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_JS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_JSON	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_JSON5	gap		No grammar named 'JSON5'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_JSON5	impl_ui	lexilla_pass	Lexilla lexer 'json', offered as 'JSON5'.
 IDM_LANG_JSP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_KIX	gap		No grammar named 'KIXtart'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_KIX	impl_ui	lexilla_pass	Lexilla lexer 'kix', offered as 'KiXtart'.
 IDM_LANG_LISP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_LATEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_LUA	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_MAKEFILE	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_MATLAB	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_MSSQL	gap		No grammar named 'Microsoft Transact-SQL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_MMIXAL	gap		No grammar named 'MMIXAL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_ASCII	gap		No grammar named 'MS-DOS Style'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_NIM	gap		No grammar named 'Nim'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_NNCRONTAB	gap		No grammar named 'Nncrontab'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_NSIS	gap		No grammar named 'NSIS'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_MSSQL	impl_ui	lexilla_pass	Lexilla lexer 'mssql', offered as 'MSSQL'.
+IDM_LANG_MMIXAL	impl_ui	lexilla_pass	Lexilla lexer 'mmixal', offered as 'MMIXAL'.
+IDM_LANG_ASCII	gap		"MS-DOS Style" has no Lexilla lexer (Lexilla has "batch", which is a different language) and no syntect grammar.
+IDM_LANG_NIM	impl_ui	lexilla_pass	Lexilla lexer 'nim', offered as 'Nim'.
+IDM_LANG_NNCRONTAB	impl_ui	lexilla_pass	Lexilla lexer 'nncrontab', offered as 'NNCrontab'.
+IDM_LANG_NSIS	impl_ui	lexilla_pass	Lexilla lexer 'nsis', offered as 'NSIS'.
 IDM_LANG_OBJC	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_OSCRIPT	gap		No grammar named 'OScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_OSCRIPT	impl_ui	lexilla_pass	Lexilla lexer 'oscript', offered as 'OScript'.
 IDM_LANG_PASCAL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_PERL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_PHP	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_PS	gap		No grammar named 'PostScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_POWERSHELL	gap		No grammar named 'PowerShell'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_PS	impl_ui	lexilla_pass	Lexilla lexer 'ps', offered as 'PostScript'.
+IDM_LANG_POWERSHELL	impl_ui	lexilla_pass	Lexilla lexer 'powershell', offered as 'PowerShell'.
 IDM_LANG_PROPS	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_PUREBASIC	gap		No grammar named 'Purebasic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_PUREBASIC	impl_ui	lexilla_pass	Lexilla lexer 'purebasic', offered as 'PureBasic'.
 IDM_LANG_PYTHON	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_R	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_RAKU	gap		No grammar named 'Raku'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_REBOL	gap		No grammar named 'REBOL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_REGISTRY	gap		No grammar named 'Registry'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_RC	gap		No grammar named 'Resource file'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_RAKU	impl_ui	lexilla_pass	Lexilla lexer 'raku', offered as 'Raku'.
+IDM_LANG_REBOL	impl_ui	lexilla_pass	Lexilla lexer 'rebol', offered as 'REBOL'.
+IDM_LANG_REGISTRY	impl_ui	lexilla_pass	Lexilla lexer 'registry', offered as 'Registry'.
+IDM_LANG_RC	gap		"Resource file" has no Lexilla lexer and no syntect grammar.
 IDM_LANG_RUBY	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_RUST	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_SAS	gap		No grammar named 'SAS'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SAS	impl_ui	lexilla_pass	Lexilla lexer 'sas', offered as 'SAS'.
 IDM_LANG_BASH	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_SCHEME	gap		No grammar named 'Scheme'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_SMALLTALK	gap		No grammar named 'Smalltalk'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_SPICE	gap		No grammar named 'Spice'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_SCHEME	impl_ui	lexilla_pass	Lexilla lexer 'lisp', offered as 'Scheme'.
+IDM_LANG_SMALLTALK	impl_ui	lexilla_pass	Lexilla lexer 'smalltalk', offered as 'Smalltalk'.
+IDM_LANG_SPICE	impl_ui	lexilla_pass	Lexilla lexer 'spice', offered as 'Spice'.
 IDM_LANG_SQL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_STTXT	gap		No grammar named 'Structured Text'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_SWIFT	gap		No grammar named 'Swift'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_SREC	gap		No grammar named 'S-Record'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_STTXT	impl_ui	lexilla_pass	Lexilla lexer 'fcST', offered as 'ST (ST.atext)'.
+IDM_LANG_SWIFT	gap		Swift has no Lexilla lexer. syntect has a Swift grammar, and it is already in the menu; this menu id names the Lexilla entry, which does not exist.
+IDM_LANG_SREC	impl_ui	lexilla_pass	Lexilla lexer 'srec', offered as 'SRecord'.
 IDM_LANG_TCL	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_TEHEX	gap		No grammar named 'Tektronix extended HEX'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TEHEX	impl_ui	lexilla_pass	Lexilla lexer 'tehex', offered as 'TEHex'.
 IDM_LANG_TEX	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_TOML	gap		No grammar named 'TOML'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_TXT2TAGS	gap		No grammar named 'txt2tags'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_TYPESCRIPT	gap		No grammar named 'TypeScript'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_VERILOG	gap		No grammar named 'Verilog'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_VHDL	gap		No grammar named 'VHDL'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_VB	gap		No grammar named 'Visual Basic'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_VISUALPROLOG	gap		No grammar named 'Visual Prolog'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_TOML	impl_ui	lexilla_pass	Lexilla lexer 'toml', offered as 'TOML'.
+IDM_LANG_TXT2TAGS	impl_ui	lexilla_pass	Lexilla lexer 'txt2tags', offered as 'txt2tags'.
+IDM_LANG_TYPESCRIPT	gap		TypeScript has no Lexilla lexer. syntect has no default TypeScript grammar either.
+IDM_LANG_VERILOG	impl_ui	lexilla_pass	Lexilla lexer 'verilog', offered as 'Verilog'.
+IDM_LANG_VHDL	impl_ui	lexilla_pass	Lexilla lexer 'vhdl', offered as 'VHDL'.
+IDM_LANG_VB	gap		Visual Basic (not VBScript) has no Lexilla lexer and no syntect grammar.
+IDM_LANG_VISUALPROLOG	impl_ui	lexilla_pass	Lexilla lexer 'visualprolog', offered as 'Visual Prolog'.
 IDM_LANG_XML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
 IDM_LANG_YAML	impl_ui	set_syntax	Grammar is in the Language menu (syntect). Not a Command: selection is handled in the menu, so it cannot be macro-recorded, bound in the Shortcut Mapper, or sent by a plugin.
-IDM_LANG_USER_DLG	gap		No grammar named 'Define your language...'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_USER_DLG	gap		No in-app editor for user-defined languages: UDLs are read from XML, and defining one means editing the file by hand.
 IDM_LANG_OPENUDLDIR	impl	StyleConfigurator	Open the user-defined language folder; MacPad++ loads UDL files from its config folder.
-IDM_LANG_UDLCOLLECTION_PROJECT_SITE	gap		No grammar named 'Notepad++ User Defined Languages Collection'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
-IDM_LANG_USER	gap		No grammar named 'User-Defined'. MacPad++'s Language menu is syntect's 63 grammars; Lexilla, which MacPad++ already compiles, has 142 lexers covering this.
+IDM_LANG_UDLCOLLECTION_PROJECT_SITE	na		A link to Notepad++'s own user-defined-language collection on its web site. MacPad++ has no part in that collection.
+IDM_LANG_USER	impl_ui	load_udls	User-Defined languages load from userDefineLang.xml and appear in the Language menu.

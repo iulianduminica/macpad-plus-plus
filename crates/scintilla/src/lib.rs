@@ -25,6 +25,8 @@
 #[cfg(windows)]
 pub mod surface;
 
+pub mod lex;
+
 /// True when this build linked the native Scintilla library.
 ///
 /// A machine with no MSVC gets a build script that warns and stops, and this is

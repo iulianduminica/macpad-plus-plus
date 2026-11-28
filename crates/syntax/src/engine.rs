@@ -296,6 +296,9 @@ impl SyntaxEngine {
         if let Some(lang) = self.udl_lang(index) {
             return Some(lang.name.clone());
         }
+        if let Some(lang) = self.lex_lang(index) {
+            return Some(lang.name.to_string());
+        }
         self.ss.syntaxes().get(index).map(|s| s.name.clone())
     }
 
@@ -314,6 +317,28 @@ impl SyntaxEngine {
                 extensions: s.file_extensions.clone(),
             })
             .collect();
+        let lbase = self.lex_base();
+        out.extend(
+            crate::lexilla::LANGUAGES
+                .iter()
+                .enumerate()
+                .map(|(i, l)| LanguageInfo {
+                    index: lbase + i,
+                    name: l.name.to_string(),
+                    extensions: l.extensions.iter().map(|e| e.to_string()).collect(),
+                }),
+        );
+        let lbase = self.lex_base();
+        out.extend(
+            crate::lexilla::LANGUAGES
+                .iter()
+                .enumerate()
+                .map(|(i, l)| LanguageInfo {
+                    index: lbase + i,
+                    name: l.name.to_string(),
+                    extensions: l.extensions.iter().map(|e| e.to_string()).collect(),
+                }),
+        );
         let base = self.udl_base();
         out.extend(self.udl.iter().enumerate().map(|(i, l)| LanguageInfo {
             index: base + i,
@@ -399,6 +424,47 @@ impl SyntaxEngine {
             .map(|i| self.udl_base() + i)
     }
 
+    // ---- Lexilla tier -------------------------------------------------------
+    //
+    // Indices run syntect, then user-defined languages, then Lexilla. The Lexilla
+    // tier is what offers the languages syntect's default set does not have.
+
+    pub fn lex_base(&self) -> usize {
+        self.udl_base() + self.udl.len()
+    }
+
+    pub fn is_lexilla(&self, index: usize) -> bool {
+        let base = self.lex_base();
+        index >= base && index - base < crate::lexilla::LANGUAGES.len()
+    }
+
+    pub fn lex_lang(&self, index: usize) -> Option<&'static crate::lexilla::LexillaLang> {
+        if !self.is_lexilla(index) {
+            return None;
+        }
+        crate::lexilla::LANGUAGES.get(index - self.lex_base())
+    }
+
+    /// The Lexilla index for a file's extension. Syntect and the UDLs are tried
+    /// first, so this only adds languages, never reassigns one that already works.
+    pub fn find_lexilla_for_path(&self, path: &Path) -> Option<usize> {
+        let ext = path.extension().and_then(|e| e.to_str())?;
+        let base = self.lex_base();
+        crate::lexilla::LANGUAGES
+            .iter()
+            .position(|l| l.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext)))
+            .map(|i| base + i)
+    }
+
+    /// Style a whole document with a Lexilla lexer, one `Vec<StyleRun>` per line.
+    ///
+    /// The whole text goes in at once, not line by line: a lexer is stateful, and
+    /// a block comment that opens on line 10 must still be a comment on line 11.
+    /// Styling each line on its own is the obvious implementation and it is wrong
+    /// for every language with a multi-line construct.
+    pub fn lexilla_pass(&self, lexer: &str, text: &str) -> Option<Vec<Vec<StyleRun>>> {
+        lexilla_style(lexer, text, self.plain_color())
+    }
     /// A fresh highlighting session for one grammar. The session is stateful:
     /// feed it lines in document order.
     pub fn session(&self, index: usize) -> Option<HighlightSession<'_>> {
@@ -432,6 +498,19 @@ impl SyntaxEngine {
                     out.push(hl.highlight(line));
                 }
                 let _ = tx.send(out);
+            });
+            return Some(rx);
+        }
+        if let Some(lang) = self.lex_lang(syntax_idx) {
+            let lexer = lang.lexer.to_string();
+            let plain = self.plain_color();
+            std::thread::spawn(move || match lexilla_style(&lexer, &text, plain) {
+                Some(out) => {
+                    let _ = tx.send(out);
+                }
+                None => {
+                    let _ = tx.send(Vec::new());
+                }
             });
             return Some(rx);
         }
@@ -519,6 +598,51 @@ impl<'e> HighlightSession<'e> {
     }
 }
 
+/// Style a whole document with a Lexilla lexer. Free, not a method: `spawn_pass`
+/// moves it to a worker thread, which needs the data by value.
+fn lexilla_style(lexer: &str, text: &str, plain: [u8; 3]) -> Option<Vec<Vec<StyleRun>>> {
+    let styles = macpad_scintilla::lex::style_text(lexer, text.as_bytes())?;
+    let mut out: Vec<Vec<StyleRun>> = Vec::new();
+    // The style array is indexed by byte, and a line's runs must be in
+    // character positions, so the byte offset is tracked as the line advances.
+    let mut byte = 0usize;
+    for line in text.split('\n') {
+        let start_byte = byte;
+        byte += line.len() + 1;
+        let mut runs: Vec<StyleRun> = Vec::new();
+        let mut col = 0usize;
+        let mut off = 0usize;
+        for ch in line.chars() {
+            let style = styles.get(start_byte + off).copied().unwrap_or(0);
+            off += ch.len_utf8();
+            let name = crate::lexilla::style_kind(lexer, style);
+            let fg = match name {
+                Some(n) => crate::lexilla::color_for(&n, plain),
+                None => plain,
+            };
+            // Runs merge on colour: the renderer draws one quad per run, so a
+            // run per character would multiply the work by the line length.
+            if let Some(last) = runs.last_mut() {
+                if last.fg == fg && !last.bold && !last.italic && !last.underline {
+                    last.end = col + 1;
+                    col += 1;
+                    continue;
+                }
+            }
+            runs.push(StyleRun {
+                start: col,
+                end: col + 1,
+                fg,
+                bold: false,
+                italic: false,
+                underline: false,
+            });
+            col += 1;
+        }
+        out.push(runs);
+    }
+    Some(out)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
