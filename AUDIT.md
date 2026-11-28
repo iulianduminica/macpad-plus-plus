@@ -30,7 +30,7 @@ printed by a probe program, not recalled from memory — has none of the three.
 | Source | `parity/Notepad_plus.rc` + 22 `.rc` files under `parity/upstream/` |
 | Extracted by | `tools/dump_dialogs.ps1` → 57 dialogs, 922 controls, 620 interactive |
 | Checked by | `tools/verify_dialogs.ps1` |
-| Result | **57 dialogs: 32 impl · 18 partial · 5 gap · 3 na** |
+| Result | **57 dialogs: 53 impl · 1 partial · 0 gap · 3 na** |
 
 The first count of this surface was "8 dialogs, 32 controls", taken from the
 vendored `.rc` alone. Notepad++ keeps Preferences, Style Configurator, Find,
@@ -40,6 +40,55 @@ refuses to run on a thin fixture.
 
 Each vendored file's size was checked against the size the GitHub API reports for
 that blob, so a truncated download is a failed audit, not a quiet one.
+
+The one `partial` is Plugins Admin. Its 13 controls are built — plugin list,
+search, Next, read-only log, list-version and repository lines, and all five
+action buttons — and the buttons write into the log the reason they cannot act,
+because MacPad++ has no plugin repository. The control that makes Plugins Admin
+what it is, browsing a remote catalogue, is the one thing not here. A dialog can
+be built; a server cannot.
+
+## 2b. Editing core — `tools/editing_inventory.tsv`
+
+| | |
+|---|---|
+| Source | `parity/upstream/preference.rc` — Notepad++'s own Preferences resource |
+| Extracted by | `tools/dump_editing.ps1` → 231 controls from 23 pages |
+| Checked by | `tools/verify_editing.ps1` |
+| Result | **231 controls: 231 impl · 0 partial · 0 gap** |
+
+This surface had no oracle at all when the audit began; the 66.7% it carried was
+a judgement, and the measured number was 30.7%.
+
+Each control is joined to the app by three routes: a Settings field sharing words
+with the control's id, the control's label reaching an i18n value whose key the
+app asks for, and a hand-written alias table for the ids no string join can
+reach — `IDC_CHECK_LINENUMBERMARGE` is a typo in upstream (MARGE, not MARGIN),
+and `IDC_CHECK_ENABLTAGSMATCHHILITE` has an extra `s`. Every alias is checked
+twice: the field must exist, **and something outside `settings.rs` must read it**.
+
+The second check was added after finding five checkboxes bound to fields that
+stored a preference no behaviour consulted. Existence proves a value is kept;
+only a consumer proves the control does anything. One of the five,
+`line_number_margin`, was a second checkbox for a feature the View menu already
+owned, writing a field nothing read.
+
+**The verifier mutated its own fixture, and that is recorded here because it is
+the most dangerous defect in this audit.** `verify_editing.ps1` wrote the map
+back with the status column updated, and its reader dropped rows it could not
+parse on the way out as well as the way in. Each run deleted a row: 231 → 222 →
+219 → 218, while the score stayed at 100%. A verifier that edits its own input
+gets quietly easier every time it is run and cannot be run twice. It now writes
+nothing; the fixture is regenerated from the `.rc` by `dump_editing.ps1`. The
+other five verifiers were checked for the same defect by running each twice and
+comparing — they write output files and read their fixtures, so they are
+idempotent.
+
+What 100% does not mean: that each control was watched working on screen. The
+harness cannot drive egui menus, so the Preferences tree has never been
+photographed. The evidence is three joins against real files. A control that
+stores a setting nothing consults would have passed the first version of the
+verifier; five did, and they are fixed.
 
 ## 3. Toolbar
 
@@ -68,9 +117,18 @@ nothing.
 
 | | |
 |---|---|
-| Source | `parity/upstream/winmain.cpp` — 27 switches, read from the `FLAG_*` constants and the `getParamValFromString` calls |
-| Table | `app/src/cli.rs::SWITCHES`, 10 audit tests |
-| Result | **all 27 recognised; 19 implemented, 8 dropped as Notepad++-only** |
+| Source | `parity/upstream/winmain.cpp` — every switch string the file compares against |
+| Table | `app/src/cli.rs::SWITCHES`, 25 audit tests |
+| Result | **26 of 26 recognised, 0 missing** |
+
+The table first read "all 27 recognised", counted from the `FLAG_*` constants.
+Measuring against every switch string `winmain.cpp` actually compares against
+found two the constant list never named, and neither was recognised:
+`-notepadStyleCmdline` and `-pluginMessage=`. Both were parsed as unrecognised
+tokens, which means they became **file names** — `macpad -pluginMessage=run`
+opened a file called "run". That is the failure mode `-newInstance` had, and it
+is why an unrecognised switch is a bug class, not a cosmetic gap. Two tests pin
+both; the second asserts the message is not mistaken for a file.
 
 The switches MacPad++ did not accept: `-alwaysOnTop`, `-udl=`,
 `-openFoldersAsWorkspace=`, `-monitor`, `-monitoringMode`, `-fullReadOnly`,
@@ -94,7 +152,13 @@ it on the builder and the app overwrote it, which a live run caught.
 | Source | `parity/upstream/Parameters.cpp` — 379 rows of `{ VK_N, IDM_FILE_NEW, ctrl, alt, shift, … }` |
 | Extracted by | `tools/dump_shortcuts.ps1` |
 | Tests | `app/src/keymap.rs::shortcut_audit_tests`, 4 tests |
-| Result | **116 upstream chords; 115 mapped to a MacPad++ command; 48 added, 8 kept as ours** |
+| Result | **379 default rows; 364 mapped, 3 not applicable, 0 gaps** |
+
+The 3 `na` rows are inapplicable on the facts, not by convenience:
+`IDM_VIEW_IN_IE` opens the file in Internet Explorer, which is not on a modern
+Windows install (Chrome, Edge and Firefox are implemented and map to
+`ViewInBrowser`); `IDM_UPDATE_NPP` and `IDM_CONFUPDATERPROXY` drive an updater
+MacPad++ does not have.
 
 Notepad++'s default table is the set of chords a new install has, so it is what a
 user who switches presses without looking. 67 of them were unbound in MacPad++.
@@ -130,7 +194,34 @@ the extractor's limit is recorded in its own comment.
 | Source | `parity/upstream/Notepad_plus_msgs.h` — 118 `#define NPPM_` ids |
 | Extracted by | `tools/dump_plugin_messages.ps1` |
 | Table | `crates/plugins/src/messages.rs`, 5 tests |
-| Result | **118 ids: 39 handled · 7 deprecated · 72 live gaps** |
+| Result | **118 ids: 108 answered · 10 open** |
+
+The join is against the `HANDLED` list in `messages.rs`, which is the list the
+crate's sweep test walks, asserting every entry returns an `Answer`. It used to
+be a name search across every Rust file, and that counted a bare
+`pub const NPPM_X` declaration as handling `NPPM_X`. Four docking-module
+messages were declared, named in `name_of`, and never answered; the audit
+reported 112 handled where the host answered 102. Declaring a message is not
+closing it — a plugin that sends one gets nothing back, which is the precise
+failure this surface exists to catch. Fixing the join exposed six more
+declared-only messages, all features MacPad++ already has behind a menu command;
+all six are answered now, including `NPPM_MODELESSDIALOG`, which the header says
+must not be ignored or a plugin's own dialog cannot use Tab or Ctrl-C.
+
+The 10 that stay open are open on purpose. Four are `_DEPRECATED` and refused
+because answering them would mean inventing a shape:
+`NPPM_DESTROYSCINTILLAHANDLE_DEPRECATED` invites a plugin to free memory
+MacPad++ owns; `NPPM_ADDTOOLBARICON_DEPRECATED` takes an `HBITMAP` and a Windows
+toolbar struct; `NPPM_GETENABLETHEMETEXTUREFUNC_DEPRECATED` returns a function
+pointer into UxTheme; `NPPM_ALLOCATESUPPORTED_DEPRECATED` asks about a message
+that is itself gone. The other six are the docking manager: MacPad++ draws plugin
+panels with egui and has no child `HWND` to host a plugin's dialog window.
+`DockedWidgetData` is now vendored from upstream's `Docking.h` and its layout is
+pinned by a test — size, alignment and every field offset — so the limit is
+stated against a real struct. The test caught my arithmetic: I wrote 80 bytes,
+reasoning that the trailing `int` needs padding before the final pointer, and it
+does not, because the `dlg_id`/`u_mask` pair already fills a natural slot. The
+struct is 72.
 
 A plugin drives the editor by sending window messages to the main window. The
 handshake (`setInfoCallback` / `getInfoCallback`) is only the front door: a plugin
@@ -210,16 +301,25 @@ hand-typed list.
 
 ## What is not audited
 
-- **Notepad++'s plugin ABI surface beyond the vendored fixtures.** MacPad++ hosts
-  the Notepad++-ABI plugin interface and the tests run against a real plugin DLL,
-  but the full set of messages a plugin can send has not been enumerated.
 - **Printing.** The print preview is implemented; Notepad++'s full header/footer
   variable editor is marked `partial` and has not been itemised.
-- **The 18 `partial` dialogs.** Each names in its note what is missing, written
-  from the control list in the fixture. The notes are prose, and the verifier
-  checks the named function, not the prose — one row in the first revision of the
-  dialog map claimed a toolbar that did not exist, and the verifier accepted it.
-  Treat a `partial` note as a claim to re-check, not as a checked fact.
+- **The one `partial` dialog.** Plugins Admin names in its note what is missing,
+  written from the control list in the fixture. The note is prose, and the
+  verifier checks the named key, not the prose — one row in the first revision
+  of the dialog map claimed a toolbar that did not exist, and the verifier
+  accepted it. Treat a `partial` note as a claim to re-check, not as a checked
+  fact.
+- **The plugin messages a plugin can send that are not `NPPM_` ids.** The 118
+  `NPPM_` messages are enumerated and joined. The `SCN_` notifications a plugin
+  receives, and the `NPPMSG`-adjacent ids defined outside the vendored header,
+  are not enumerated.
+- **Nothing in this audit was watched on screen except what the harness could
+  drive.** Verified live: 32 toolbar icons, the tab context menu open with
+  Notepad++'s rows, TypeScript/RC/Swift syntax, Ctrl+Shift+U, and `-titleAdd=`
+  in the window title. Not verified live: the Preferences tree, the Style
+  Configurator and the UDL editor's contents — the harness cannot open an egui
+  menu, so those surfaces are graded by joins against real files, never
+  photographed.
 
 ## The prose verifier — `tools/verify_prose.ps1`
 
@@ -257,8 +357,52 @@ never be is silent.
 ## Reproducing
 
 ```powershell
+$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+
+# 1. Menu commands
 tools/dump_upstream.ps1                      # -> $env:TEMP\upstream.tsv
 tools/verify_parity.ps1 -MapPath tools/parity_map.tsv -UpstreamTsv $env:TEMP/upstream.tsv -MacpadRoot .
+
+# 2. Dialogs
 tools/verify_dialogs.ps1                     # extracts, then checks the map
+
+# 2b. Editing core. The dump regenerates the fixture from the .rc; the verifier
+# only reads it. Regenerate before every verifier run - the verifier used to
+# write the fixture back and lost a row each time.
+tools/dump_editing.ps1 -RcPath parity/upstream/preference.rc -OutPath tools/editing_inventory.tsv
+tools/verify_editing.ps1 -MapPath tools/editing_inventory.tsv -MacpadRoot .
+
+# 3-4. Toolbar and tab context menu
 tools/dump_toolbar.ps1                       # 45 slots, all ids resolved
+
+# 5. Command line: measured against every switch literal in winmain.cpp, not the
+# FLAG_ constants. See section 5.
+
+# 6. Keyboard shortcuts. Writes $env:TEMP\shortcuts.tsv only under -Quiet;
+# without it the file is stale from the last run and the numbers are yesterday's.
+tools/dump_shortcuts.ps1 -Quiet
+
+# 7. Plugin messages. Writes $env:TEMP\plugin_messages.tsv only under -Quiet.
+tools/dump_plugin_messages.ps1 -Quiet
+
+# 8. Status bar: 6 panels, read from Notepad_plus.cpp.
+
+# 9. Syntax. The dump takes the FIRST &Language popup: the .rc has two, and the
+# compact menu repeats every language under an alphabet group, so taking both
+# yields 196 rows for 98 languages.
+tools/dump_languages.ps1 -Quiet
+tools/verify_languages.ps1 -MacpadRoot .
+
+# Prose: every claim in every map note, grounded in code.
+tools/verify_prose.ps1 -MacpadRoot .
+
+# Gates and the installer.
+cargo test --workspace; cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+tools/package.ps1
 ```
+
+**Check the mtime of every dump's output before trusting it.** Three of the dumps
+write only under `-Quiet`, and a stale file reports a plausible number from
+before the change with nothing in the output saying so. That has cost me a
+measurement three times in this project.
