@@ -26,6 +26,8 @@ mod session;
 mod settings;
 mod split;
 mod textarea;
+mod toolbar;
+mod toolbarstrip;
 mod tray;
 mod wrap;
 

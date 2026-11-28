@@ -216,6 +216,16 @@ pub fn t(key: &str) -> String {
     slot().read().expect("i18n lock poisoned").tr(key)
 }
 
+/// Translate a key, returning `None` when it is not in the table. `t` falls back
+/// to the key itself, which is right for the UI and useless for a test: a table
+/// lookup that "succeeds" by echoing the key cannot tell a missing string from a
+/// present one.
+#[cfg(test)]
+pub fn try_t(key: &str) -> Option<String> {
+    let out = t(key);
+    if out == key { None } else { Some(out) }
+}
+
 /// Translate and substitute `{name}` placeholders.
 pub fn trf(key: &str, args: &[(&str, &str)]) -> String {
     slot().read().expect("i18n lock poisoned").trf(key, args)
@@ -1037,6 +1047,13 @@ const ENGLISH: &[(&str, &str)] = &[
     ("view.move_new_instance", "Move to New Instance"),
     ("view.load_new_instance", "Load in New Instance"),
     ("edit.begin_end_select", "Begin/End Select"),
+    ("prefs.toolbar_page", "Toolbar"),
+    ("prefs.toolbar_show", "Show the toolbar"),
+    ("prefs.toolbar_small", "Small icons"),
+    (
+        "prefs.toolbar_note",
+        "The toolbar fires the same commands as the menus.",
+    ),
     ("prefs.caret", "Caret and current line"),
     ("prefs.caret_width", "Caret width"),
     ("prefs.caret_blink", "Blink rate (ms, 0 = no blink)"),

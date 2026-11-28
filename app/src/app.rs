@@ -3212,6 +3212,21 @@ impl MacPadApp {
                                     .small(),
                             );
                         });
+                        ui.collapsing(i18n::t("prefs.toolbar_page"), |ui| {
+                            ui.checkbox(
+                                &mut self.settings.toolbar_visible,
+                                i18n::t("prefs.toolbar_show"),
+                            );
+                            ui.checkbox(
+                                &mut self.settings.toolbar_small_icons,
+                                i18n::t("prefs.toolbar_small"),
+                            );
+                            ui.label(
+                                egui::RichText::new(i18n::t("prefs.toolbar_note"))
+                                    .weak()
+                                    .small(),
+                            );
+                        });
                         ui.collapsing(i18n::t("prefs.plugins"), |ui| {
                             ui.checkbox(
                                 &mut self.settings.load_plugins,
@@ -9895,6 +9910,20 @@ impl eframe::App for MacPadApp {
                 .unwrap_or_default();
         }
         self.menu_bar(ctx, &mut cmds);
+        // Notepad++'s toolbar, below the menu bar and above the tabs. It fires the
+        // same commands the menus do, so there is no second dispatch to keep in
+        // step, and the button list is checked against upstream's own config file.
+        if self.settings.toolbar_visible && !self.distraction_free {
+            egui::TopBottomPanel::top("toolbar")
+                .frame(
+                    egui::Frame::new()
+                        .fill(ctx.style().visuals.panel_fill)
+                        .inner_margin(egui::Margin::symmetric(6, 3)),
+                )
+                .show(ctx, |ui| {
+                    crate::toolbarstrip::strip(ui, self.settings.toolbar_small_icons, &mut cmds);
+                });
+        }
         // Drain the typed text the editor collected this frame, so a macro
         // records what was typed, not just what was commanded.
         if self.recorder.recording {

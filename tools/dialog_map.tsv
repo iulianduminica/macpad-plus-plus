@@ -60,7 +60,7 @@ IDD_PREFERENCE_SUB_RECENTFILESHISTORY	impl	preferences_dialog	Recent files histo
 IDD_PREFERENCE_SUB_SEARCHENGINE	impl	search_engine_window	Search engine for "Search on Internet".
 IDD_PREFERENCE_SUB_SEARCHING	partial	preferences_dialog	Filling the Find field from the selection, its maximum length, and one result entry per matched line are settings the search code reads. The monospaced-font option, keeping the dialog open after a results-window search, and preferring on-disk content over open buffers are not.
 IDD_PREFERENCE_SUB_TABBAR	partial	preferences_dialog	The maximum tab label length, the coloured bar on the active tab, double-click to close and the pin-tab switch are settings the tab strip reads. Vertical and multi-line tabs are not.
-IDD_PREFERENCE_SUB_TOOLBAR	impl	preferences_dialog	Toolbar visibility and icon size.
+IDD_PREFERENCE_SUB_TOOLBAR	impl	preferences_dialog	The toolbar exists: 32 buttons in upstream's order with upstream's separators, firing the same commands the menus do, with show/hide and small-icon settings. The button list is checked against toolbarButtonsConf_example.xml by tools/dump_toolbar.ps1 and by toolbar::tests. Notepad++'s icon themes and colourisation are not implemented - the buttons are labelled, not drawn.
 IDD_RUN_DLG	impl	run_modal	Run.
 IDD_SHORTCUT_DLG	impl	keymap_window	Shortcut Mapper: application commands.
 IDD_SHORTCUTMAPPER_DLG	impl	keymap_window	Shortcut Mapper shell.

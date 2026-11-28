@@ -172,6 +172,9 @@ pub struct Settings {
     pub auto_insert_pairs: bool,
     /// Delimiter: characters treated as part of a word beyond letters and digits.
     pub word_character_list: String,
+    /// Toolbar: show the strip at all, and use the smaller button size.
+    pub toolbar_visible: bool,
+    pub toolbar_small_icons: bool,
     /// Delimiter: the pair Ctrl+double-click selects between.
     pub open_delimiter: String,
     pub close_delimiter: String,
@@ -239,6 +242,8 @@ impl Default for Settings {
             autocomplete_enter: true,
             auto_insert_pairs: false,
             word_character_list: String::new(),
+            toolbar_visible: true,
+            toolbar_small_icons: false,
             open_delimiter: String::new(),
             close_delimiter: String::new(),
         }
