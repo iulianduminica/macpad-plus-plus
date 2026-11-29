@@ -194,7 +194,7 @@ the extractor's limit is recorded in its own comment.
 | Source | `parity/upstream/Notepad_plus_msgs.h` — 118 `#define NPPM_` ids |
 | Extracted by | `tools/dump_plugin_messages.ps1` |
 | Table | `crates/plugins/src/messages.rs`, 5 tests |
-| Result | **118 ids: 108 answered · 10 open** |
+| Result | **118 ids: 114 answered · 4 open** |
 
 The join is against the `HANDLED` list in `messages.rs`, which is the list the
 crate's sweep test walks, asserting every entry returns an `Answer`. It used to
@@ -208,20 +208,58 @@ declared-only messages, all features MacPad++ already has behind a menu command;
 all six are answered now, including `NPPM_MODELESSDIALOG`, which the header says
 must not be ignored or a plugin's own dialog cannot use Tab or Ctrl-C.
 
-The 10 that stay open are open on purpose. Four are `_DEPRECATED` and refused
+The 4 that stay open are open on purpose. All four are `_DEPRECATED` and refused
 because answering them would mean inventing a shape:
 `NPPM_DESTROYSCINTILLAHANDLE_DEPRECATED` invites a plugin to free memory
 MacPad++ owns; `NPPM_ADDTOOLBARICON_DEPRECATED` takes an `HBITMAP` and a Windows
 toolbar struct; `NPPM_GETENABLETHEMETEXTUREFUNC_DEPRECATED` returns a function
 pointer into UxTheme; `NPPM_ALLOCATESUPPORTED_DEPRECATED` asks about a message
-that is itself gone. The other six are the docking manager: MacPad++ draws plugin
-panels with egui and has no child `HWND` to host a plugin's dialog window.
-`DockedWidgetData` is now vendored from upstream's `Docking.h` and its layout is
-pinned by a test — size, alignment and every field offset — so the limit is
-stated against a real struct. The test caught my arithmetic: I wrote 80 bytes,
-reasoning that the trailing `int` needs padding before the final pointer, and it
-does not, because the `dlg_id`/`u_mask` pair already fills a natural slot. The
-struct is 72.
+that is itself gone.
+
+**The six docking-manager messages are implemented.** The note on them read
+"needs the docking-module manager MacPad++ does not have", which described a
+feature not built and concluded from that that the messages could not be
+answered. What the messages ask for is narrower: a plugin's dockable panel is a
+real Win32 window the plugin creates, and Notepad++'s manager re-parents it,
+strips the frame a docked panel must not draw, and lays it out. MacPad++ is a
+native Windows program with a real `HWND` — the same one the plugin host already
+publishes in `NppData` — so the operation is available. `app/src/docking.rs`
+adopts the window, decodes the `DWS_DF_CONT_*` mask, shows and hides on
+`DMMSHOW`/`DMMHIDE`, re-lays out on `DMMUPDATEDISPINFO`, raises by name on
+`DMMVIEWOTHERTAB`, and answers `DMMGETPLUGINHWNDBYNAME` from the panels this host
+really adopted. The panels live in one tabbed column; clicking a tab raises that
+panel and hides the rest.
+
+Not reproduced, and said in the panel's caption in the user's language:
+drag-to-dock, floating, and splitters against the text. That is the docking
+manager's mouse UI, not part of any message a plugin can call.
+
+`DockedWidgetData` is vendored from upstream's `Docking.h` and its layout is
+pinned by a test — size, alignment and every field offset. The test caught my
+arithmetic: I wrote 80 bytes, reasoning that the trailing `int` needs padding
+before the final pointer, and it does not, because the `dlg_id`/`u_mask` pair
+already fills a natural slot. The struct is 72.
+
+Two defects the compiler caught while this was being written, both worth
+recording because they are the shape that ships silently:
+
+- The new match arms named `NPPM_DMMVIEWOTHERTAB` and
+  `NPPM_DMMGETPLUGINHWNDBYNAME`, which were never declared in `messages.rs`.
+  Rust read an unknown identifier in a match position as a **binding pattern**,
+  so each arm was a catch-all that swallowed every handler written after it —
+  74 arms, including the toolbar, status-bar and session handlers. Only
+  `unreachable pattern` and the vendored-header test said so.
+- `GetWindowLongW` returns `i32` and the `WS_*` constants are `u32`. Doing the
+  `& !` mask in `i32` flips the sign bit and clears every style the window has,
+  `WS_VISIBLE` among them: a panel that adopts cleanly and never appears. The
+  arithmetic is done in `u32` and cast at both ends.
+
+A registration with no name or no window is refused rather than adopted as an
+invisible leak, and registering the same window twice reuses the panel — one
+window, one tab. On shutdown every adopted window is re-parented back to the
+desktop, because a child whose parent dies is destroyed by the OS, and a plugin
+that then frees its dialog in `finalizePlugin` is freeing a window that is
+already gone.
 
 A plugin drives the editor by sending window messages to the main window. The
 handshake (`setInfoCallback` / `getInfoCallback`) is only the front door: a plugin
