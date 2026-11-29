@@ -2348,6 +2348,21 @@ mod tests {
         assert!(!d.is_modified());
     }
 
+    /// Give a file a modification time later than the one it has, so a test
+    /// that depends on the mtime does not depend on the clock.
+    fn bump_mtime(path: &std::path::Path, secs: u64) {
+        let f = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open to set the mtime");
+        let later = f
+            .metadata()
+            .and_then(|m| m.modified())
+            .expect("mtime to move")
+            + std::time::Duration::from_secs(secs);
+        f.set_modified(later).expect("set the mtime");
+    }
+
     #[test]
     fn an_edit_by_another_program_is_detected() {
         let dir = std::env::temp_dir().join(format!("macpad-watch-{}", std::process::id()));
@@ -2359,7 +2374,8 @@ mod tests {
         d.load(&path).expect("load v1");
         assert!(!d.changed_on_disk(), "a file we just read has not changed");
 
-        // Someone else writes it.
+        // Someone else writes it. The length differs, so the size check alone
+        // settles this one.
         std::fs::write(&path, "second version, longer\n").expect("write v2");
         assert!(d.changed_on_disk(), "a write by another program is noticed");
 
@@ -2367,11 +2383,19 @@ mod tests {
         d.load(&path).expect("load v2");
         assert!(!d.changed_on_disk(), "after a reload nothing is pending");
 
-        // An equal-length write: the size alone would miss it, the mtime does
-        // not. Skipped where the filesystem has no mtime to compare.
+        // An equal-length write: the size alone would miss it, so this is the
+        // case that rests on the mtime. The stamp is set by hand rather than
+        // left to the clock. On Windows the last-write time is taken from the
+        // system clock, whose granularity is around 15 ms, so two writes inside
+        // one tick get the same stamp and the comparison has nothing to see.
+        // That is not a defect in changed_on_disk: a file genuinely written
+        // twice in one tick is indistinguishable. It is a defect in a test that
+        // was measuring the clock's resolution, and it showed up as a failure
+        // on a CI runner while passing on a machine with a finer clock.
         let same = "x".repeat("second version, longer\n".len());
         std::fs::write(&path, &same).expect("write v3");
         if d.disk_mtime.is_some() {
+            bump_mtime(&path, 2);
             assert!(
                 d.changed_on_disk(),
                 "an equal-length write is still noticed"
