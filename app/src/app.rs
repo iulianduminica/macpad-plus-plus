@@ -96,8 +96,15 @@ pub struct MacPadApp {
     pub scintilla_doc: usize,
     /// True once the surface has been created (it needs the window).
     pub scintilla_done: bool,
-    /// The raw Win32 window handle, captured when the window is created.
-    #[cfg(windows)]
+    /// The raw window handle, captured when the window is created.
+    ///
+    /// It is a Win32 `HWND` in substance, and `None` on every other platform,
+    /// but the field exists everywhere. The docking manager reads it in a match
+    /// arm that is compiled on all platforms, and a field that only exists on
+    /// one target is a build break on the others: the macOS job found exactly
+    /// this, `no field raw_hwnd on type &mut MacPadApp`. The docking calls it
+    /// feeds are no-ops off Windows, so the honest shape is a field that is
+    /// always there and empty where there is no such thing.
     pub raw_hwnd: Option<*mut std::ffi::c_void>,
     /// Notepad++'s View > Summary...
     pub docs: Vec<Document>,
@@ -492,7 +499,6 @@ impl MacPadApp {
             scintilla_doc: usize::MAX,
             scintilla_done: false,
             docs: Vec::new(),
-            #[cfg(windows)]
             raw_hwnd,
             views: Vec::new(),
             show_char_range: false,
