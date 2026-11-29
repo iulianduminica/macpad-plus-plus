@@ -81,6 +81,10 @@ jobs:
         run: |
           $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
           $ver = $env:MACPAD_VERSION
+          # makensis does not create the directory it is told to write into: it
+          # prints "Can't open output file" and aborts. dist\smoke is not
+          # produced by the packaging step, so it has to exist first.
+          New-Item -ItemType Directory -Force -Path "$PWD\dist\smoke" | Out-Null
           & $nsis "/DMACPAD_VERSION=$ver-smoke" "/DMACPAD_EXE=$PWD\target\release\macpad.exe" `
               "/DMACPAD_ROOT=$PWD" "/DMACPAD_OUT=$PWD\dist\smoke" "/DMACPAD_PERUSER" "installer\macpad.nsi"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
@@ -224,7 +228,13 @@ jobs:
           # script now refuses to run without it, so this asserts the key made
           # it into the plist and the file into the bundle.
           test -f dist/MacPad.app/Contents/Resources/MacPad.icns
-          plutil -key CFBundleIconFile dist/MacPad.app/Contents/Info.plist
+          # The icon key has to be in the plist, not just the file in the
+          # bundle. `plutil -key` was the original spelling and the runner
+          # rejected it: "unrecognized option: -key". The bundle was fine; the
+          # check was the thing that did not work. -extract is the documented
+          # form and prints the value, so a missing key fails here for the
+          # right reason.
+          plutil -extract CFBundleIconFile raw dist/MacPad.app/Contents/Info.plist
           codesign --verify --deep --strict --verbose=2 dist/MacPad.app
       - name: Verify the dmg by mounting it
         run: |

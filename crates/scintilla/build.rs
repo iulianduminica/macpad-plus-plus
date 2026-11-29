@@ -188,7 +188,17 @@ fn main() {
             "/EHsc",
             "/std:c++17",
             "/O2",
-            "/MT",
+            // The dynamic CRT, to match what Rust links. This used to be /MT,
+            // the static CRT, and the 32-bit build said so out loud:
+            // `LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs`.
+            // That is not a cosmetic warning. /MT gives the C++ its own CRT,
+            // with its own heap, inside a process whose Rust side allocates
+            // through a different one. Lexilla's lexers allocate with C++ `new`
+            // and hand back objects the Rust side releases, so a /MT build has
+            // two heaps and a stream of pointers crossing between them. That is
+            // the shape of an intermittent access violation, and one has been
+            // seen in this crate's tests.
+            "/MD",
             "/DNDEBUG",
             "/DSCI_LEXER",
             "/D_SCRTL_SRC",
@@ -267,6 +277,27 @@ fn workspace_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// The MSVC subdirectory that matches the Rust target being built.
+///
+/// This script used to hard-code `Hostx64\x64` in three places. A
+/// `--target i686-pc-windows-msvc` build therefore compiled the C++ with the
+/// x64 compiler, archived x64 objects into `scintilla_all.lib`, and failed at
+/// link with `unresolved external symbol _lex_shim_style`. The leading
+/// underscore is the 32-bit decoration, and no x64 object spells a name that
+/// way, so the symbol genuinely was not in the library the linker was given.
+///
+/// The failure was loud, which is the good outcome. The same script has a
+/// quiet path that builds without the native surface at all, and that one is
+/// the hazard; this one at least said what was wrong.
+fn msvc_arch() -> &'static str {
+    match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        // MSVC spells the 32-bit target `x86` and the 64-bit ARM one `arm64`.
+        Ok("x86") => "x86",
+        Ok("aarch64") => "arm64",
+        _ => "x64",
+    }
+}
+
 /// The environment `cl.exe` needs: `INCLUDE`, `LIB`, and a `PATH` that reaches
 /// the compiler's own DLLs.
 ///
@@ -316,7 +347,7 @@ fn msvc_env(cl: &Path) -> (String, String, String) {
         }
         let l = sdk_root.join("Lib").join(v);
         for part in ["ucrt", "um"] {
-            libs.push(format!("{}", l.join(part).join("x64").display()));
+            libs.push(format!("{}", l.join(part).join(msvc_arch()).display()));
         }
     }
     let path = format!(
@@ -324,7 +355,7 @@ fn msvc_env(cl: &Path) -> (String, String, String) {
         cl.parent()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
-        vc_root.join("bin").join("Hostx64").join("x64").display(),
+        vc_root.join("bin").join("Hostx64").join(msvc_arch()).display(),
         std::env::var("PATH").unwrap_or_default()
     );
     // The build log has to show what was found: an empty INCLUDE is the whole
@@ -402,7 +433,7 @@ fn find_msvc() -> Option<PathBuf> {
     let cl = newest
         .join("bin")
         .join("Hostx64")
-        .join("x64")
+        .join(msvc_arch())
         .join("cl.exe");
     cl.is_file().then_some(cl)
 }
