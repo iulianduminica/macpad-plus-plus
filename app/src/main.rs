@@ -16,6 +16,7 @@ mod cli;
 mod cliphist;
 mod commands;
 mod contextmenu;
+mod docking;
 mod docmap;
 mod find;
 mod i18n;

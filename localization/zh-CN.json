@@ -377,6 +377,7 @@
     "help.forum": "用户论坛",
     "help.issues": "è",
     "lang.udl_collection": "用户定义语言集合",
+    "plugins.dock_note": "由插件打开的面板。不支持拖戽固定和浮动窗；点击标签可显示面板。",
     "find.title": "查找",
     "replace.title": "替换",
     "find.what": "查找内容：",

@@ -192,6 +192,8 @@ pub struct MacPadApp {
     pub plugin_dark_icons: Vec<String>,
     /// A `-pluginMessage=` string, delivered to the plugins once at startup.
     pub plugin_startup_message: String,
+    /// The panels plugins have docked, and the region they occupy.
+    pub docking: crate::docking::Docking,
     /// The plugin dialogs registered through `NPPM_MODELESSDIALOG`.
     pub modeless_dialogs: Vec<isize>,
     /// The plugin menu items a plugin has ticked through
@@ -380,6 +382,17 @@ fn recycle_file(_path: &std::path::Path) -> std::io::Result<()> {
     ))
 }
 
+impl Drop for MacPadApp {
+    fn drop(&mut self) {
+        // Hand every adopted plugin window back to the desktop. A child window
+        // whose parent dies is destroyed by the OS, and a plugin that then frees
+        // its own dialog in `finalizePlugin` is freeing a window that is already
+        // gone - which the user sees as a crash on exit, in a DLL they did not
+        // write. Notepad++'s own shutdown reparents first, for the same reason.
+        self.docking.detach_all();
+    }
+}
+
 impl MacPadApp {
     pub fn new(cc: &eframe::CreationContext<'_>, cli: crate::cli::Cli) -> Self {
         // The raw window handle, taken once. `CreationContext` is the only place
@@ -548,6 +561,7 @@ impl MacPadApp {
             print_variable_next: 0,
             plugin_dark_icons: Vec::new(),
             plugin_startup_message: String::new(),
+            docking: crate::docking::Docking::default(),
             modeless_dialogs: Vec::new(),
             checked_menu_items: std::collections::HashSet::new(),
             show_plugins_admin: false,
@@ -1754,6 +1768,14 @@ impl MacPadApp {
             active: self.active,
             view: 0,
             views: 1,
+            // The panels the host has adopted, so NPPM_DMMGETPLUGINHWNDBYNAME
+            // answers only about windows this program really took in.
+            docked: self
+                .docking
+                .panels()
+                .iter()
+                .map(|p| (p.name.clone(), p.module.clone(), p.hwnd))
+                .collect(),
             npp_dir: exe.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
             config_dir: Settings::config_dir(),
             lang_names: langs.iter().map(|l| l.name.clone()).collect(),
@@ -1982,6 +2004,34 @@ impl MacPadApp {
                 } else {
                     self.checked_menu_items.remove(&cmd);
                 }
+                ctx.request_repaint();
+            }
+            // The docking manager. The plugin's window is a real Win32 window;
+            // MacPad++ re-parents it into its own client area and lays it out
+            // in the reserved panel column the egui pass computes every frame.
+            E::DockRegister(addr) => {
+                // The struct lives in the plugin's memory. Reading it here, on
+                // the UI thread, is what the message's contract is: the plugin
+                // filled it in and is waiting for the host to take it.
+                let data = unsafe {
+                    std::ptr::read_unaligned(addr as *const macpad_plugins::DockedWidgetData)
+                };
+                let _ = self.docking.register(&data, self.raw_hwnd);
+                ctx.request_repaint();
+            }
+            E::DockShow(hwnd) => {
+                self.docking.show_hwnd(hwnd);
+                ctx.request_repaint();
+            }
+            E::DockHide(hwnd) => {
+                self.docking.hide_hwnd(hwnd);
+                ctx.request_repaint();
+            }
+            E::DockUpdate(hwnd) => {
+                self.docking.update_hwnd(hwnd);
+            }
+            E::DockView(name) => {
+                self.docking.view_by_name(&name);
                 ctx.request_repaint();
             }
             E::MsgToPlugin(name) => {
@@ -9285,6 +9335,80 @@ impl MacPadApp {
                 )
             })
             .collect();
+        // The panels plugins have docked. One column, tabbed: MacPad++ adopts
+        // the plugin's own window and lays it out in the rectangle this pass
+        // computes, so the panel appears where the tab says it is. Notepad++
+        // lets a user drag a panel to any edge and float it; that is the
+        // docking manager's mouse UI, not part of any message a plugin calls,
+        // and it is the one piece not reproduced.
+        if !self.docking.panels().is_empty() {
+            let tabs: Vec<(usize, String, bool)> = self
+                .docking
+                .panels()
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (i, p.name.clone(), p.visible))
+                .collect();
+            let mut chosen: Option<usize> = None;
+            egui::SidePanel::right("plugin_dock")
+                .default_width(280.0)
+                .min_width(120.0)
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        for (i, name, visible) in tabs.iter() {
+                            if ui.selectable_label(*visible, name).clicked() {
+                                chosen = Some(*i);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    // The tooltip the plugin supplied through DWS_ADDINFO, when
+                    // it set the bit. Notepad++ shows it on the tab.
+                    let add: Vec<String> = self
+                        .docking
+                        .visible_panels()
+                        .filter(|p| !p.add_info.is_empty())
+                        .map(|p| p.add_info.clone())
+                        .collect();
+                    for a in add {
+                        ui.label(a);
+                    }
+                    let note = i18n::t("plugins.dock_note");
+                    ui.label(egui::RichText::new(note).small().weak());
+                });
+            if let Some(i) = chosen {
+                // One panel visible at a time, the way Notepad++'s tab bar
+                // works: clicking a tab raises that panel and hides the rest.
+                let hwnds: Vec<(isize, bool)> = self
+                    .docking
+                    .panels()
+                    .iter()
+                    .enumerate()
+                    .map(|(j, p)| (p.hwnd, j == i))
+                    .collect();
+                for (h, on) in hwnds {
+                    if on {
+                        self.docking.show_hwnd(h);
+                    } else {
+                        self.docking.hide_hwnd(h);
+                    }
+                }
+            }
+            // The column's rectangle, in screen coordinates, is where the
+            // adopted windows go. Read after the panel is laid out.
+            let rect = ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("plugin_dock_rect")))
+                .unwrap_or(egui::Rect::NOTHING);
+            if rect.is_positive() {
+                let r = (
+                    rect.min.x as i32,
+                    rect.min.y as i32,
+                    rect.max.x as i32,
+                    rect.max.y as i32,
+                );
+                self.docking.set_region(r);
+            }
+        }
         egui::SidePanel::right("doc_list")
             .default_width(240.0)
             .min_width(160.0)

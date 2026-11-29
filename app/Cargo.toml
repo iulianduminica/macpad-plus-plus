@@ -58,4 +58,8 @@ winapi = { version = "0.3.9", features = [
     # alive, so a crash does not leave the editor unopenable.
     "processthreadsapi",
     "handleapi",
+    # The docking manager reparents a plugin's own dialog window into MacPad++'s
+    # client area: SetParent, ShowWindow, MoveWindow and the style bits that
+    # strip the caption a docked panel must not draw.
+    "winuser",
 ] }

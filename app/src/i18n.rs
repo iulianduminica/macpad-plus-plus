@@ -713,6 +713,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("help.forum", "User Forum"),
     ("help.issues", "Report a Bug / Issues"),
     ("lang.udl_collection", "User Defined Languages Collection"),
+    (
+        "plugins.dock_note",
+        "Panels opened by plugins. Drag-to-dock and floating are not supported; click a tab to raise a panel.",
+    ),
     // Find / Replace / Find in Files
     ("find.title", "Find"),
     ("replace.title", "Replace"),

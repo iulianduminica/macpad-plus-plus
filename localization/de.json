@@ -377,6 +377,7 @@
     "help.forum": "Benutzerforum",
     "help.issues": "Fehler melden",
     "lang.udl_collection": "Sammlung benutzerdefinierter Sprachen",
+    "plugins.dock_note": "Von Plugins geöffnete Panels. Docken per Drag-and-Drop und Schweben werden nicht unterstützt; klicken Sie auf einen Reiter, um ein Panel anzuzeigen.",
     "find.title": "Suchen",
     "replace.title": "Ersetzen",
     "find.what": "Suchen:",

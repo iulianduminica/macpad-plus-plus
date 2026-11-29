@@ -104,6 +104,10 @@ pub struct Snapshot {
     /// The highest indicator number the host can still hand out.
     pub indicators_left: u32,
     pub doc_list_ext_column: bool,
+    /// The panels the host has adopted, as (window name, module name, HWND).
+    /// `NPPM_DMMGETPLUGINHWNDBYNAME` answers from this, so the host reports
+    /// only panels it really adopted.
+    pub docked: Vec<(String, String, isize)>,
     pub doc_list_path_column: bool,
 }
 
@@ -114,6 +118,7 @@ impl Default for Snapshot {
             active: 0,
             view: 0,
             views: 1,
+            docked: Vec::new(),
             npp_dir: PathBuf::from("."),
             config_dir: PathBuf::from("."),
             lang_names: Vec::new(),
@@ -149,6 +154,21 @@ impl Default for Snapshot {
 }
 
 impl Snapshot {
+    /// The HWND of an adopted panel, by window name and module name. An empty
+    /// name means "don't care", which is what the header says a null argument
+    /// means.
+    pub fn dock_hwnd(&self, window: &str, module: &str) -> Option<isize> {
+        let w = window.to_ascii_lowercase();
+        let m = module.to_ascii_lowercase();
+        self.docked
+            .iter()
+            .find(|(n, d, _)| {
+                (w.is_empty() || n.to_ascii_lowercase() == w)
+                    && (m.is_empty() || d.to_ascii_lowercase() == m)
+            })
+            .map(|(_, _, h)| *h)
+    }
+
     /// The document the plugin is talking about: the active one.
     pub fn current(&self) -> Option<&DocInfo> {
         self.docs.get(self.active)
@@ -246,6 +266,18 @@ pub enum Effect {
     ModelessDialog(bool, isize),
     /// `NPPM_SETMENUITEMCHECK`: a plugin's menu item is ticked or unticked.
     MenuItemCheck(u32, bool),
+    // ---- The docking manager -------------------------------------------------
+    /// `NPPM_DMMREGASDCKDLG`: adopt the plugin's window. The address is the
+    /// `DockedWidgetData*` the plugin passed; the host reads the struct.
+    DockRegister(usize),
+    /// `NPPM_DMMSHOW`
+    DockShow(isize),
+    /// `NPPM_DMMHIDE`
+    DockHide(isize),
+    /// `NPPM_DMMUPDATEDISPINFO`
+    DockUpdate(isize),
+    /// `NPPM_DMMVIEWOTHERTAB`
+    DockView(String),
 }
 
 /// The result of answering one message.
@@ -696,6 +728,26 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
             }
             NPPM_SETMENUITEMCHECK => {
                 Some(Answer::with(TRUE, Effect::MenuItemCheck(w as u32, l != 0)))
+            }
+
+            // The docking manager. MacPad++ is a native Windows program with a
+            // real HWND, so it can adopt a plugin's dialog window the way
+            // Notepad++ does: re-parent it, strip the frame a docked panel must
+            // not draw, and lay it out in a reserved column. What it does not
+            // reproduce is the drag-to-dock UI, which is not part of any
+            // interface a plugin can call.
+            NPPM_DMMREGASDCKDLG => Some(Answer::with(TRUE, Effect::DockRegister(l))),
+            NPPM_DMMSHOW => Some(Answer::with(TRUE, Effect::DockShow(l as isize))),
+            NPPM_DMMHIDE => Some(Answer::with(TRUE, Effect::DockHide(l as isize))),
+            NPPM_DMMUPDATEDISPINFO => Some(Answer::with(TRUE, Effect::DockUpdate(l as isize))),
+            NPPM_DMMVIEWOTHERTAB => Some(Answer::with(TRUE, Effect::DockView(read_ansi(l)))),
+            NPPM_DMMGETPLUGINHWNDBYNAME => {
+                // (windowName, moduleName) -> HWND. The host answers from the
+                // panels it has adopted; a panel it never adopted cannot be
+                // found, and 0 is the truth rather than a guess.
+                let window = read_ansi(w);
+                let module = read_ansi(l);
+                Some(Answer::ok(snap.dock_hwnd(&window, &module).unwrap_or(0)))
             }
 
             // Chrome.
