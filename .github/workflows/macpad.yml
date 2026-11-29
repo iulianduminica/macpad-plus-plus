@@ -176,7 +176,12 @@ jobs:
           if-no-files-found: error
   macos:
     name: macOS app bundle and dmg
-    runs-on: macos-14
+    # macos-14 was retired by GitHub: a job that asks for it is refused before
+    # its first step and reported as cancelled, with the message "The
+    # configuration 'macos-14-arm64-us-default' is not supported". The label is
+    # not pinned to a version because GitHub migrates the -latest label and
+    # retires the numbered ones; a pinned label is a date of expiry.
+    runs-on: macos-latest
     needs: test
     steps:
       - uses: actions/checkout@v4

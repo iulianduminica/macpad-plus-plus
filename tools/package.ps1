@@ -31,9 +31,16 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Copy-Item $exe (Join-Path $stage "macpad.exe")
-foreach ($doc in @("README.md", "..\LICENSE")) {
+# The licence lives in the repository root, which is $root. It used to be read
+# from "..\LICENSE", outside the tree: on a developer's machine that picks up
+# whatever LICENSE sits beside the checkout, and every portable build produced
+# here shipped Notepad++'s licence with Notepad++'s copyright in it. The
+# Test-Path guard below made a missing file silent, so nothing said the licence
+# had not been copied. A document that is not found is now an error.
+foreach ($doc in @("README.md", "LICENSE")) {
     $src = Join-Path $root $doc
-    if (Test-Path $src) { Copy-Item $src (Join-Path $stage (Split-Path -Leaf $src)) }
+    if (-not (Test-Path $src)) { throw "$doc is not at $src; the package would ship without it" }
+    Copy-Item $src (Join-Path $stage (Split-Path -Leaf $src))
 }
 
 # UI dictionaries: the app looks for a `localization` folder next to the exe.

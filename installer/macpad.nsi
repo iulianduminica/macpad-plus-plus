@@ -72,7 +72,14 @@ Section "MacPad++ (required)"
   ; MACPAD_ROOT is the macpad folder; package.ps1 passes it as an absolute
   ; path so these resolve whatever the working directory is.
   File "${MACPAD_ROOT}\README.md"
-  File "${MACPAD_ROOT}\..\LICENSE"
+  ; The licence is in the repository root, which is MACPAD_ROOT. It used to be
+  ; written ${MACPAD_ROOT}\..\LICENSE, which reaches outside the tree: on a
+  ; developer's machine that finds whatever LICENSE sits beside the checkout,
+  ; and every installer built here shipped Notepad++'s licence file with
+  ; Notepad++'s copyright in it. In CI, where the repository is the root, the
+  ; path resolves to nothing and makensis fails. The failure was the useful
+  ; part: it exposed that the artifact had never contained this project's terms.
+  File "${MACPAD_ROOT}\LICENSE"
   ; UI dictionaries: the app looks for a `localization` folder next to the
   ; exe, so set it as the output path rather than relying on /r.
   SetOutPath "$INSTDIR\localization"

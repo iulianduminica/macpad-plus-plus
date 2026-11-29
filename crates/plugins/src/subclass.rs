@@ -41,6 +41,21 @@ use winapi::um::winuser::{CallWindowProcW, GWLP_WNDPROC, SetWindowLongPtrW, WNDP
 static ORIGINAL: AtomicIsize = AtomicIsize::new(0);
 /// True once the hook is in place, so it is installed exactly once.
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// The type `SetWindowLongPtrW` wants for its value argument.
+///
+/// On 64-bit Windows the API spells it `LONG_PTR`, which is pointer sized, so
+/// `isize` fits. On 32-bit Windows there is no `SetWindowLongPtrW` at all: the
+/// header is a macro onto `SetWindowLongW`, whose value parameter is a `LONG`,
+/// 32 bits. The value carried here is a window procedure address, which fits
+/// because a 32-bit address space is 32 bits wide.
+///
+/// The code passed an `isize` unconditionally and built on x86_64. The 32-bit
+/// CI job is what found it: three type errors, all in this file.
+#[cfg(target_pointer_width = "64")]
+type LongParam = isize;
+#[cfg(target_pointer_width = "32")]
+type LongParam = i32;
 /// The effects the plugins asked for, drained by the app.
 static EFFECTS: std::sync::Mutex<Vec<Effect>> = std::sync::Mutex::new(Vec::new());
 /// The state the getters read, replaced once per frame by the app.
@@ -87,18 +102,19 @@ pub unsafe fn install(hwnd: *mut c_void) {
         if hwnd.is_null() || INSTALLED.swap(true, Ordering::SeqCst) {
             return;
         }
-        // winapi spells the procedure pointer as a LONG_PTR (isize) and returns
-        // the one that was there. Zero means the call failed, so the hook is not
-        // in place and the next attempt is allowed to try again.
+        // The call returns the procedure that was there, and takes the one we
+        // want, both as the platform's pointer-sized long. Zero means the call
+        // failed, so the hook is not in place and the next attempt is allowed
+        // to try again.
         // A bare function item coerces to the Option-wrapped WNDPROC type only
         // through a pointer, so the cast goes via the raw function pointer.
         let proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT = wnd_proc;
-        let prev = SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, proc as usize as isize);
+        let prev = SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, proc as usize as LongParam);
         if prev == 0 {
             INSTALLED.store(false, Ordering::SeqCst);
             return;
         }
-        ORIGINAL.store(prev, Ordering::SeqCst);
+        ORIGINAL.store(prev as isize, Ordering::SeqCst);
     }
 }
 
@@ -115,7 +131,7 @@ pub unsafe fn uninstall(hwnd: *mut c_void) {
         if !hwnd.is_null() && INSTALLED.swap(false, Ordering::SeqCst) {
             let prev = ORIGINAL.swap(0, Ordering::SeqCst);
             if prev != 0 {
-                SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, prev);
+                SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, prev as LongParam);
             }
         }
     }
