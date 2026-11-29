@@ -46,6 +46,9 @@ pub struct Setup {
     progress: f32,
     status: String,
     detail: String,
+    /// True when the install registered MacPad++ as a text editor, so the
+    /// finish screen can offer the page where the user picks it.
+    offered_editor: bool,
     /// Set once, so a double click cannot start the install twice.
     started: bool,
     running: bool,
@@ -63,6 +66,7 @@ impl Setup {
             progress: 0.0,
             status: String::new(),
             detail: String::new(),
+            offered_editor: false,
             started: false,
             running: false,
         }
@@ -255,6 +259,16 @@ impl Setup {
                     .color(DIM),
             );
             ui.add_space(26.0);
+            // The welcome screen tells the user Setup opens the settings page
+            // when they tick the box. It did not, so the promise is kept here:
+            // the registration is written, and this is the one step Windows
+            // reserves for the user.
+            if self.mode == Mode::Install && self.offered_editor {
+                if Self::pill(ui, "Choose it in Windows Settings", 288.0) {
+                    install::open_default_apps_page();
+                }
+                ui.add_space(12.0);
+            }
             let label = if self.mode == Mode::Uninstall {
                 "Close"
             } else {
@@ -326,6 +340,7 @@ impl Setup {
             match res {
                 Ok(()) => {
                     self.detail = install::summary_text();
+                    self.offered_editor = self.default_editor;
                     self.stage = Stage::Done;
                 }
                 Err(e) => {

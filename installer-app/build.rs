@@ -14,6 +14,10 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=PROFILE");
+    // Without this, setting MACPAD_NO_ELEVATION does nothing: cargo reuses the
+    // binary it already linked, and the "invoker" build comes out still asking
+    // for the administrator. That is what happened the first time.
+    println!("cargo:rerun-if-env-changed=MACPAD_NO_ELEVATION");
 
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.contains("windows") && target.contains("msvc") {

@@ -479,6 +479,26 @@ pub fn relocate_if_standing_in_the_target() -> bool {
         .is_ok()
 }
 
+/// Open the Windows page where a default app is chosen.
+///
+/// The welcome screen tells the user Setup will do this when they tick the
+/// box, and it did not: the box only wrote the registration keys. A promise on
+/// a screen has to be kept by the code behind it, so either the text goes or
+/// the call appears. The call is the useful one, because a registered editor
+/// the user never selects is a registration that does nothing.
+///
+/// Windows 10 and 11 will not let a program set the default itself, so this is
+/// as far as an installer can go: it registers the app, opens the page, and the
+/// user picks.
+pub fn open_default_apps_page() {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer.exe")
+            .arg("ms-settings:defaultapps")
+            .spawn();
+    }
+}
+
 /// Open the installed editor, from the finish screen.
 pub fn launch_app() {
     let dir = install_dir();
