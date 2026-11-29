@@ -355,7 +355,11 @@ fn msvc_env(cl: &Path) -> (String, String, String) {
         cl.parent()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
-        vc_root.join("bin").join("Hostx64").join(msvc_arch()).display(),
+        vc_root
+            .join("bin")
+            .join("Hostx64")
+            .join(msvc_arch())
+            .display(),
         std::env::var("PATH").unwrap_or_default()
     );
     // The build log has to show what was found: an empty INCLUDE is the whole
