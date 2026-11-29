@@ -1,0 +1,470 @@
+//! MacPad++ setup.
+//!
+//! A custom installer, drawn by egui, in the same stack as the editor it
+//! installs. The reference has no title bar, no Next and Cancel row, and no
+//! wizard chrome: one navy field, a mark, a heading, two lines of grey, and a
+//! single purple pill. NSIS cannot produce that, because the caption and the
+//! button row belong to the dialog template and are not the script's to
+//! remove. So the window is ours.
+//!
+//! The install itself is in `install.rs`. This file is the window.
+
+mod install;
+mod palette;
+
+use eframe::CreationContext;
+use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
+
+use crate::palette::*;
+
+/// The logo, as raw RGBA. Decoding a PNG needs a decoder, and shipping one to
+/// read 160x160 pixels is a dependency for 100 KB of data. The generator writes
+/// this file next to the PNG.
+const LOGO: &[u8] = include_bytes!("../tools/artwork/logo.rgba");
+const LOGO_SIZE: [usize; 2] = [160, 160];
+
+#[derive(PartialEq, Clone, Copy)]
+pub enum Mode {
+    Install,
+    Uninstall,
+}
+
+#[derive(PartialEq, Clone, Copy)]
+pub enum Stage {
+    Welcome,
+    Installing,
+    Done,
+    Failed,
+}
+
+pub struct Setup {
+    mode: Mode,
+    stage: Stage,
+    logo: Option<egui::TextureHandle>,
+    /// The one question Setup asks: make MacPad++ the default text editor.
+    default_editor: bool,
+    progress: f32,
+    status: String,
+    detail: String,
+    /// Set once, so a double click cannot start the install twice.
+    started: bool,
+    running: bool,
+}
+
+impl Setup {
+    pub fn new(cc: &CreationContext<'_>, mode: Mode) -> Self {
+        let img = egui::ColorImage::from_rgba_unmultiplied(LOGO_SIZE, LOGO);
+        let logo = Some(cc.egui_ctx.load_texture("logo", img, Default::default()));
+        Self {
+            mode,
+            stage: Stage::Welcome,
+            logo,
+            default_editor: true,
+            progress: 0.0,
+            status: String::new(),
+            detail: String::new(),
+            started: false,
+            running: false,
+        }
+    }
+
+    /// The pill the reference is built around: a filled rounded rectangle,
+    /// white type centred in it, an arrow, and a colour that answers the
+    /// pointer.
+    ///
+    /// Painted by hand rather than built out of `egui::Button`, because a
+    /// Button takes its fill once, at construction, so a hover colour needs
+    /// the hover state before the widget exists. Allocating the rect first and
+    /// painting it after is what lets the fill depend on the pointer.
+    fn pill(ui: &mut egui::Ui, label: &str, width: f32) -> bool {
+        let size = Vec2::new(width, 44.0);
+        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+        let fill = if resp.hovered() { ACCENT_UP } else { ACCENT };
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(22), fill);
+
+        // The reference's label ends in an arrow. egui's bundled font has no
+        // glyph at U+2192, so the character drew as a hollow box. A path is
+        // font-independent and lands exactly where it is told to.
+        let galley = ui
+            .painter()
+            .layout_no_wrap(label.to_owned(), FontId::proportional(15.0), INK);
+        let gap = 13.0_f32;
+        let arrow = 15.0_f32;
+        let total = galley.size().x + gap + arrow;
+        let left = rect.center().x - total / 2.0;
+        let cy = rect.center().y;
+        ui.painter().galley(
+            Pos2::new(left, cy - galley.size().y / 2.0),
+            galley.clone(),
+            INK,
+        );
+        let ax = left + galley.size().x + gap;
+        let s = Stroke::new(1.6_f32, INK);
+        ui.painter()
+            .line_segment([Pos2::new(ax, cy), Pos2::new(ax + arrow, cy)], s);
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(ax + arrow - 5.0, cy - 4.5),
+                Pos2::new(ax + arrow, cy),
+                Pos2::new(ax + arrow - 5.0, cy + 4.5),
+            ],
+            Color32::TRANSPARENT,
+            Stroke::new(1.6_f32, INK),
+        ));
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+    }
+
+    fn text(ui: &mut egui::Ui, s: &str, size: f32, color: Color32) {
+        ui.label(
+            egui::RichText::new(s)
+                .font(FontId::proportional(size))
+                .color(color),
+        );
+    }
+
+    fn welcome(&mut self, ui: &mut egui::Ui) {
+        if self.mode == Mode::Uninstall {
+            self.uninstall_prompt(ui);
+            return;
+        }
+        ui.vertical_centered(|ui| {
+            ui.add_space(48.0);
+            if let Some(tex) = &self.logo {
+                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(104.0, 104.0)));
+            }
+            ui.add_space(16.0);
+            Self::text(ui, "MacPad++", 34.0, INK);
+            ui.add_space(12.0);
+            Self::text(ui, "Install MacPad++", 21.0, INK);
+            ui.add_space(10.0);
+            ui.label(
+                egui::RichText::new(
+                    "Setup puts MacPad++ in Program Files and lists it in\nAdd/Remove Programs. Nothing else on this machine is touched.",
+                )
+                .font(FontId::proportional(14.5))
+                .color(DIM),
+            );
+            ui.add_space(24.0);
+            ui.checkbox(&mut self.default_editor, "Use MacPad++ as my default text editor")
+                .on_hover_text(
+                    "Windows decides which editor opens a file.\n\
+                     Setup registers MacPad++ as an available one\n\
+                     and opens the settings page for you.",
+                );
+            ui.add_space(20.0);
+            if Self::pill(ui, "Begin Installation", 236.0) {
+                self.begin();
+            }
+        });
+    }
+
+    /// The uninstaller's prompt. Same window, same type, one different verb:
+    /// a user who opens `uninstall.exe` from Program Files, or from
+    /// Add/Remove Programs, should not have to learn a second interface.
+    fn uninstall_prompt(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(64.0);
+            if let Some(tex) = &self.logo {
+                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(88.0, 88.0)));
+            }
+            ui.add_space(20.0);
+            Self::text(ui, "Uninstall MacPad++", 26.0, INK);
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new(
+                    "This removes the program and its entry in\n\
+                     Add/Remove Programs. Your settings are left alone.",
+                )
+                .font(FontId::proportional(14.5))
+                .color(DIM),
+            );
+            ui.add_space(28.0);
+            if Self::pill(ui, "Uninstall", 200.0) {
+                self.begin();
+            }
+        });
+    }
+
+    fn installing(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(84.0);
+            Self::text(
+                ui,
+                if self.mode == Mode::Uninstall {
+                    "Uninstalling MacPad++"
+                } else {
+                    "Installing MacPad++"
+                },
+                24.0,
+                INK,
+            );
+            ui.add_space(36.0);
+
+            let w = 360.0;
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 8.0), egui::Sense::hover());
+            let r = Rect::from_center_size(rect.center(), Vec2::new(w, 8.0));
+            ui.painter()
+                .rect_filled(r, egui::CornerRadius::same(4), ACCENT_DOWN);
+            let frac = self.progress.clamp(0.0, 1.0);
+            if frac > 0.0 {
+                let fill = Rect::from_min_size(r.min, Vec2::new((r.width() * frac).max(8.0), 8.0));
+                ui.painter()
+                    .rect_filled(fill, egui::CornerRadius::same(4), ACCENT);
+            }
+
+            ui.add_space(18.0);
+            Self::text(
+                ui,
+                &format!("{}%", (frac * 100.0).round() as i32),
+                19.0,
+                INK,
+            );
+            ui.add_space(6.0);
+            Self::text(
+                ui,
+                if self.status.is_empty() {
+                    "Starting"
+                } else {
+                    &self.status
+                },
+                14.0,
+                DIM,
+            );
+        });
+    }
+
+    fn done(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(84.0);
+            Self::text(
+                ui,
+                if self.mode == Mode::Uninstall {
+                    "MacPad++ is removed"
+                } else {
+                    "MacPad++ is installed"
+                },
+                24.0,
+                INK,
+            );
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new(&self.detail)
+                    .font(FontId::proportional(14.0))
+                    .color(DIM),
+            );
+            ui.add_space(26.0);
+            let label = if self.mode == Mode::Uninstall {
+                "Close"
+            } else {
+                "Run MacPad++"
+            };
+            if Self::pill(ui, label, 200.0) {
+                if self.mode == Mode::Install {
+                    install::launch_app();
+                }
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+
+    fn failed(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(84.0);
+            Self::text(
+                ui,
+                if self.mode == Mode::Uninstall {
+                    "Uninstall stopped"
+                } else {
+                    "Setup stopped"
+                },
+                24.0,
+                INK,
+            );
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new(&self.detail)
+                    .font(FontId::proportional(14.0))
+                    .color(DIM),
+            );
+            ui.add_space(26.0);
+            if Self::pill(ui, "Try again", 200.0) {
+                self.stage = Stage::Welcome;
+                self.started = false;
+                self.progress = 0.0;
+            }
+        });
+    }
+
+    fn begin(&mut self) {
+        if self.started {
+            return;
+        }
+        self.started = true;
+        self.running = true;
+        self.stage = Stage::Installing;
+        self.progress = 0.0;
+        self.status = "Preparing".to_owned();
+        if self.mode == Mode::Uninstall {
+            install::start_uninstall();
+        } else {
+            install::start(self.default_editor);
+        }
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        if !self.running {
+            return;
+        }
+        if let Some(p) = install::take_progress() {
+            self.progress = p.fraction;
+            self.status = p.status;
+        }
+        if let Some(res) = install::take_result() {
+            self.running = false;
+            match res {
+                Ok(()) => {
+                    self.detail = install::summary_text();
+                    self.stage = Stage::Done;
+                }
+                Err(e) => {
+                    if install::is_handoff(&e) {
+                        // A copy of this program is doing the work. Say
+                        // nothing about the result and get out of the way.
+                        ui_close(ctx);
+                        return;
+                    }
+                    self.detail = e;
+                    self.stage = Stage::Failed;
+                }
+            }
+        }
+    }
+
+    /// The caption strip: a close box, and a drag handle for a window that has
+    /// no caption to grab.
+    fn chrome(&self, ctx: &egui::Context) {
+        let screen = ctx.input(|i| i.screen_rect());
+        let box_rect = Rect::from_min_size(
+            Pos2::new(screen.right() - 46.0, 14.0),
+            Vec2::new(30.0, 30.0),
+        );
+
+        egui::Area::new(egui::Id::new("caption"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                let close = ui.put(box_rect, egui::Button::new("").fill(Color32::TRANSPARENT));
+                let p = ui.painter();
+                if close.hovered() {
+                    p.rect_filled(box_rect, egui::CornerRadius::same(6), ACCENT_DOWN);
+                }
+                let pad = 9.0_f32;
+                let stroke = Stroke::new(1.4_f32, if close.hovered() { INK } else { MUTED });
+                p.line_segment(
+                    [
+                        Pos2::new(box_rect.left() + pad, box_rect.top() + pad),
+                        Pos2::new(box_rect.right() - pad, box_rect.bottom() - pad),
+                    ],
+                    stroke,
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(box_rect.right() - pad, box_rect.top() + pad),
+                        Pos2::new(box_rect.left() + pad, box_rect.bottom() - pad),
+                    ],
+                    stroke,
+                );
+                if close.clicked() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+
+        // Drag from the strip, the way a caption would be dragged. The close
+        // box is excluded, or clicking it would start a drag.
+        let over_strip = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .hover_pos()
+                    .is_some_and(|p| p.y < screen.min.y + 52.0 && !box_rect.contains(p))
+        });
+        if over_strip {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+    }
+}
+
+fn ui_close(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+}
+
+impl eframe::App for Setup {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll(ctx);
+        if self.running {
+            // The install runs on its own thread, so the window has to repaint
+            // to see it. 60 ms is smooth for a bar and costs nothing.
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        }
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(BG))
+            .show(ctx, |ui| match self.stage {
+                Stage::Welcome => self.welcome(ui),
+                Stage::Installing => self.installing(ui),
+                Stage::Done => self.done(ui),
+                Stage::Failed => self.failed(ui),
+            });
+
+        self.chrome(ctx);
+    }
+}
+
+fn main() -> eframe::Result {
+    // `--uninstall` runs the same binary as the uninstaller. The install folder
+    // gets a copy of this exe under that name, and Add/Remove Programs points at
+    // it, so there is one program that knows how to put files down and take
+    // them away.
+    // Previous uninstalls cannot clean up after themselves, so this one does.
+    install::sweep_temp_copies();
+
+    let args: Vec<String> = std::env::args().collect();
+    let uninstall = args.iter().any(|a| a == "--uninstall");
+    let mode = if uninstall {
+        Mode::Uninstall
+    } else {
+        Mode::Install
+    };
+
+    // The copy %TEMP% launched is the second half of an uninstall the user
+    // already confirmed. It asks nothing and shows nothing: it removes the
+    // folder, deletes the original uninstall.exe, deletes itself, and exits.
+    if args.iter().any(|a| a == "--from-temp") {
+        install::run_headless();
+        return Ok(());
+    }
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size(WINDOW)
+            .with_title(if uninstall {
+                "MacPad++ uninstall"
+            } else {
+                "MacPad++ setup"
+            })
+            .with_decorations(false)
+            .with_resizable(false),
+        renderer: eframe::Renderer::Glow,
+        ..Default::default()
+    };
+    eframe::run_native(
+        if uninstall {
+            "MacPad++ uninstall"
+        } else {
+            "MacPad++ setup"
+        },
+        options,
+        Box::new(move |cc| Ok(Box::new(Setup::new(cc, mode)))),
+    )
+}

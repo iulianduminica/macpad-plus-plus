@@ -1,0 +1,490 @@
+//! What Setup does: put files down, register the program, and be able to take
+//! it all away again.
+//!
+//! The work runs on a worker thread. The window is a GUI thread and must keep
+//! drawing; an install that blocks it freezes the bar at 0% for the whole
+//! duration, which is the worst progress report there is.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+#[cfg(windows)]
+mod registry;
+
+/// One progress report from the worker.
+pub struct Progress {
+    pub fraction: f32,
+    pub status: String,
+}
+
+static DONE: AtomicUsize = AtomicUsize::new(0);
+static TOTAL: AtomicUsize = AtomicUsize::new(1);
+static RUNNING: AtomicBool = AtomicBool::new(false);
+static WANT_DEFAULT: AtomicBool = AtomicBool::new(false);
+static STATUS: OnceLock<Mutex<String>> = OnceLock::new();
+static RESULT: OnceLock<Mutex<Option<Result<(), String>>>> = OnceLock::new();
+static INSTALLED_INTO: OnceLock<Mutex<String>> = OnceLock::new();
+static SUMMARY: OnceLock<Mutex<String>> = OnceLock::new();
+
+fn status() -> &'static Mutex<String> {
+    STATUS.get_or_init(|| Mutex::new(String::new()))
+}
+
+fn result() -> &'static Mutex<Option<Result<(), String>>> {
+    RESULT.get_or_init(|| Mutex::new(None))
+}
+
+fn installed_into() -> &'static Mutex<String> {
+    INSTALLED_INTO.get_or_init(|| Mutex::new(String::new()))
+}
+
+fn set_status(s: &str) {
+    if let Ok(mut g) = status().lock() {
+        *g = s.to_owned();
+    }
+}
+
+fn bump() {
+    DONE.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Start the install. `want_default` is the answer to the one question the
+/// window asks.
+pub fn start(want_default: bool) {
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    WANT_DEFAULT.store(want_default, Ordering::SeqCst);
+    DONE.store(0, Ordering::Relaxed);
+    if let Ok(mut g) = result().lock() {
+        *g = None;
+    }
+    std::thread::spawn(|| {
+        let out = run();
+        if let Ok(mut g) = result().lock() {
+            *g = Some(out);
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
+pub fn take_progress() -> Option<Progress> {
+    let done = DONE.load(Ordering::Relaxed);
+    let total = TOTAL.load(Ordering::Relaxed).max(1);
+    let g = status().lock().ok()?;
+    Some(Progress {
+        fraction: done as f32 / total as f32,
+        status: g.clone(),
+    })
+}
+
+pub fn take_result() -> Option<Result<(), String>> {
+    let mut g = result().lock().ok()?;
+    g.take()
+}
+
+/// The sentinel the window looks for to learn that a copy took over. It is
+/// not an error; it is the absence of an outcome to report.
+pub const HANDED_OFF: &str = "__handed_off__";
+
+pub fn is_handoff(e: &str) -> bool {
+    e == HANDED_OFF
+}
+
+pub fn install_dir() -> String {
+    installed_into()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+fn set_install_dir(p: &Path) {
+    if let Ok(mut g) = installed_into().lock() {
+        *g = p.display().to_string();
+    }
+}
+
+fn summary() -> &'static Mutex<String> {
+    SUMMARY.get_or_init(|| Mutex::new(String::new()))
+}
+
+/// What the install actually did, in the words the finish screen prints.
+///
+/// The first draft of that screen said "Add/Remove Programs lists it"
+/// unconditionally. On a run where the registry writes were skipped, that was
+/// a claim about a thing that had not happened. The finish screen now repeats
+/// the list of what was done, built from the same flags the install sets.
+fn set_summary(s: &str) {
+    if let Ok(mut g) = summary().lock() {
+        *g = s.to_owned();
+    }
+}
+
+pub fn summary_text() -> String {
+    summary().lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// Where the files come from. During development this is a `payload` folder
+/// beside the setup exe. The packaging step embeds the same tree in the binary,
+/// and this is the only place that knows which of the two it is.
+fn payload() -> PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    exe.parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default()
+        .join("payload")
+}
+
+/// The install folder: Program Files.
+///
+/// `MACPAD_INSTALL_DIR` overrides it, and that is not a convenience for
+/// developers. Installing into Program Files needs elevation, and an automated
+/// check cannot answer a UAC prompt, so without an override the install path is
+/// the one part of Setup no CI job can exercise. The variable is read only when
+/// it is set, and the default is untouched.
+fn default_dir() -> PathBuf {
+    if let Ok(d) = std::env::var("MACPAD_INSTALL_DIR") {
+        if !d.is_empty() {
+            return PathBuf::from(d);
+        }
+    }
+    let pf = std::env::var("ProgramFiles")
+        .or_else(|_| std::env::var("ProgramW6432"))
+        .unwrap_or_else(|_| r"C:\Program Files".to_owned());
+    PathBuf::from(pf).join("MacPad++")
+}
+
+/// `MACPAD_SKIP_REGISTRY` leaves the HKLM writes alone, for the same reason:
+/// a non-elevated process cannot write them, and a check that skips the whole
+/// install proves nothing about the file layout, the uninstaller, or the bar.
+/// With this set, the check covers everything except the two registry keys.
+fn skip_registry() -> bool {
+    std::env::var("MACPAD_SKIP_REGISTRY").is_ok_and(|v| v == "1")
+}
+
+fn run() -> Result<(), String> {
+    let src = payload();
+    if !src.is_dir() {
+        return Err(format!(
+            "Setup found no payload next to itself.\nExpected a folder at {}",
+            src.display()
+        ));
+    }
+    let dst = default_dir();
+
+    // Count the work before doing it, so the bar measures files and not hope.
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    collect(&src, &mut files, &mut dirs).map_err(|e| format!("reading the payload: {e}"))?;
+    // +4: the folder, the uninstaller, the registration, and the offer.
+    TOTAL.store(files.len() + dirs.len() + 4, Ordering::Relaxed);
+
+    set_status("Creating the folder");
+    std::fs::create_dir_all(&dst).map_err(|e| {
+        format!(
+            "cannot write to {}\n{e}\n\nInstalling into Program Files needs administrator \
+             rights. Right-click Setup and choose Run as administrator.",
+            dst.display()
+        )
+    })?;
+    bump();
+
+    set_status("Copying the editor");
+    for d in &dirs {
+        let rel = d.strip_prefix(&src).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dst.join(rel)).map_err(|e| e.to_string())?;
+        bump();
+    }
+    for f in &files {
+        let rel = f.strip_prefix(&src).map_err(|e| e.to_string())?;
+        let to = dst.join(rel);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(f, &to).map_err(|e| format!("writing {}\n{e}", rel.display()))?;
+        bump();
+    }
+
+    set_status("Writing the uninstaller");
+    // The uninstaller is this same program, told to remove things. One binary
+    // knows how to lay the files out and how to take them away, so the two
+    // cannot drift apart.
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    std::fs::copy(&me, dst.join("uninstall.exe")).map_err(|e| e.to_string())?;
+    bump();
+
+    set_status("Registering it");
+    let kb = dir_size(&dst) / 1024;
+    let mut listed = false;
+    #[cfg(windows)]
+    if !skip_registry() {
+        registry::add_remove_entry(&dst, kb)?;
+        listed = true;
+    }
+    bump();
+
+    let mut offered = false;
+    if WANT_DEFAULT.load(Ordering::SeqCst) {
+        set_status("Offering it to Windows");
+        #[cfg(windows)]
+        if !skip_registry() {
+            registry::register_text_editor(&dst)?;
+            offered = true;
+        }
+    }
+    bump();
+
+    let mut lines = vec![format!(
+        "{} files in {}, and uninstall.exe with them.",
+        files.len(),
+        dst.display()
+    )];
+    if listed {
+        lines.push("It is listed in Add/Remove Programs.".to_owned());
+    }
+    if offered {
+        lines.push("Windows now offers it as a text editor, in Settings.".to_owned());
+    }
+    set_summary(&lines.join("\n"));
+
+    set_status("Done");
+    set_install_dir(&dst);
+    Ok(())
+}
+
+/// Delete a tree, file by file, so one locked file leaves the rest removed
+/// and the reason on screen, rather than a single failure that removes
+/// nothing.
+fn remove_tree(dir: &Path) -> Result<(), String> {
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let p = entry.map_err(|e| e.to_string())?.path();
+        if p.is_dir() {
+            remove_tree(&p)?;
+        } else {
+            std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+    }
+    std::fs::remove_dir(dir).map_err(|e| e.to_string())
+}
+
+fn collect(dir: &Path, files: &mut Vec<PathBuf>, dirs: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let p = entry?.path();
+        if p.is_dir() {
+            dirs.push(p.clone());
+            collect(&p, files, dirs)?;
+        } else {
+            files.push(p);
+        }
+    }
+    Ok(())
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    let mut n = 0u64;
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                n += dir_size(&p);
+            } else if let Ok(m) = e.metadata() {
+                n += m.len();
+            }
+        }
+    }
+    n
+}
+
+/// Remove the install. The uninstaller is this same binary, so the code that
+/// lays the files out is the code that takes them back.
+///
+/// The folder comes from the registry when Setup wrote it, and from the exe's
+/// own location when the user ran `uninstall.exe` out of the install folder.
+/// The second matters: Add/Remove Programs launches the uninstaller with an
+/// unspecified working directory, and a user who moved the folder needs told
+/// where it looked, not silently pointed at Program Files.
+pub fn start_uninstall() {
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    DONE.store(0, Ordering::Relaxed);
+    TOTAL.store(3, Ordering::Relaxed);
+    if let Ok(mut g) = result().lock() {
+        *g = None;
+    }
+    if relocate_if_standing_in_the_target() {
+        // The copy in %TEMP% has taken the job. Reporting Ok here would put
+        // "MacPad++ is removed" on the screen before a single file is gone,
+        // which is the kind of claim that makes a progress bar worthless.
+        // HANDED_OFF is its own state: the window closes, and nothing is
+        // asserted about the outcome.
+        RUNNING.store(false, Ordering::SeqCst);
+        if let Ok(mut g) = result().lock() {
+            *g = Some(Err(HANDED_OFF.to_owned()));
+        }
+        return;
+    }
+    std::thread::spawn(|| {
+        let out = remove_all();
+        if let Ok(mut g) = result().lock() {
+            *g = Some(out);
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
+fn remove_all() -> Result<(), String> {
+    let dir = installed_dir();
+    if !dir.is_dir() {
+        return Err(format!(
+            "MacPad++ is not at {}\nNothing was removed.",
+            dir.display()
+        ));
+    }
+    set_status("Closing the books");
+    // The editor holds its own exe open. Deleting around a running process
+    // leaves a folder that cannot be removed and a registry entry pointing at
+    // files that are half gone, so say so and stop.
+    let exe = dir.join("macpad.exe");
+    if std::fs::remove_file(&exe).is_err() && exe.exists() {
+        return Err(
+            "MacPad++ is still running. Close it and run the uninstaller again.".to_owned(),
+        );
+    }
+    bump();
+
+    set_status("Removing the files");
+    // The original uninstall.exe is the process that handed this job over, and
+    // it may still be shutting down while the copy works. Its image is the one
+    // file in the folder that cannot be deleted while it is running, so the
+    // removal retries a few times before it gives up. A single attempt loses
+    // that race every time.
+    let mut last = String::new();
+    for attempt in 0..12 {
+        match remove_tree(&dir) {
+            Ok(()) => {
+                last.clear();
+                break;
+            }
+            Err(e) => {
+                last = e;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+        let _ = attempt;
+    }
+    if !last.is_empty() {
+        return Err(format!("cannot remove {}\n{last}", dir.display()));
+    }
+    bump();
+
+    set_status("Removing the entry");
+    #[cfg(windows)]
+    registry::unregister();
+    bump();
+
+    // Settings live in %APPDATA%\MacPad++ and are left alone, as Notepad++
+    // does: a user who reinstalls expects their tabs, sessions and shortcuts
+    // back. Deleting them is not this program's call to make.
+    set_summary(&format!(
+        "{} is gone, and so is its entry in Add/Remove Programs.\n         Your settings in %APPDATA%\\MacPad++ were left where they are.",
+        dir.display()
+    ));
+    Ok(())
+}
+
+/// Where the installed copy lives.
+fn installed_dir() -> PathBuf {
+    // The temp copy is told the answer directly, because by then it is no
+    // longer standing in the folder.
+    if let Some(arg) = std::env::args().find(|a| a.starts_with("--target=")) {
+        return PathBuf::from(arg.trim_start_matches("--target=").to_owned());
+    }
+    let me = std::env::current_exe().unwrap_or_default();
+    let own = me.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    // Run as uninstall.exe from the install folder: the answer is the folder
+    // the exe is standing in.
+    if own.join("macpad.exe").is_file() {
+        return own;
+    }
+    if let Ok(d) = std::env::var("MACPAD_INSTALL_DIR") {
+        if !d.is_empty() {
+            return PathBuf::from(d);
+        }
+    }
+    default_dir()
+}
+
+/// Remove the uninstaller copies previous runs left in %TEMP%.
+///
+/// A running image cannot delete itself on Windows: the file is open, and
+/// `remove_file` fails. The copies therefore outlive their job, and this is
+/// what cleans them up. Anything still running is skipped, not forced.
+pub fn sweep_temp_copies() {
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with("MacPad-uninstall-") && name.ends_with(".exe") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// The second half of an uninstall, with no window: the user already said yes.
+pub fn run_headless() {
+    TOTAL.store(3, Ordering::Relaxed);
+    let _ = remove_all();
+    // The copy in %TEMP% is the last thing left, and it is not in the folder.
+    if let Ok(me) = std::env::current_exe() {
+        let _ = std::fs::remove_file(&me);
+    }
+}
+
+/// A process cannot delete its own image on Windows. The uninstaller is
+/// normally `uninstall.exe`, standing in the folder it is asked to remove, so
+/// it copies itself to %TEMP%, relaunches that copy with the folder named on
+/// the command line, and exits. The copy in %TEMP% is free to delete the
+/// original, and removes itself on the way out.
+///
+/// Returns true when this process's job is done: the copy took over.
+pub fn relocate_if_standing_in_the_target() -> bool {
+    let me = match std::env::current_exe() {
+        Ok(m) => m,
+        Err(_) => return false,
+    };
+    let dir = installed_dir();
+    if me.parent().map(|p| p != dir).unwrap_or(true) {
+        return false;
+    }
+    if std::env::args().any(|a| a == "--from-temp") {
+        // Already the copy. Delete the original now, and carry on.
+        let _ = std::fs::remove_file(&me);
+        return false;
+    }
+    let name = format!("MacPad-uninstall-{}.exe", std::process::id());
+    let tmp = std::env::temp_dir().join(name);
+    if std::fs::copy(&me, &tmp).is_err() {
+        // No copy, no relocation. Carry on in place: everything except the
+        // uninstaller itself gets removed, and the caller reports the residue.
+        return false;
+    }
+    std::process::Command::new(&tmp)
+        .arg("--uninstall")
+        .arg("--from-temp")
+        .arg(format!("--target={}", dir.display()))
+        .spawn()
+        .is_ok()
+}
+
+/// Open the installed editor, from the finish screen.
+pub fn launch_app() {
+    let dir = install_dir();
+    if dir.is_empty() {
+        return;
+    }
+    let exe = Path::new(&dir).join("macpad.exe");
+    let _ = std::process::Command::new(&exe).spawn();
+}

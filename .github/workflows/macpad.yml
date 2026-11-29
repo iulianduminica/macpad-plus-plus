@@ -144,7 +144,11 @@ jobs:
           } else {
             "the installed exe opened a window and stayed running"
           }
-          Stop-Process -Id $app.Id -Force
+          # The checks above passed. This line was the failure: it ran
+          # unconditionally, and on the runner the process had already exited,
+          # so Stop-Process could not find it. A cleanup step that assumes the
+          # thing it is cleaning up is alive turns a green run red.
+          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
           $u = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed: $($u.ExitCode)" }
           Start-Sleep -Seconds 2

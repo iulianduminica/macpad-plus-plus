@@ -2159,6 +2159,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "macpad-installer"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "epaint",
+ "winapi",
+]
+
+[[package]]
 name = "macpad-plugins"
 version = "0.1.0"
 dependencies = [

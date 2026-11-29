@@ -1,0 +1,40 @@
+[package]
+name = "macpad-installer"
+description = "MacPad++ setup: the Windows installer and uninstaller"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "MacPad-Setup"
+path = "src/main.rs"
+
+[dependencies]
+# The same UI stack as the editor. That is the point: the installer is drawn by
+# the codebase it installs, so the type, the colours and the shapes match the
+# app, and nothing about the window is the operating system's to decide.
+eframe = { version = "0.32.3", default-features = false, features = [
+    "default_fonts",
+    "glow",
+] }
+egui = "0.32.3"
+epaint = "0.32.3"
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3.9", features = [
+    "winbase",
+    "windef",
+    "minwindef",
+    "winnt",
+    "winuser",
+    "shellapi",
+    # The registry keys Add/Remove Programs reads, and the 64-bit view flag.
+    "winreg",
+    "minwinbase",
+    # The Start Menu and desktop shortcuts are shell COM objects.
+    "combaseapi",
+    "objbase",
+    "shobjidl",
+] }

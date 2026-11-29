@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <!--
+    This fragment carries no trustInfo. The elevation level is set by
+    /MANIFESTUAC in build.rs, because rustc supplies its own fragment asking
+    for asInvoker and a second fragment that also names the level is not an
+    override: link.exe merges them, sees two values for one attribute, and
+    fails with c1010001 / LNK1327.
+
+    What is left here is the part rustc does not supply: per-monitor v2 DPI
+    awareness. The window is borderless and laid out in points, so on a 4K
+    panel at 150% scaling a non-aware process is bitmap-stretched by the
+    compositor and the type is soft.
+  -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+    </windowsSettings>
+  </application>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 and 11. -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>
