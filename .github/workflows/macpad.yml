@@ -102,9 +102,20 @@ jobs:
           $bmp = $ico.ToBitmap()
           if ($bmp.Width -lt 32) { throw "the exe icon is only $($bmp.Width)px wide" }
           $bmp.Dispose()
-          $app = Start-Process (Join-Path $dir 'macpad.exe') -PassThru
+          # The app is a GUI. On a runner there is no GPU, so this is the first
+          # place a window has ever been created on a machine with no 3D
+          # adapter, and it is a check worth having. It failed: the process was
+          # gone within six seconds. "Did not stay running" says nothing about
+          # why, so the process is started with its streams captured and the
+          # exit code and output are printed on failure. Diagnose from data.
+          $app = Start-Process (Join-Path $dir 'macpad.exe') -PassThru `
+              -RedirectStandardOutput "$dir\out.txt" -RedirectStandardError "$dir\err.txt"
           Start-Sleep -Seconds 6
-          if ($app.HasExited) { throw "the installed exe did not stay running" }
+          if ($app.HasExited) {
+            $app.Refresh()
+            Get-Content "$dir\out.txt", "$dir\err.txt" -ErrorAction SilentlyContinue | ForEach-Object { "  app: $_" }
+            throw "the installed exe exited with code $($app.ExitCode) after 6s"
+          }
           Stop-Process -Id $app.Id -Force
           $u = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "silent uninstall failed: $($u.ExitCode)" }
