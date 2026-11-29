@@ -92,10 +92,11 @@ impl Setup {
     /// Button takes its fill once, at construction, so a hover colour needs
     /// the hover state before the widget exists. Allocating the rect first and
     /// painting it after is what lets the fill depend on the pointer.
-    fn pill(ui: &mut egui::Ui, label: &str, width: f32) -> bool {
+    fn pill(ui: &mut egui::Ui, label: &str, width: f32, mode: Mode) -> bool {
         let size = Vec2::new(width, 44.0);
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-        let fill = if resp.hovered() { ACCENT_UP } else { ACCENT };
+        let (base, up) = Self::accent(mode);
+        let fill = if resp.hovered() { up } else { base };
         ui.painter()
             .rect_filled(rect, egui::CornerRadius::same(22), fill);
 
@@ -136,6 +137,26 @@ impl Setup {
     /// app's own icon sets it. Two galleys placed as a group on the page's
     /// centre line, because a colour change inside one label cannot be centred
     /// as a unit.
+    /// The accent, by mode. Installing is the reference's purple. Removing is
+    /// the logo's own orange, so the two are told apart at a glance and the
+    /// uninstaller carries the brand rather than a borrowed colour.
+    fn accent(mode: Mode) -> (Color32, Color32) {
+        if mode == Mode::Uninstall {
+            (BRAND_ORANGE, BRAND_ORANGE_UP)
+        } else {
+            (ACCENT, ACCENT_UP)
+        }
+    }
+
+    /// The track behind the progress bar: the accent, darkened.
+    fn track(mode: Mode) -> Color32 {
+        if mode == Mode::Uninstall {
+            BRAND_ORANGE_DOWN
+        } else {
+            ACCENT_DOWN
+        }
+    }
+
     fn wordmark(ui: &mut egui::Ui, size: f32) {
         let avail = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(Vec2::new(avail, size * 1.35), egui::Sense::hover());
@@ -189,7 +210,7 @@ impl Setup {
                      and opens the settings page for you.",
                 );
             ui.add_space(GAP_L + 6.0);
-            if Self::pill(ui, "Begin Installation", 244.0) {
+            if Self::pill(ui, "Begin Installation", 244.0, self.mode) {
                 self.begin();
             }
         });
@@ -216,7 +237,7 @@ impl Setup {
                 .color(DIM),
             );
             ui.add_space(GAP_XL + 8.0);
-            if Self::pill(ui, "Uninstall", 212.0) {
+            if Self::pill(ui, "Uninstall", 212.0, self.mode) {
                 self.begin();
             }
         });
@@ -241,12 +262,15 @@ impl Setup {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 8.0), egui::Sense::hover());
             let r = Rect::from_center_size(rect.center(), Vec2::new(w, 8.0));
             ui.painter()
-                .rect_filled(r, egui::CornerRadius::same(4), ACCENT_DOWN);
+                .rect_filled(r, egui::CornerRadius::same(4), Self::track(self.mode));
             let frac = self.progress.clamp(0.0, 1.0);
             if frac > 0.0 {
                 let fill = Rect::from_min_size(r.min, Vec2::new((r.width() * frac).max(8.0), 8.0));
-                ui.painter()
-                    .rect_filled(fill, egui::CornerRadius::same(4), ACCENT);
+                ui.painter().rect_filled(
+                    fill,
+                    egui::CornerRadius::same(4),
+                    Self::accent(self.mode).0,
+                );
             }
 
             ui.add_space(GAP_L - 4.0);
@@ -295,7 +319,7 @@ impl Setup {
             // the registration is written, and this is the one step Windows
             // reserves for the user.
             if self.mode == Mode::Install && self.offered_editor {
-                if Self::pill(ui, "Choose it in Windows Settings", 288.0) {
+                if Self::pill(ui, "Choose it in Windows Settings", 288.0, self.mode) {
                     install::open_default_apps_page();
                 }
                 ui.add_space(GAP_M);
@@ -305,7 +329,7 @@ impl Setup {
             } else {
                 "Run MacPad++"
             };
-            if Self::pill(ui, label, 200.0) {
+            if Self::pill(ui, label, 200.0, self.mode) {
                 if self.mode == Mode::Install {
                     install::launch_app();
                 }
@@ -334,7 +358,7 @@ impl Setup {
                     .color(DIM),
             );
             ui.add_space(26.0);
-            if Self::pill(ui, "Try again", 200.0) {
+            if Self::pill(ui, "Try again", 200.0, self.mode) {
                 self.stage = Stage::Welcome;
                 self.started = false;
                 self.progress = 0.0;

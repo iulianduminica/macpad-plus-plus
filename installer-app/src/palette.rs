@@ -29,6 +29,12 @@ pub const ACCENT_UP: Color32 = Color32::from_rgb(0x8D, 0x4F, 0xDB);
 /// MacPad++'s own orange, the one the app's tray icon and the brand gear use
 /// (app/src/tray.rs: 0xCF, 0x57, 0x1B). It belongs to the wordmark's pluses.
 pub const BRAND_ORANGE: Color32 = Color32::from_rgb(0xCF, 0x57, 0x1B);
+/// The orange, hovered. Lightened the same proportion the purple's two
+/// measured shades differ by, so the two modes respond to the pointer alike.
+pub const BRAND_ORANGE_UP: Color32 = Color32::from_rgb(0xE4, 0x6C, 0x2C);
+/// The orange, as a track behind a bar. Darkened, not lightened: a track has
+/// to sit under the fill, the way ACCENT_DOWN sits under ACCENT.
+pub const BRAND_ORANGE_DOWN: Color32 = Color32::from_rgb(0x9C, 0x40, 0x13);
 
 /// The window, at the reference's proportions.
 pub const WINDOW: egui::Vec2 = egui::vec2(720.0, 560.0);
