@@ -581,6 +581,17 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
             NPPM_GETSESSIONFILES => Some(Answer::ok(snap.sessions.len() as isize)),
 
             // ---- Allocation ------------------------------------------------------
+            NPPM_ALLOCATESUPPORTED_DEPRECATED => {
+                // The header is explicit about what this asks: "Get
+                // NPPM_ALLOCATECMDID supported status. Use to identify if
+                // subclassing is necessary." MacPad++ answers
+                // NPPM_ALLOCATECMDID directly, two arms below, so TRUE is a
+                // statement about this host and not an invention. A plugin that
+                // asked this in 2010 and got TRUE skipped the subclassing
+                // workaround; it gets the same answer here, and the same
+                // NPPM_ALLOCATECMDID behaviour behind it.
+                Some(Answer::ok(TRUE))
+            }
             NPPM_ALLOCATECMDID => {
                 // (numberRequested, allocatedNumber*) -> TRUE
                 if l == 0 {
@@ -1508,6 +1519,27 @@ mod answer_tests {
             assert_eq!(b.value, 1, "the primary view is the only view");
             let c = answer(NPPM_GETOPENFILENAMESSECOND_DEPRECATED, 0, arr, &s).unwrap();
             assert_eq!(c.value, 0, "the second view is empty, as the count says");
+        }
+    }
+
+    /// The deprecated support probe asks one question, and the answer is a
+    /// fact about this host: is NPPM_ALLOCATECMDID supported? It is, and the
+    /// arm that answers it is two below. A plugin that asked in 2010 and got
+    /// TRUE skipped the subclassing workaround, so a wrong answer here
+    /// changes what a plugin does at runtime, not just what it reads.
+    #[test]
+    fn the_allocate_supported_probe_answers_the_truth() {
+        let s = snap();
+        unsafe {
+            let a = answer(NPPM_ALLOCATESUPPORTED_DEPRECATED, 0, 0, &s).expect("answered");
+            assert_eq!(a.value, TRUE, "NPPM_ALLOCATECMDID is answered by this host");
+            // And the claim is checked against the thing it asks about, not left
+            // as a bare TRUE: NPPM_ALLOCATECMDID has to really answer.
+            let mut got = 0i32;
+            let b = answer(NPPM_ALLOCATECMDID, 3, &mut got as *mut i32 as usize, &s)
+                .expect("NPPM_ALLOCATECMDID answered");
+            assert_eq!(b.value, TRUE);
+            assert!(got > 0, "the host allocated command ids");
         }
     }
 
