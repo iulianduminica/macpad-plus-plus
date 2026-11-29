@@ -10,7 +10,7 @@ Windows also install the C++ workload of Build Tools for Visual Studio, because
 `vendor/scintilla` and `vendor/lexilla` are C++ and are compiled into the
 binary.
 
-    git clone <this repository>
+    git clone https://github.com/iulianduminica/macpad-plus-plus.git
     cd macpad
     cargo build --release
     cargo run --release

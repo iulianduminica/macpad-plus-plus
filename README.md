@@ -150,7 +150,7 @@ On Windows the build also needs a Visual C++ compiler, because Scintilla and
 Lexilla are C++. Install Build Tools for Visual Studio and pick the C++
 workload.
 
-    git clone <this repository>
+    git clone https://github.com/iulianduminica/macpad-plus-plus.git
     cd macpad
     cargo run --release          # start the editor
     cargo test --workspace       # 864 tests
