@@ -2166,6 +2166,63 @@ mod tests {
         }
     }
 
+    /// The locale files are written by a script, and the script builds non-ASCII
+    /// words from code points, because a PowerShell 5.1 script read as ANSI turns
+    /// a literal umlaut into two characters. Code points are safe to transmit and
+    /// easy to mistype: `0x65` for `0x75` turns "panneaux" into "paneaux", and the
+    /// file still parses, the key is still known, and the mojibake test below sees
+    /// nothing wrong - the string is valid Unicode. It is simply not a word.
+    ///
+    /// So the accented words the script writes by number are pinned here as the
+    /// words they have to be. The only thing that catches a mistyped code point is
+    /// a reader who knows the language, and this test is that reader.
+    #[test]
+    fn the_accented_words_the_script_builds_by_number_are_real_words() {
+        let fr = shipped("fr");
+        let note = fr.strings.get("plugins.dock_note").expect("fr dock_note");
+        assert!(note.contains("Panneaux"), "French panels: {note}");
+        assert!(note.contains("fenêtres"), "French windows: {note}");
+        assert!(note.contains("cliquez"), "French click: {note}");
+        assert!(note.contains("panneau."), "French panel: {note}");
+        // The two typos a code-point array actually made here, named so they
+        // cannot come back: a dropped `u` twice, and a doubled verb ending.
+        assert!(!note.contains("Paneaux"), "the dropped u: {note}");
+        assert!(!note.contains("fenétres"), "the dropped u again: {note}");
+        assert!(!note.contains("cliquezez"), "the doubled ending: {note}");
+
+        let de = shipped("de");
+        let dnote = de.strings.get("plugins.dock_note").expect("de dock_note");
+        assert!(dnote.contains("geöffnete"), "German opened: {dnote}");
+        assert!(dnote.contains("unterstützt"), "German supported: {dnote}");
+
+        let zh = shipped("zh-CN");
+        let znote = zh.strings.get("plugins.dock_note").expect("zh dock_note");
+        assert!(znote.contains("拖拽"), "Chinese drag: {znote}");
+        assert!(
+            znote.contains("浮动窗口"),
+            "Chinese floating window: {znote}"
+        );
+
+        // The strings from earlier locale rounds, pinned for the same reason.
+        let d = &de.strings["plugins.admin_no_repo"];
+        assert!(d.contains("Repository"), "German repository: {d}");
+        let f = &fr.strings["plugins.admin_update"];
+        assert!(
+            f.contains("jour") && f.contains("Mettre"),
+            "French update: {f}"
+        );
+        let f2 = &fr.strings["plugins.admin_deactivate"];
+        assert!(f2.contains("sactiver"), "French deactivate: {f2}");
+        let f3 = &fr.strings["lang.udl_collection"];
+        assert!(f3.contains("langages"), "French languages: {f3}");
+    }
+
+    /// One locale file, read from the shipped directory.
+    fn shipped(lang: &str) -> LocaleFile {
+        let path = shipped_dir().join(format!("{lang}.json"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
     #[test]
     fn no_locale_string_is_mojibake() {
         // German text stored as UTF-8 bytes, read once as Windows-1252 and saved

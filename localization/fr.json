@@ -377,7 +377,7 @@
     "help.forum": "Forum des utilisateurs",
     "help.issues": "Signaler un probl",
     "lang.udl_collection": "Collection des langages définis par l'utilisateur",
-    "plugins.dock_note": "Paneaux ouverts par des plugins. Le détachement par glisser-déposer et les fenétres flottants ne sont pas pris en charge; cliquez sur un onglet pour afficher un paneau.",
+    "plugins.dock_note": "Panneaux ouverts par des plugins. Le détachement par glisser-déposer et les fenêtres flottantes ne sont pas pris en charge; cliquez sur un onglet pour afficher un panneau.",
     "find.title": "Rechercher",
     "replace.title": "Remplacer",
     "find.what": "Quoi rechercher :",
