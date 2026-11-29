@@ -20,8 +20,12 @@ eframe = { version = "0.32.3", default-features = false, features = [
     "glow",
 ] }
 egui = "0.32.3"
+# The window's own handle, to give the live window the icon the exe carries.
+raw-window-handle = "0.6"
 epaint = "0.32.3"
-zip = { version = "7.3.0", default-features = false, features = ["deflate", "lzma", "zstd"] }
+# zstd, not lzma: lzma compresses the payload better (36% of raw against zstd's
+# 38%) but the zip crate can only read LZMA, not write it.
+zip = { version = "7.3.0", default-features = false, features = ["deflate", "zstd"] }
 
 [target.'cfg(windows)'.dependencies]
 winapi = { version = "0.3.9", features = [
@@ -41,4 +45,4 @@ winapi = { version = "0.3.9", features = [
 ] }
 
 [build-dependencies]
-zip = { version = "7.3.0", default-features = false, features = ["deflate", "lzma", "zstd"] }
+zip = { version = "7.3.0", default-features = false, features = ["deflate", "zstd"] }

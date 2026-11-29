@@ -16,6 +16,8 @@
 
 mod install;
 mod palette;
+#[cfg(windows)]
+mod winicon;
 
 use eframe::CreationContext;
 use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
@@ -70,6 +72,21 @@ impl Setup {
     pub fn new(cc: &CreationContext<'_>, mode: Mode) -> Self {
         let img = egui::ColorImage::from_rgba_unmultiplied(LOGO_SIZE, LOGO);
         let logo = Some(cc.egui_ctx.load_texture("logo", img, Default::default()));
+
+        // The taskbar shows the window class icon, and winit registers its
+        // class with the generic application tile. The exe carries the brand
+        // icon, so the live window has to be told. The handle is available
+        // here, on the creation context, and the window already exists.
+        #[cfg(windows)]
+        {
+            use raw_window_handle::HasWindowHandle as _;
+            if let Ok(h) = cc.window_handle() {
+                if let raw_window_handle::RawWindowHandle::Win32(w) = h.as_raw() {
+                    winicon::apply(w.hwnd.get() as *mut _);
+                }
+            }
+        }
+
         Self {
             mode,
             stage: Stage::Welcome,
