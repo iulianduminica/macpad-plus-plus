@@ -1,3 +1,8 @@
+// A GUI with no console. Rust builds a console-subsystem image by default, so
+// starting Setup from Explorer put a black command window behind it: a second
+// window the user did not ask for and cannot account for.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 //! MacPad++ setup.
 //!
 //! A custom installer, drawn by egui, in the same stack as the editor it
@@ -17,11 +22,18 @@ use egui::{Color32, FontId, Pos2, Rect, Stroke, Vec2};
 
 use crate::palette::*;
 
+/// The vertical rhythm. Every gap in the window is one of these, so the
+/// spacing is one decision written down, not a number typed at each call.
+const GAP_XL: f32 = 34.0;
+const GAP_L: f32 = 24.0;
+const GAP_M: f32 = 14.0;
+const GAP_S: f32 = 8.0;
+
 /// The logo, as raw RGBA. Decoding a PNG needs a decoder, and shipping one to
 /// read 160x160 pixels is a dependency for 100 KB of data. The generator writes
 /// this file next to the PNG.
 const LOGO: &[u8] = include_bytes!("../tools/artwork/logo.rgba");
-const LOGO_SIZE: [usize; 2] = [160, 160];
+const LOGO_SIZE: [usize; 2] = [256, 256];
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum Mode {
@@ -120,6 +132,25 @@ impl Setup {
             .clicked()
     }
 
+    /// The wordmark: "MacPad" in ink and "++" in the brand orange, the way the
+    /// app's own icon sets it. Two galleys placed as a group on the page's
+    /// centre line, because a colour change inside one label cannot be centred
+    /// as a unit.
+    fn wordmark(ui: &mut egui::Ui, size: f32) {
+        let avail = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(avail, size * 1.35), egui::Sense::hover());
+        let p = ui.painter();
+        let a = p.layout_no_wrap("MacPad".to_owned(), FontId::proportional(size), INK);
+        let b = p.layout_no_wrap("++".to_owned(), FontId::proportional(size), BRAND_ORANGE);
+        // The width is read before the galley is moved into the painter.
+        let aw = a.size().x;
+        let total = aw + b.size().x;
+        let left = rect.center().x - total / 2.0;
+        let top = rect.center().y - a.size().y / 2.0;
+        p.galley(Pos2::new(left, top), a, INK);
+        p.galley(Pos2::new(left + aw, top), b, BRAND_ORANGE);
+    }
+
     fn text(ui: &mut egui::Ui, s: &str, size: f32, color: Color32) {
         ui.label(
             egui::RichText::new(s)
@@ -134,15 +165,15 @@ impl Setup {
             return;
         }
         ui.vertical_centered(|ui| {
-            ui.add_space(48.0);
+            ui.add_space(GAP_XL + 10.0);
             if let Some(tex) = &self.logo {
-                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(104.0, 104.0)));
+                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(136.0, 136.0)));
             }
-            ui.add_space(16.0);
-            Self::text(ui, "MacPad++", 34.0, INK);
-            ui.add_space(12.0);
+            ui.add_space(GAP_L);
+            Self::wordmark(ui, 42.0);
+            ui.add_space(GAP_M);
             Self::text(ui, "Install MacPad++", 21.0, INK);
-            ui.add_space(10.0);
+            ui.add_space(GAP_M);
             ui.label(
                 egui::RichText::new(
                     "Setup puts MacPad++ in Program Files and lists it in\nAdd/Remove Programs. Nothing else on this machine is touched.",
@@ -150,15 +181,15 @@ impl Setup {
                 .font(FontId::proportional(14.5))
                 .color(DIM),
             );
-            ui.add_space(24.0);
+            ui.add_space(GAP_XL + 4.0);
             ui.checkbox(&mut self.default_editor, "Use MacPad++ as my default text editor")
                 .on_hover_text(
                     "Windows decides which editor opens a file.\n\
                      Setup registers MacPad++ as an available one\n\
                      and opens the settings page for you.",
                 );
-            ui.add_space(20.0);
-            if Self::pill(ui, "Begin Installation", 236.0) {
+            ui.add_space(GAP_L + 6.0);
+            if Self::pill(ui, "Begin Installation", 244.0) {
                 self.begin();
             }
         });
@@ -169,13 +200,13 @@ impl Setup {
     /// Add/Remove Programs, should not have to learn a second interface.
     fn uninstall_prompt(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
-            ui.add_space(64.0);
+            ui.add_space(GAP_XL + 22.0);
             if let Some(tex) = &self.logo {
-                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(88.0, 88.0)));
+                ui.add(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::new(116.0, 116.0)));
             }
-            ui.add_space(20.0);
+            ui.add_space(GAP_L);
             Self::text(ui, "Uninstall MacPad++", 26.0, INK);
-            ui.add_space(12.0);
+            ui.add_space(GAP_M);
             ui.label(
                 egui::RichText::new(
                     "This removes the program and its entry in\n\
@@ -184,8 +215,8 @@ impl Setup {
                 .font(FontId::proportional(14.5))
                 .color(DIM),
             );
-            ui.add_space(28.0);
-            if Self::pill(ui, "Uninstall", 200.0) {
+            ui.add_space(GAP_XL + 8.0);
+            if Self::pill(ui, "Uninstall", 212.0) {
                 self.begin();
             }
         });
@@ -193,7 +224,7 @@ impl Setup {
 
     fn installing(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
-            ui.add_space(84.0);
+            ui.add_space(GAP_XL + 44.0);
             Self::text(
                 ui,
                 if self.mode == Mode::Uninstall {
@@ -204,7 +235,7 @@ impl Setup {
                 24.0,
                 INK,
             );
-            ui.add_space(36.0);
+            ui.add_space(GAP_XL + 4.0);
 
             let w = 360.0;
             let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 8.0), egui::Sense::hover());
@@ -218,14 +249,14 @@ impl Setup {
                     .rect_filled(fill, egui::CornerRadius::same(4), ACCENT);
             }
 
-            ui.add_space(18.0);
+            ui.add_space(GAP_L - 4.0);
             Self::text(
                 ui,
                 &format!("{}%", (frac * 100.0).round() as i32),
                 19.0,
                 INK,
             );
-            ui.add_space(6.0);
+            ui.add_space(GAP_S);
             Self::text(
                 ui,
                 if self.status.is_empty() {
@@ -241,7 +272,7 @@ impl Setup {
 
     fn done(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
-            ui.add_space(84.0);
+            ui.add_space(GAP_XL + 44.0);
             Self::text(
                 ui,
                 if self.mode == Mode::Uninstall {
@@ -252,13 +283,13 @@ impl Setup {
                 24.0,
                 INK,
             );
-            ui.add_space(12.0);
+            ui.add_space(GAP_M);
             ui.label(
                 egui::RichText::new(&self.detail)
                     .font(FontId::proportional(14.0))
                     .color(DIM),
             );
-            ui.add_space(26.0);
+            ui.add_space(GAP_XL - 2.0);
             // The welcome screen tells the user Setup opens the settings page
             // when they tick the box. It did not, so the promise is kept here:
             // the registration is written, and this is the one step Windows
@@ -267,7 +298,7 @@ impl Setup {
                 if Self::pill(ui, "Choose it in Windows Settings", 288.0) {
                     install::open_default_apps_page();
                 }
-                ui.add_space(12.0);
+                ui.add_space(GAP_M);
             }
             let label = if self.mode == Mode::Uninstall {
                 "Close"

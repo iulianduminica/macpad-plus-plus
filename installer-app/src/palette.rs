@@ -26,5 +26,9 @@ pub const ACCENT_UP: Color32 = Color32::from_rgb(0x8D, 0x4F, 0xDB);
 // tools/artwork/logo.png by make_logo.py, so the window has no use for them
 // and they are not declared as constants that nothing reads.
 
+/// MacPad++'s own orange, the one the app's tray icon and the brand gear use
+/// (app/src/tray.rs: 0xCF, 0x57, 0x1B). It belongs to the wordmark's pluses.
+pub const BRAND_ORANGE: Color32 = Color32::from_rgb(0xCF, 0x57, 0x1B);
+
 /// The window, at the reference's proportions.
 pub const WINDOW: egui::Vec2 = egui::vec2(720.0, 560.0);
