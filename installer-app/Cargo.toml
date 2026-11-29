@@ -21,7 +21,7 @@ eframe = { version = "0.32.3", default-features = false, features = [
 ] }
 egui = "0.32.3"
 epaint = "0.32.3"
-zip = { version = "7.3.0", default-features = false, features = ["deflate"] }
+zip = { version = "7.3.0", default-features = false, features = ["deflate", "lzma", "zstd"] }
 
 [target.'cfg(windows)'.dependencies]
 winapi = { version = "0.3.9", features = [
@@ -41,4 +41,4 @@ winapi = { version = "0.3.9", features = [
 ] }
 
 [build-dependencies]
-zip = { version = "7.3.0", default-features = false, features = ["deflate"] }
+zip = { version = "7.3.0", default-features = false, features = ["deflate", "lzma", "zstd"] }

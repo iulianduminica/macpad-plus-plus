@@ -6,6 +6,15 @@
 //! duration, which is the worst progress report there is.
 
 use std::path::{Path, PathBuf};
+
+/// The payload, compressed, inside this exe.
+///
+/// A setup program that needs a folder beside it is not a setup program. It is
+/// half a download. The build script writes `payload.zip` into OUT_DIR from
+/// `MACPAD_PAYLOAD_DIR`, and this is where it comes back. When the crate is
+/// built without that variable the file is empty, and the installer says so
+/// instead of installing nothing.
+const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.zip"));
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -164,14 +173,20 @@ fn skip_registry() -> bool {
 }
 
 fn run() -> Result<(), String> {
+    let dst = default_dir();
+    if PAYLOAD.len() > 4 {
+        return install_from_embedded(&dst);
+    }
+    // Built without MACPAD_PAYLOAD_DIR: the archive is empty. The folder beside
+    // the exe is the development path, and it is kept because the crate has to
+    // stay buildable with a plain `cargo build`.
     let src = payload();
     if !src.is_dir() {
-        return Err(format!(
-            "Setup found no payload next to itself.\nExpected a folder at {}",
-            src.display()
-        ));
+        return Err(
+            "This Setup carries no payload. It was built without MACPAD_PAYLOAD_DIR,              and there is no payload folder beside it either."
+                .to_owned(),
+        );
     }
-    let dst = default_dir();
 
     // Count the work before doing it, so the bar measures files and not hope.
     let mut files: Vec<PathBuf> = Vec::new();
@@ -266,6 +281,105 @@ fn remove_tree(dir: &Path) -> Result<(), String> {
         }
     }
     std::fs::remove_dir(dir).map_err(|e| e.to_string())
+}
+
+/// Install from the archive inside this exe.
+///
+/// The progress count is the archive's entry count, read before anything is
+/// written, so the bar measures files extracted and not hope.
+fn install_from_embedded(dst: &Path) -> Result<(), String> {
+    use zip::ZipArchive;
+
+    let cur = std::io::Cursor::new(PAYLOAD);
+    let mut zip = ZipArchive::new(cur).map_err(|e| format!("reading the payload: {e}"))?;
+    let n = zip.len();
+    if n == 0 {
+        return Err("the payload inside Setup is empty.".to_owned());
+    }
+    TOTAL.store(n + 3, Ordering::Relaxed);
+
+    set_status("Creating the folder");
+    std::fs::create_dir_all(dst).map_err(|e| {
+        format!(
+            "cannot write to {}\n{e}\n\nInstalling into Program Files needs administrator \
+             rights. Right-click Setup and choose Run as administrator.",
+            dst.display()
+        )
+    })?;
+    bump();
+
+    set_status("Copying the editor");
+    for i in 0..n {
+        let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+        // `enclosed_name` is the zip crate's guard against a member whose path
+        // escapes the target with `..`. A payload is built by us, but the
+        // installer should not depend on that being true forever.
+        let rel = match f.enclosed_name() {
+            Some(p) => p,
+            None => return Err("the payload contains an unsafe path.".to_owned()),
+        };
+        let to = dst.join(&rel);
+        if f.is_dir() {
+            std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+            bump();
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut out = std::fs::File::create(&to).map_err(|e| {
+            format!(
+                "writing {}\n{e}\n\nInstalling into Program Files needs administrator \
+                 rights.",
+                rel.display()
+            )
+        })?;
+        std::io::copy(&mut f, &mut out).map_err(|e| format!("writing {}: {e}", rel.display()))?;
+        bump();
+    }
+
+    set_status("Writing the uninstaller");
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    std::fs::copy(&me, dst.join("uninstall.exe")).map_err(|e| e.to_string())?;
+    bump();
+
+    set_status("Registering it");
+    let kb = dir_size(dst) / 1024;
+    let mut listed = false;
+    #[cfg(windows)]
+    if !skip_registry() {
+        registry::add_remove_entry(dst, kb)?;
+        listed = true;
+    }
+    bump();
+
+    let mut offered = false;
+    if WANT_DEFAULT.load(Ordering::SeqCst) {
+        set_status("Offering it to Windows");
+        #[cfg(windows)]
+        if !skip_registry() {
+            registry::register_text_editor(dst)?;
+            offered = true;
+        }
+    }
+    bump();
+
+    let mut lines = vec![format!(
+        "{} files in {}, and uninstall.exe with them.",
+        n,
+        dst.display()
+    )];
+    if listed {
+        lines.push("It is listed in Add/Remove Programs.".to_owned());
+    }
+    if offered {
+        lines.push("Windows now offers it as a text editor, in Settings.".to_owned());
+    }
+    set_summary(&lines.join("\n"));
+
+    set_status("Done");
+    set_install_dir(dst);
+    Ok(())
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>, dirs: &mut Vec<PathBuf>) -> std::io::Result<()> {

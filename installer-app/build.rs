@@ -1,6 +1,13 @@
 //! Build script for Setup.
 //!
-//! Two jobs, both about what the user sees before the window opens.
+//! Three jobs, all about what the user ends up with.
+//!
+//! The **embedded payload**. A setup exe that needs a folder beside it is not a
+//! setup program; it is half a download. The tree is compressed into a zip at
+//! build time and `include_bytes!`d into the binary. `MACPAD_PAYLOAD_DIR` names
+//! The tree. zstd at level 19 (22 measures the same, and is slower): the payload is one 11.6 MB PE image, and\n//! deflate stops at 47% of raw. LZMA compresses better (36%) but the zip\n//! crate can only read LZMA, not write it, so it is not an option here.\n//!\n//! The tree. Without it an empty archive is written, so the crate stays
+//! buildable with a plain `cargo build` and the installer says so at run time
+//! rather than installing nothing.
 //!
 //! The **icon**. A setup exe with no icon resource shows the generic
 //! application tile in Explorer, on the taskbar and in Add/Remove Programs,
@@ -17,37 +24,39 @@
 //! `manifest authoring error c1010001` and `LNK1327`. The switch that changes
 //! the value is `/MANIFESTUAC`, which edits the fragment rustc supplied.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use zip::write::SimpleFileOptions;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=setup.manifest");
     println!("cargo:rerun-if-changed=setup.rc");
     println!("cargo:rerun-if-env-changed=PROFILE");
-    // Without this, setting MACPAD_NO_ELEVATION does nothing: cargo reuses the
-    // binary it already linked, and the "invoker" build comes out still asking
-    // for the administrator. That is what happened the first time.
+    // Without these, changing the variable does nothing: cargo reuses the
+    // binary it already linked. That is what happened with MACPAD_NO_ELEVATION,
+    // where the "invoker" build came out still asking for the administrator.
     println!("cargo:rerun-if-env-changed=MACPAD_NO_ELEVATION");
+    println!("cargo:rerun-if-env-changed=MACPAD_PAYLOAD_DIR");
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
+
+    build_payload(&out_dir);
 
     let target = std::env::var("TARGET").unwrap_or_default();
     if !(target.contains("windows") && target.contains("msvc")) {
         return;
     }
 
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
-
-    // --- the icon and the version resource
     if let Some(res) = compile_resources(&manifest_dir, &out_dir) {
         // link.exe rejects `/RES:<path>` with LNK4044 in this toolchain. The
-        // resource file is accepted as a bare positional input, which is how
-        // the .res is handed to the linker in the documented examples.
+        // resource file is accepted as a bare positional input.
         println!("cargo:rustc-link-arg={}", res.display());
     }
 
-    // --- the elevation manifest
-    //
     // Elevation is a property of the artifact that ships, not of every binary
     // this crate can produce. `cargo test` links the crate's own harness into a
     // binary that carries this manifest, and a non-elevated `cargo test` cannot
@@ -74,6 +83,74 @@ fn main() {
     );
 }
 
+/// Compress the payload tree into `OUT_DIR/payload.zip`.
+fn build_payload(out_dir: &Path) {
+    let out = out_dir.join("payload.zip");
+    let dir = std::env::var("MACPAD_PAYLOAD_DIR").unwrap_or_default();
+    if dir.is_empty() || !Path::new(&dir).is_dir() {
+        // An empty archive, not a missing file: include_bytes! has to resolve,
+        // and the installer reports "no payload" at run time.
+        let _ = std::fs::File::create(&out);
+        println!("cargo:warning=no MACPAD_PAYLOAD_DIR, so Setup carries an empty payload");
+        return;
+    }
+    let root = PathBuf::from(&dir);
+    let file = match std::fs::File::create(&out) {
+        Ok(f) => f,
+        Err(e) => {
+            println!("cargo:warning=cannot write payload.zip: {e}");
+            return;
+        }
+    };
+    let mut w = zip::ZipWriter::new(file);
+    let opts = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Zstd)
+        .compression_level(Some(19));
+    let mut stack = vec![root.clone()];
+    let mut added = 0usize;
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            let rel = match p.strip_prefix(&root) {
+                Ok(r) => r.to_string_lossy().replace('\\', "/"),
+                Err(_) => continue,
+            };
+            if w.start_file(rel.as_str(), opts).is_err() {
+                println!("cargo:warning=cannot add {rel} to payload.zip");
+                continue;
+            }
+            let Ok(mut src) = std::fs::File::open(&p) else {
+                continue;
+            };
+            let mut buf = [0u8; 1 << 16];
+            loop {
+                match src.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if w.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            added += 1;
+        }
+    }
+    let _ = w.finish();
+    println!(
+        "cargo:warning=payload.zip: {added} files, {} bytes",
+        std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0)
+    );
+}
+
 /// Compile `setup.rc` (the icon and the version info) into a `.res`.
 ///
 /// `rc.exe` is not on PATH. It ships with the Windows SDK, so it is located
@@ -87,10 +164,9 @@ fn compile_resources(manifest_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
         return None;
     }
     let res = out_dir.join("setup.res");
-    // rc.exe needs the SDK's `um` include directory. setup.rc includes winver.h
+    // rc.exe needs the SDK's include directories. setup.rc includes winver.h
     // for the version block, and without the path rc fails with
-    // "fatal error RC1015: cannot open include file 'winver.h'". The directory
-    // is derived from where rc.exe was found, not hard-coded to a kit version.
+    // "fatal error RC1015: cannot open include file 'winver.h'".
     let mut args: Vec<String> = vec![
         "/nologo".to_owned(),
         "/fo".to_owned(),
@@ -115,9 +191,7 @@ fn compile_resources(manifest_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
 /// The include directories rc.exe needs, derived from where it was found.
 ///
 /// `winver.h` lives in `um`, and it includes `winapifamily.h`, which lives in
-/// `shared`. Passing only `um` gets past the first and dies on the second:
-/// "cannot open include file 'winapifamily.h'". So every directory that exists
-/// goes in.
+/// `shared`. Passing only `um` gets past the first and dies on the second.
 fn sdk_includes(rc: &Path) -> Vec<PathBuf> {
     let Some(bin_dir) = rc.parent() else {
         return Vec::new();
