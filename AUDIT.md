@@ -459,3 +459,27 @@ tools/package.ps1
 write only under `-Quiet`, and a stale file reports a plausible number from
 before the change with nothing in the output saying so. That has cost me a
 measurement three times in this project.
+
+## 10. Size against Notepad++
+
+The brief says the shipped program must be no larger than Notepad++'s. That was
+being reported against a reference number — "about 4.3 MB" — that had never been
+measured, and it was wrong by 2.4 MB. The numbers below are the current release's,
+read from the GitHub release API for v8.9.9.1 (2026-11-12), and MacPad++'s from
+the build in `dist/`.
+
+| Artifact | MacPad++ | Notepad++ 8.9.9.1 | |
+|---|---|---|---|
+| x64 installer `.exe` | 4,370,321 B (4.17 MB) | 7,048,536 B (6.72 MB) | 62% of theirs |
+| x64 portable `.zip` | 5,524,002 B (5.27 MB) | 8,369,720 B (7.98 MB) | 66% of theirs |
+| x64 portable `.7z` | — | 6,167,878 B (5.88 MB) | |
+| minimalist portable `.7z` | — | 4,089,162 B (3.90 MB) | the smallest they ship |
+
+The installer and the portable zip are both smaller than Notepad++'s equivalents.
+The one artifact where MacPad++ is beaten is the minimalist build: Notepad++ ships
+a 3.90 MB minimalist portable that strips plugins and the updater, and MacPad++
+has no minimalist configuration, so there is nothing to compare at that size.
+
+The `.icns` is not in the Windows installer — `installer/macpad.nsi` references
+only `installer/images/macpad.ico`. The `.icns` belongs to the macOS bundle that
+`tools/package-macos.sh` assembles, so its size costs the `.dmg`, not the `.exe`.

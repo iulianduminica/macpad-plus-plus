@@ -33,47 +33,72 @@ pub enum TrayAction {
 
 pub const ICON_SIZE: usize = 32;
 
-/// The 32×32 icon's pixels, drawn here so the app needs no image file: a blue
-/// rounded square with a white `M`.
+/// The 32×32 icon's pixels, drawn here so the app needs no image file: the
+/// logo's gear, in the logo's orange, on the logo's navy.
+///
+/// Not the whole logo. At 32 px the wordmark is unreadable and the chameleon is
+/// a pile of green pixels, so a faithful copy of the logo is a smudge; the gear
+/// is the one element that keeps its shape, and it is the Rust identity the
+/// brand is built on. The colours are sampled from the logo file, not chosen.
+///
+/// Supersampled 4×16. The gear has eight teeth and a centre hole, and at this
+/// size each is two or three pixels across, so a hard per-pixel test leaves the
+/// teeth jagged and the hole lopsided. Averaging coverage over 16 sub-samples is
+/// what makes it read as a gear rather than a blob.
 pub fn icon_pixels() -> Vec<u8> {
     const S: usize = ICON_SIZE;
+    const NAVY: [f32; 3] = [0x23 as f32, 0x2B as f32, 0x38 as f32];
+    const ORANGE: [f32; 3] = [0xCF as f32, 0x57 as f32, 0x1B as f32];
+    const SS: usize = 4;
+    const SAMPLES: f32 = (SS * SS) as f32;
+
+    let c = (S as f32 - 1.0) / 2.0;
+    let r_tip = 12.5f32; // the tooth tip
+    let r_root = 9.0f32; // where the teeth meet the body
+    let r_hole = 4.2f32; // the navy centre
+    let corner = 4.0f32; // the square's corner radius
+    let teeth = 8.0f32;
+    let half = 0.34f32; // tooth half-width, as a fraction of the 45° period
+
     let mut rgba = vec![0u8; S * S * 4];
-    let blue = [0x4f, 0x8f, 0xcc, 255];
-    let white = [0xff, 0xff, 0xff, 255];
+    for py in 0..S {
+        for px in 0..S {
+            let mut in_square = 0u32;
+            let mut in_gear = 0u32;
+            for sy in 0..SS {
+                for sx in 0..SS {
+                    let x = px as f32 + (sx as f32 + 0.5) / SS as f32 - c;
+                    let y = py as f32 + (sy as f32 + 0.5) / SS as f32 - c;
 
-    let mut put = |x: isize, y: isize, c: [u8; 4]| {
-        if x < 0 || y < 0 || x >= S as isize || y >= S as isize {
-            return;
-        }
-        let i = ((y as usize) * S + x as usize) * 4;
-        rgba[i..i + 4].copy_from_slice(&c);
-    };
+                    // The rounded square, by the distance from its corner disc.
+                    let dx = (x.abs() - (c - corner)).max(0.0);
+                    let dy = (y.abs() - (c - corner)).max(0.0);
+                    if (dx * dx + dy * dy).sqrt() <= corner {
+                        in_square += 1;
+                    }
 
-    // Rounded square: skip the corners.
-    for y in 0..S as isize {
-        for x in 0..S as isize {
-            let corner = (x < 4 && y < 4)
-                || (x >= (S as isize - 4) && y < 4)
-                || (x < 4 && y >= (S as isize - 4))
-                || (x >= (S as isize - 4) && y >= (S as isize - 4));
-            if !corner {
-                put(x, y, blue);
+                    let r = (x * x + y * y).sqrt();
+                    if r > r_hole && r < r_root {
+                        in_gear += 1;
+                    } else if r >= r_root && r <= r_tip {
+                        // A tooth is a wedge: eight of them, each 34% of a
+                        // 45° period, centred on the period's middle.
+                        let a = y.atan2(x) * teeth / (2.0 * std::f32::consts::PI);
+                        let t = a.rem_euclid(1.0);
+                        if (t - 0.5).abs() < half {
+                            in_gear += 1;
+                        }
+                    }
+                }
             }
+            let g = in_gear as f32 / SAMPLES;
+            let a = in_square as f32 / SAMPLES;
+            let i = (py * S + px) * 4;
+            rgba[i] = (NAVY[0] * (1.0 - g) + ORANGE[0] * g) as u8;
+            rgba[i + 1] = (NAVY[1] * (1.0 - g) + ORANGE[1] * g) as u8;
+            rgba[i + 2] = (NAVY[2] * (1.0 - g) + ORANGE[2] * g) as u8;
+            rgba[i + 3] = (a * 255.0) as u8;
         }
-    }
-
-    // The letter M: two stems and two diagonals.
-    for y in 8..24 {
-        put(9, y, white);
-        put(10, y, white);
-        put(21, y, white);
-        put(22, y, white);
-    }
-    for k in 0..12 {
-        put(11 + k, 8 + k, white);
-        put(20 - k, 8 + k, white);
-        put(11 + k, 9 + k, white);
-        put(20 - k, 9 + k, white);
     }
     rgba
 }
@@ -196,19 +221,41 @@ mod tests {
     }
 
     #[test]
-    fn the_icon_has_paint_in_the_middle_and_transparency_at_the_corners() {
+    fn the_icon_is_the_brands_gear_on_the_brands_navy() {
         let rgba = icon_pixels();
         let alpha = |x: usize, y: usize| rgba[(y * ICON_SIZE + x) * 4 + 3];
+        let rgb = |x: usize, y: usize| {
+            let i = (y * ICON_SIZE + x) * 4;
+            (rgba[i], rgba[i + 1], rgba[i + 2])
+        };
+        let is_navy = |x: usize, y: usize| rgb(x, y) == (0x23, 0x2B, 0x38);
+        let is_orange = |x: usize, y: usize| rgb(x, y) == (0xCF, 0x57, 0x1B);
+
+        // The square's shape: painted in the middle, cut away at the corners.
         assert!(alpha(16, 16) > 0, "the centre is painted");
         assert_eq!(alpha(0, 0), 0, "the corners are transparent");
         assert_eq!(alpha(31, 31), 0);
-        // The white of the M is present.
-        let white = |x: usize, y: usize| {
-            let i = (y * ICON_SIZE + x) * 4;
-            rgba[i] == 0xff && rgba[i + 1] == 0xff && rgba[i + 2] == 0xff
-        };
-        assert!(white(9, 12), "the left stem of the M is drawn");
-        assert!(white(22, 12), "the right stem of the M is drawn");
+
+        // The gear, by its geometry. The centre is a hole, so the navy shows
+        // through; the body is orange; a tooth is orange where the teeth are and
+        // navy in the gap between them. That last pair is the whole point: a disc
+        // with no teeth and no hole passes every other check and is not a gear.
+        // The pixels are picked at full sub-sample coverage - the ones on a tooth
+        // edge are blended by the supersampling and cannot be compared exactly.
+        assert!(is_navy(15, 15), "the centre is a hole, not a disc");
+        assert!(is_orange(15, 8), "the body above the hole is orange");
+        assert!(is_orange(5, 20), "a tooth is drawn at 202.5 degrees");
+        assert!(is_navy(26, 15), "the gap between teeth on the axis is open");
+
+        // The colours are the logo's, sampled from the file - not a blue square
+        // with a letter in it, which is what this function used to draw.
+        assert!(is_navy(1, 15), "the square is the logo's navy");
+        assert!(
+            !rgba
+                .chunks(4)
+                .any(|p| p[3] > 0 && p[0] == 0x4f && p[1] == 0x8f),
+            "the placeholder blue is gone"
+        );
     }
 
     #[test]
