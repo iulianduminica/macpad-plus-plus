@@ -202,6 +202,11 @@ impl Setup {
             self.uninstall_prompt(ui);
             return;
         }
+        let verb = if install::installed_here() {
+            "Reinstall MacPad++"
+        } else {
+            "Begin Installation"
+        };
         ui.vertical_centered(|ui| {
             ui.add_space(GAP_XL + 10.0);
             if let Some(tex) = &self.logo {
@@ -219,6 +224,21 @@ impl Setup {
                 .font(FontId::proportional(14.5))
                 .color(DIM),
             );
+            // Setup is also the repair path, and a person who has just
+            // uninstalled and is about to reinstall should be told what the
+            // folder already holds. The uninstaller's hand-off runs with no
+            // window, so an install that only half finished is easy to miss.
+            if install::installed_here() {
+                ui.add_space(GAP_M);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "MacPad++ is already installed in\n{}",
+                        install::default_dir().display()
+                    ))
+                    .font(FontId::proportional(14.0))
+                    .color(BRAND_ORANGE),
+                );
+            }
             ui.add_space(GAP_XL + 4.0);
             ui.checkbox(&mut self.default_editor, "Use MacPad++ as my default text editor")
                 .on_hover_text(
@@ -227,7 +247,7 @@ impl Setup {
                      and opens the settings page for you.",
                 );
             ui.add_space(GAP_L + 6.0);
-            if Self::pill(ui, "Begin Installation", 244.0, self.mode) {
+            if Self::pill(ui, verb, 244.0, self.mode) {
                 self.begin();
             }
         });

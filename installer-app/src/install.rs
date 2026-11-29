@@ -152,7 +152,7 @@ fn payload() -> PathBuf {
 /// check cannot answer a UAC prompt, so without an override the install path is
 /// the one part of Setup no CI job can exercise. The variable is read only when
 /// it is set, and the default is untouched.
-fn default_dir() -> PathBuf {
+pub fn default_dir() -> PathBuf {
     if let Ok(d) = std::env::var("MACPAD_INSTALL_DIR") {
         if !d.is_empty() {
             return PathBuf::from(d);
@@ -522,6 +522,15 @@ pub fn standing_in_install() -> bool {
         .unwrap_or(false)
 }
 
+/// True when the default folder already holds an installed editor.
+///
+/// The window asks, because Setup is also the repair path, and a person who
+/// just watched an uninstall close a window and remove nothing needs Setup to
+/// say what it found.
+pub fn installed_here() -> bool {
+    default_dir().join("macpad.exe").is_file()
+}
+
 /// Where the installed copy lives.
 fn installed_dir() -> PathBuf {
     // The temp copy is told the answer directly, because by then it is no
@@ -572,11 +581,63 @@ pub fn run_headless() {
         return;
     }
     TOTAL.store(3, Ordering::Relaxed);
-    let _ = remove_all();
+    let outcome = remove_all();
     // The copy in %TEMP% is the last thing left, and it is not in the folder.
     if let Ok(me) = std::env::current_exe() {
         let _ = std::fs::remove_file(&me);
     }
+    if let Err(e) = outcome {
+        report_headless_failure(&e);
+    }
+}
+
+/// Tell a person that the removal did not happen, when there is no window left
+/// to say it in.
+///
+/// This path used to discard the result. A user who ran the uninstaller with
+/// MacPad++ open saw the window close, saw nothing removed, and got exit code
+/// 0 — a program that reports success while leaving the product installed is
+/// worse than one that fails, because nothing in it invites a second look.
+///
+/// There is no window here by design: Control Panel's quiet uninstall and the
+/// hand-off from the confirm screen run with nobody watching for a widget. A
+/// message box is the channel that exists for this case, and the exit code
+/// carries the same answer to a script.
+#[cfg(windows)]
+fn report_headless_failure(why: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use winapi::um::winuser::{MB_ICONWARNING, MB_OK, MessageBoxW};
+
+    let wide = |s: &str| -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let title = wide("MacPad++ uninstall");
+    let body = wide(&format!(
+        "MacPad++ was not removed.\n\n{why}\n\n\
+         Nothing was deleted, so the program is still installed."
+    ));
+    unsafe {
+        // NULL hwnd: this process has no window. The box is system-modal, which
+        // is the point — a scripted run that cannot finish should stop and say
+        // why, not vanish.
+        MessageBoxW(
+            std::ptr::null_mut(),
+            body.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONWARNING,
+        );
+    }
+    std::process::exit(1);
+}
+
+#[cfg(not(windows))]
+fn report_headless_failure(why: &str) {
+    eprintln!("MacPad++ was not removed.\n{why}");
+    std::process::exit(1);
 }
 
 /// A process cannot delete its own image on Windows. The uninstaller is
