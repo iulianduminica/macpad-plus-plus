@@ -12,6 +12,27 @@ tools/*.png
 # Editor and OS noise.
 *.log
 .DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vs/
+*.swp
+
+# Secrets. Nothing in this project holds a credential, and the rule costs
+# nothing to keep. A committed key is the one thing a .gitignore cannot take
+# back after the fact.
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+secrets.*
+credentials*
+
+# Local overrides a developer keeps out of the tree.
+/settings.local.toml
+/notes/
 
 # Intermediate locale dictionaries: regenerated from the JSON each round.
 /tools/*_base.tsv

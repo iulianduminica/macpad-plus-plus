@@ -1,0 +1,60 @@
+name: Feature request
+description: Ask for something MacPad++ does not do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Say the problem before the solution. A request that starts with the
+        feature is hard to answer, because there is often a cheaper way to fix
+        the problem.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what stops you.
+      placeholder: |
+        I compare two config files by eye. There is no side by side view, so I
+        open two windows and scroll between them.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The behaviour you want, in plain words.
+    validations:
+      required: true
+  - type: textarea
+    id: notepadpp
+    attributes:
+      label: Does Notepad++ do this?
+      description: |
+        MacPad++ aims to match Notepad++'s behaviour, so this decides a lot.
+        Say the menu path if it does, and say "no" if it does not.
+      placeholder: |
+        No. Notepad++ has no diff view either; people use a plugin.
+    validations:
+      required: true
+  - type: textarea
+    id: workarounds
+    attributes:
+      label: What you tried instead
+      description: A setting, a macro, a plugin, an external tool.
+  - type: dropdown
+    id: willing
+    attributes:
+      label: Would you implement it?
+      options:
+        - Yes, and I will open a pull request
+        - Yes, with guidance on where the code goes
+        - No
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the open issues and did not find this
+          required: true

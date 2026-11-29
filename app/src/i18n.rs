@@ -1914,8 +1914,14 @@ const ENGLISH: &[(&str, &str)] = &[
         "about.tagline",
         "A text editor for developers, rewritten in Rust.",
     ),
-    ("about.based", "Based on the ideas of Notepad++ (GPL v3)."),
-    ("about.license", "Licensed under GPL-3.0-or-later."),
+    (
+        "about.based",
+        "Based on the ideas of Notepad++, with no shared code.",
+    ),
+    (
+        "about.license",
+        "MacPad++ is free software, released as open source under the GNU GPL v3. Copyright (C) 2026 Iulian Duminica.",
+    ),
     ("tip.unsaved", "Unsaved changes"),
     ("tip.close_file", "Close this file"),
     ("tip.new_file", "New file"),
@@ -2215,6 +2221,29 @@ mod tests {
         assert!(f2.contains("sactiver"), "French deactivate: {f2}");
         let f3 = &fr.strings["lang.udl_collection"];
         assert!(f3.contains("langages"), "French languages: {f3}");
+
+        // The About dialog's licence sentence, added when the LICENSE file was
+        // re-pointed at the project's own holder. The German verb carries an
+        // umlaut and the French words carry accents, and the script that writes
+        // them had already double-encoded one of them: a UTF-8 byte pair pasted
+        // into a string that is then encoded as UTF-8 again arrives as
+        // "verÃ¶ffentlicht". The mojibake test sees that one; these catch the
+        // plain mistypes.
+        let dlic = &de.strings["about.license"];
+        assert!(dlic.contains("veröffentlicht"), "German published: {dlic}");
+        assert!(
+            dlic.contains("Freie Software"),
+            "German free software: {dlic}"
+        );
+        let flic = &fr.strings["about.license"];
+        assert!(flic.contains("publié"), "French published: {flic}");
+        assert!(
+            flic.contains("logiciel libre"),
+            "French free software: {flic}"
+        );
+        let fb = &fr.strings["about.based"];
+        assert!(fb.contains("Inspiré"), "French inspired: {fb}");
+        assert!(fb.contains("idées"), "French ideas: {fb}");
     }
 
     /// One locale file, read from the shipped directory.

@@ -4,8 +4,23 @@
 # would break it. PowerShell reads LF scripts happily, so nothing needs CRLF.
 * text=auto eol=lf
 *.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
 *.ico binary
+*.icns binary
 *.dll binary
 *.exe binary
+*.bin binary
+*.lib binary
+*.obj binary
+*.pdb binary
 *.dmg binary
 *.zip binary
+*.7z binary
+
+# The vendored upstream trees are checked out byte for byte. Marking them
+# explicitly means a line-ending normalisation can never touch a file whose
+# parity measurement depends on its exact bytes.
+vendor/** -text
+parity/** -text

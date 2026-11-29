@@ -1,0 +1,86 @@
+name: Bug report
+description: Something MacPad++ does is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A reproducible report is the one that gets fixed. Please fill in every
+        field, and say "I don't know" rather than guessing.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead.
+      placeholder: |
+        Expected: pressing Ctrl+Shift+U inserts a Unicode character.
+        Got: nothing, and no sound.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that shows it, starting from a fresh launch.
+      placeholder: |
+        1. Open a new document.
+        2. Type 41 and press Ctrl+Shift+U.
+        3. Nothing is inserted.
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: The file, if it needs one
+      description: |
+        Paste a small one inline, or attach it. Say the language from the
+        Language menu, because syntax styling changes the behaviour.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The Help, About dialog shows it.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Plugins installed
+      description: |
+        List the files in `%APPDATA%\MacPad++\plugins`, or say "none". A plugin
+        can cause a bug that looks like the editor's.
+      placeholder: |
+        NppExport.dll, ExplorerPlugin.dll
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings that matter
+      description: |
+        Anything you changed in Preferences, and whether you run in portable
+        mode. A redacted `settings.toml` is fine.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reproduced it with no plugins installed
+          required: false
+        - label: I searched the open issues and did not find it
+          required: true
+        - label: This is not a security problem, which has its own private form
+          required: true
