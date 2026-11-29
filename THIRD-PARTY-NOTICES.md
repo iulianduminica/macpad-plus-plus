@@ -23,6 +23,25 @@ Both are unmodified upstream copies under Neil Hodgson's permissive
 licence, which allows use, modification and redistribution without fee.
 Full text: `vendor/scintilla/License.txt`, `vendor/lexilla/License.txt`.
 
+### Vendored plugin binaries
+
+Not source, and not from Notepad++. These are prebuilt third-party
+plugins, kept as the fixture for the plugin compatibility matrix: the
+matrix is measured by loading a real plugin, and a plugin written for
+this repository can only exercise the part of the interface it uses.
+They are redistributed under their own licence, which permits it.
+
+| File | What it is | Licence | Source |
+| --- | --- | --- | --- |
+| `parity/plugins/LuaScript/LuaScript.dll` | a Lua scripting plugin for Notepad++ | GPL-2.0 | <https://github.com/dail8859/LuaScript> |
+| `parity/plugins/LuaScript/Lua.dll` | the Lua runtime that plugin links | MIT | <https://www.lua.org/> |
+| `parity/plugins/Config/startup.lua` | the plugin script, loaded at startup | GPL-2.0, part of LuaScript | <https://github.com/dail8859/LuaScript> |
+
+Each binary carries the licence of the project it comes from. LuaScript
+is recorded as GPL-2.0 by its own repository, and the Lua runtime is MIT.
+Nothing here is a claim about code nobody in this project wrote.
+
+
 ## Crates in this workspace
 
 Written for this project, GPL-3.0-or-later, the same licence as the

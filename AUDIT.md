@@ -4,7 +4,7 @@ Two machine-checked audits, each against a vendored copy of Notepad++'s own
 resources. Neither is a judgement: every row names a function, an i18n key, or a
 reason, and a verifier rejects the file if a row is wrong.
 
-## 1. Menu commands — `tools/parity_map.tsv`
+## 1. Menu commands: `tools/parity_map.tsv`
 
 | | |
 |---|---|
@@ -15,15 +15,15 @@ reason, and a verifier rejects the file if a row is wrong.
 
 The verifier rejects a row that names a command the app does not have, a row that
 classifies an id twice, and a row left unclassified. Its reverse check flags ids
-whose words match MacPad++'s own inventory — that is how six "gaps" that were
+whose words match MacPad++'s own inventory: that is how six "gaps" that were
 already implemented, and a false gap for the Shortcut Mapper, were found.
 
 The 3 remaining gaps are measured, not assumed: Resource file, Swift and
 TypeScript have no Lexilla lexer (`SciLexer.h` defines no `SCLEX_RC`, and the
-lexer list has no Swift or TypeScript) and syntect's default set — 75 grammars,
-printed by a probe program, not recalled from memory — has none of the three.
+lexer list has no Swift or TypeScript) and syntect's default set has none of the three. That set is 75 grammars
+printed by a probe program, not recalled from memory.
 
-## 2. Dialogs — `tools/dialog_map.tsv`
+## 2. Dialogs: `tools/dialog_map.tsv`
 
 | | |
 |---|---|
@@ -41,18 +41,18 @@ refuses to run on a thin fixture.
 Each vendored file's size was checked against the size the GitHub API reports for
 that blob, so a truncated download is a failed audit, not a quiet one.
 
-The one `partial` is Plugins Admin. Its 13 controls are built — plugin list,
+The one `partial` is Plugins Admin. Its 13 controls are built: plugin list,
 search, Next, read-only log, list-version and repository lines, and all five
-action buttons — and the buttons write into the log the reason they cannot act,
+action buttons, and the buttons write into the log the reason they cannot act,
 because MacPad++ has no plugin repository. The control that makes Plugins Admin
 what it is, browsing a remote catalogue, is the one thing not here. A dialog can
 be built; a server cannot.
 
-## 2b. Editing core — `tools/editing_inventory.tsv`
+## 2b. Editing core: `tools/editing_inventory.tsv`
 
 | | |
 |---|---|
-| Source | `parity/upstream/preference.rc` — Notepad++'s own Preferences resource |
+| Source | `parity/upstream/preference.rc`, Notepad++'s own Preferences resource |
 | Extracted by | `tools/dump_editing.ps1` → 231 controls from 23 pages |
 | Checked by | `tools/verify_editing.ps1` |
 | Result | **231 controls: 231 impl · 0 partial · 0 gap** |
@@ -63,7 +63,7 @@ a judgement, and the measured number was 30.7%.
 Each control is joined to the app by three routes: a Settings field sharing words
 with the control's id, the control's label reaching an i18n value whose key the
 app asks for, and a hand-written alias table for the ids no string join can
-reach — `IDC_CHECK_LINENUMBERMARGE` is a typo in upstream (MARGE, not MARGIN),
+reach, `IDC_CHECK_LINENUMBERMARGE` is a typo in upstream (MARGE, not MARGIN),
 and `IDC_CHECK_ENABLTAGSMATCHHILITE` has an extra `s`. Every alias is checked
 twice: the field must exist, **and something outside `settings.rs` must read it**.
 
@@ -81,7 +81,7 @@ parse on the way out as well as the way in. Each run deleted a row: 231 → 222 
 gets quietly easier every time it is run and cannot be run twice. It now writes
 nothing; the fixture is regenerated from the `.rc` by `dump_editing.ps1`. The
 other five verifiers were checked for the same defect by running each twice and
-comparing — they write output files and read their fixtures, so they are
+comparing, they write output files and read their fixtures, so they are
 idempotent.
 
 What 100% does not mean: that each control was watched working on screen. The
@@ -102,7 +102,7 @@ verifier; five did, and they are fixed.
 The ids in the config are numbers; `menuCmdID.h` defines them as nested
 expressions (`IDM_FILE_NEW` = `(IDM_FILE + 1)`, `IDM_FILE` = `(IDM + 1000)`,
 `IDM` = `40000`), so the tool evaluates them. All 45 buttons joined to a resolved
-name — that is what proves the arithmetic, because a base off by 40 000 matches
+name, that is what proves the arithmetic, because a base off by 40 000 matches
 nothing.
 
 ## 4. Tab context menu
@@ -117,7 +117,7 @@ nothing.
 
 | | |
 |---|---|
-| Source | `parity/upstream/winmain.cpp` — every switch string the file compares against |
+| Source | `parity/upstream/winmain.cpp`, every switch string the file compares against |
 | Table | `app/src/cli.rs::SWITCHES`, 25 audit tests |
 | Result | **26 of 26 recognised, 0 missing** |
 
@@ -125,7 +125,7 @@ The table first read "all 27 recognised", counted from the `FLAG_*` constants.
 Measuring against every switch string `winmain.cpp` actually compares against
 found two the constant list never named, and neither was recognised:
 `-notepadStyleCmdline` and `-pluginMessage=`. Both were parsed as unrecognised
-tokens, which means they became **file names** — `macpad -pluginMessage=run`
+tokens, which means they became **file names**, `macpad -pluginMessage=run`
 opened a file called "run". That is the failure mode `-newInstance` had, and it
 is why an unrecognised switch is a bug class, not a cosmetic gap. Two tests pin
 both; the second asserts the message is not mistaken for a file.
@@ -142,14 +142,14 @@ equivalent of; they are recognised and ignored, not treated as file names.
 
 `-titleAdd=` is verified live: the window reads
 `…tab1.txt — MacPad++ - AUDIT`. It has to be applied in `update_title`, not in the
-window builder, because the title is rewritten every frame — the first attempt set
+window builder, because the title is rewritten every frame, the first attempt set
 it on the builder and the app overwrote it, which a live run caught.
 
 ## 6. Keyboard shortcuts
 
 | | |
 |---|---|
-| Source | `parity/upstream/Parameters.cpp` — 379 rows of `{ VK_N, IDM_FILE_NEW, ctrl, alt, shift, … }` |
+| Source | `parity/upstream/Parameters.cpp`, 379 rows of `{ VK_N, IDM_FILE_NEW, ctrl, alt, shift, … }` |
 | Extracted by | `tools/dump_shortcuts.ps1` |
 | Tests | `app/src/keymap.rs::shortcut_audit_tests`, 4 tests |
 | Result | **379 default rows; 364 mapped, 3 not applicable, 0 gaps** |
@@ -165,7 +165,7 @@ user who switches presses without looking. 67 of them were unbound in MacPad++.
 
 The added chords go through `ins_keep`, which binds only a key nothing else
 claims. That is not decoration: the first pass used the plain inserter and
-**silently moved six chords** — F1 off "next mark" onto About, Ctrl+Q off Exit
+**silently moved six chords**, F1 off "next mark" onto About, Ctrl+Q off Exit
 onto the block comment, Ctrl+0 off reset-font-size, Ctrl+Shift+K off clear-marks,
 Ctrl+Alt+L off toggle-fold, Ctrl+Shift+Q off stop-recording. The existing test
 `every_shortcut_the_menus_print_is_a_real_binding` caught all six, because the
@@ -179,7 +179,7 @@ Ctrl+Alt+F, Ctrl+Shift+K, Ctrl+Shift+Q, Alt+Shift+B, Ctrl+0, and F7.
 F7 is the interesting one. Notepad++ registers it **twice**, for "go to next
 found" and for "focus on found results"; the second registration loses. MacPad++
 already had the first, which is the one users reach for, and the chord upstream
-really leaves free in that family is Shift+F4 — going to the previous hit — so
+really leaves free in that family is Shift+F4, going to the previous hit, so
 that is the one added.
 
 The numbered families (marker jumps, fold levels, tab select) are bound by loops,
@@ -191,7 +191,7 @@ the extractor's limit is recorded in its own comment.
 
 | | |
 |---|---|
-| Source | `parity/upstream/Notepad_plus_msgs.h` — 118 `#define NPPM_` ids |
+| Source | `parity/upstream/Notepad_plus_msgs.h`, 118 `#define NPPM_` ids |
 | Extracted by | `tools/dump_plugin_messages.ps1` |
 | Table | `crates/plugins/src/messages.rs`, 5 tests |
 | Result | **118 ids: 115 answered · 3 open** |
@@ -202,7 +202,7 @@ be a name search across every Rust file, and that counted a bare
 `pub const NPPM_X` declaration as handling `NPPM_X`. Four docking-module
 messages were declared, named in `name_of`, and never answered; the audit
 reported 112 handled where the host answered 102. Declaring a message is not
-closing it — a plugin that sends one gets nothing back, which is the precise
+closing it, a plugin that sends one gets nothing back, which is the precise
 failure this surface exists to catch. Fixing the join exposed six more
 declared-only messages, all features MacPad++ already has behind a menu command;
 all six are answered now, including `NPPM_MODELESSDIALOG`, which the header says
@@ -223,12 +223,12 @@ more needed" put it in the refuse column; the question it asks was never read:
 > necessary.
 
 That is a yes/no question about this host, and this host answers
-`NPPM_ALLOCATECMDID` — the arm is two below in the same match. So `TRUE` is a
+`NPPM_ALLOCATECMDID`: the arm is two below in the same match. So `TRUE` is a
 fact, not an invention. "Deprecated" describes how often callers use a message,
 not whether an answer exists. The test does not accept a bare `TRUE`: it calls
 `NPPM_ALLOCATECMDID` for real, passes a pointer, and requires the host to have
 allocated command ids. A claim about the host is checked against the host.
-Refusing was not the safe option — the probe decides whether a plugin installs
+Refusing was not the safe option: the probe decides whether a plugin installs
 the subclassing workaround, so an unanswered question is a plugin guessing.
 
 **The six docking-manager messages are implemented.** The note on them read
@@ -237,8 +237,8 @@ feature not built and concluded from that that the messages could not be
 answered. What the messages ask for is narrower: a plugin's dockable panel is a
 real Win32 window the plugin creates, and Notepad++'s manager re-parents it,
 strips the frame a docked panel must not draw, and lays it out. MacPad++ is a
-native Windows program with a real `HWND` — the same one the plugin host already
-publishes in `NppData` — so the operation is available. `app/src/docking.rs`
+native Windows program with a real `HWND`, the same one the plugin host already
+publishes in `NppData`, so the operation is available. `app/src/docking.rs`
 adopts the window, decodes the `DWS_DF_CONT_*` mask, shows and hides on
 `DMMSHOW`/`DMMHIDE`, re-lays out on `DMMUPDATEDISPINFO`, raises by name on
 `DMMVIEWOTHERTAB`, and answers `DMMGETPLUGINHWNDBYNAME` from the panels this host
@@ -250,7 +250,7 @@ drag-to-dock, floating, and splitters against the text. That is the docking
 manager's mouse UI, not part of any message a plugin can call.
 
 `DockedWidgetData` is vendored from upstream's `Docking.h` and its layout is
-pinned by a test — size, alignment and every field offset. The test caught my
+pinned by a test: size, alignment and every field offset. The test caught my
 arithmetic: I wrote 80 bytes, reasoning that the trailing `int` needs padding
 before the final pointer, and it does not, because the `dlg_id`/`u_mask` pair
 already fills a natural slot. The struct is 72.
@@ -261,7 +261,7 @@ recording because they are the shape that ships silently:
 - The new match arms named `NPPM_DMMVIEWOTHERTAB` and
   `NPPM_DMMGETPLUGINHWNDBYNAME`, which were never declared in `messages.rs`.
   Rust read an unknown identifier in a match position as a **binding pattern**,
-  so each arm was a catch-all that swallowed every handler written after it —
+  so each arm was a catch-all that swallowed every handler written after it:
   74 arms, including the toolbar, status-bar and session handlers. Only
   `unreachable pattern` and the vendored-header test said so.
 - `GetWindowLongW` returns `i32` and the `WS_*` constants are `u32`. Doing the
@@ -270,7 +270,7 @@ recording because they are the shape that ships silently:
   arithmetic is done in `u32` and cast at both ends.
 
 A registration with no name or no window is refused rather than adopted as an
-invisible leak, and registering the same window twice reuses the panel — one
+invisible leak, and registering the same window twice reuses the panel, one
 window, one tab. On shutdown every adopted window is re-parented back to the
 desktop, because a child whose parent dies is destroyed by the OS, and a plugin
 that then frees its dialog in `finalizePlugin` is freeing a window that is
@@ -283,15 +283,15 @@ document, switch files, dock a panel or set a status-bar field until the host
 answers the messages that ask. Each one it does not answer is a plugin feature
 that silently does nothing, and the plugin has no way to report it.
 
-Upstream builds the ids from three bases — `NPPMSG` = `WM_USER + 1000`,
-`RUNCOMMAND_USER` = `WM_USER + 3000`, and `NOTEPADPLUS_USER_INTERNAL` — and the
+Upstream builds the ids from three bases, `NPPMSG` = `WM_USER + 1000`,
+`RUNCOMMAND_USER` = `WM_USER + 3000`, and `NOTEPADPLUS_USER_INTERNAL`, and the
 arithmetic is part of the contract.
 
 **This is the audit's most instructive failure.** The first draft of
 `messages.rs` declared 30 message ids written from the shape of the names.
-Seventeen of them do not exist upstream at all — `NPPM_GETVIEW`, `NPPM_OPENFILE`,
+Seventeen of them do not exist upstream at all, `NPPM_GETVIEW`, `NPPM_OPENFILE`,
 `NPPM_NEWDOC`, `NPPM_GETPLUGINSDIRECTORY` and the rest were plausible strings with
-plausible numbers — and of the thirteen that do exist, most had the wrong offset.
+plausible numbers, and of the thirteen that do exist, most had the wrong offset.
 Nothing in the code would have noticed: a plugin sending a real message would have
 been routed to the handler for a made-up one that happened to share its value, and
 returned an answer that looks plausible. The test that now exists re-reads the
@@ -300,7 +300,7 @@ It failed on the first run, and that is the only reason the file is correct.
 
 The 72 live gaps are recorded, not closed. They are the dock-manager messages
 (`NPPM_DMM*`), the session messages, the toolbar-icon messages and the buffer
-messages, and each needs a host feature behind it — a docking surface, a session
+messages, and each needs a host feature behind it, a docking surface, a session
 format, an icon slot. Declaring a constant for a message with nothing behind it is
 worse than not declaring it: the plugin is told "yes" and gets an empty answer.
 
@@ -308,15 +308,15 @@ worse than not declaring it: the plugin is told "yes" and gets an empty answer.
 
 Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
 `DOC_TYPE`, `EOF_FORMAT`, `UNICODE_TYPE`, `DOC_SIZE`, `CUR_POS`, `TYPING_MODE`.
-MacPad++'s shows all six — language, line ending, encoding, size, line/column and
-selection, and INS/OVR with click-to-toggle — plus read-only and modified state.
+MacPad++'s shows all six: language, line ending, encoding, size, line/column and
+selection, and INS/OVR with click-to-toggle, plus read-only and modified state.
 **At parity.**
 
-## 9. Syntax coverage — `tools/verify_languages.ps1`
+## 9. Syntax coverage: `tools/verify_languages.ps1`
 
 | | |
 |---|---|
-| Source | `parity/Notepad_plus.rc` — the `MENUITEM` rows of the `&Language` popup |
+| Source | `parity/Notepad_plus.rc`, the `MENUITEM` rows of the `&Language` popup |
 | Dump | `tools/dump_languages.ps1` → 98 menu items, 94 languages, 4 non-language items |
 | Table | `tools/language_inventory.tsv` |
 | Result | **94 of 94 languages, 0 gaps** |
@@ -325,7 +325,7 @@ The menu, not a typed number. The parity table carried "128 of 140" for this
 surface, and 140 was a figure written into a note with no fixture behind it; the
 app's own test compared against a 55-name list hand-typed to look like
 Notepad++'s menu. Reading the resource file gives 98 items, of which 4 are not
-languages at all — "Define your language...", the UDL folder, the UDL collection
+languages at all, "Define your language...", the UDL folder, the UDL collection
 site, and the "User-Defined" header. Counting those as languages would inflate
 the denominator, which is the mistake the 140 was.
 
@@ -342,7 +342,7 @@ Script", Caml is OCaml, Microsoft Transact-SQL is MSSQL, Shell is "Bourne Again
 Shell (bash)", Tektronix extended HEX is TEHex.
 
 **The alias table is probed, not trusted.** An alias counts only when the name it
-points at is in the menu MacPad++ actually builds — read out of the engine by the
+points at is in the menu MacPad++ actually builds, read out of the engine by the
 `print_language_menu` probe, not from the tables that feed it. Pointing one alias
 at a language that does not exist turns the row back into a gap and drops the
 score to 98.9%, which is what an invented alias must do.
@@ -358,7 +358,7 @@ hand-typed list.
   variable editor is marked `partial` and has not been itemised.
 - **The one `partial` dialog.** Plugins Admin names in its note what is missing,
   written from the control list in the fixture. The note is prose, and the
-  verifier checks the named key, not the prose — one row in the first revision
+  verifier checks the named key, not the prose, one row in the first revision
   of the dialog map claimed a toolbar that did not exist, and the verifier
   accepted it. Treat a `partial` note as a claim to re-check, not as a checked
   fact.
@@ -370,11 +370,11 @@ hand-typed list.
   drive.** Verified live: 32 toolbar icons, the tab context menu open with
   Notepad++'s rows, TypeScript/RC/Swift syntax, Ctrl+Shift+U, and `-titleAdd=`
   in the window title. Not verified live: the Preferences tree, the Style
-  Configurator and the UDL editor's contents — the harness cannot open an egui
+  Configurator and the UDL editor's contents, the harness cannot open an egui
   menu, so those surfaces are graded by joins against real files, never
   photographed.
 
-## The prose verifier — `tools/verify_prose.ps1`
+## The prose verifier: `tools/verify_prose.ps1`
 
 The name verifier checks that a claimed function exists. It cannot check that the
 note beside it is true, and that gap is not hypothetical: a row in the first
@@ -401,7 +401,7 @@ Two things the test exposed in the verifier itself, both real:
   the row index. Every row reported as the injected row, and the gate never
   fired. Renamed to `$grounded`.
 - The first injection targeted a row classified `na`, which the tool skips by
-  design — an `na` row makes no claim, so it has nothing to ground. The test was
+  design, an `na` row makes no claim, so it has nothing to ground. The test was
   passing on a row it never checked.
 
 The heuristic is allowed to be noisy; a false alarm costs a look. What it must
@@ -463,7 +463,7 @@ measurement three times in this project.
 ## 10. Size against Notepad++
 
 The brief says the shipped program must be no larger than Notepad++'s. That was
-being reported against a reference number — "about 4.3 MB" — that had never been
+being reported against a reference number, "about 4.3 MB", that had never been
 measured, and it was wrong by 2.4 MB. The numbers below are the current release's,
 read from the GitHub release API for v8.9.9.1 (2026-11-12), and MacPad++'s from
 the build in `dist/`.
@@ -472,14 +472,14 @@ the build in `dist/`.
 |---|---|---|---|
 | x64 installer `.exe` | 4,370,321 B (4.17 MB) | 7,048,536 B (6.72 MB) | 62% of theirs |
 | x64 portable `.zip` | 5,524,002 B (5.27 MB) | 8,369,720 B (7.98 MB) | 66% of theirs |
-| x64 portable `.7z` | — | 6,167,878 B (5.88 MB) | |
-| minimalist portable `.7z` | — | 4,089,162 B (3.90 MB) | the smallest they ship |
+| x64 portable `.7z` |, | 6,167,878 B (5.88 MB) | |
+| minimalist portable `.7z` |, | 4,089,162 B (3.90 MB) | the smallest they ship |
 
 The installer and the portable zip are both smaller than Notepad++'s equivalents.
 The one artifact where MacPad++ is beaten is the minimalist build: Notepad++ ships
 a 3.90 MB minimalist portable that strips plugins and the updater, and MacPad++
 has no minimalist configuration, so there is nothing to compare at that size.
 
-The `.icns` is not in the Windows installer — `installer/macpad.nsi` references
+The `.icns` is not in the Windows installer, `installer/macpad.nsi` references
 only `installer/images/macpad.ico`. The `.icns` belongs to the macOS bundle that
 `tools/package-macos.sh` assembles, so its size costs the `.dmg`, not the `.exe`.

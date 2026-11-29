@@ -1,28 +1,34 @@
 # Parity reference
 
-Files kept from the upstream Notepad++ source tree, and the reason each one is
-here. This is **not** a checkout of Notepad++ — the whole tree is 32 MB of C++ we
-do not compile, and none of it is needed to build MacPad++. These four files are.
+Files kept from outside this project, and the reason each one is here. Most are
+from the upstream Notepad++ source tree. The plugin binaries under `plugins/`
+are not: they are third-party plugins with their own authors and licences,
+described below. This is **not** a checkout of Notepad++. The whole tree is
+32 MB of C++ we do not compile, and none of it is needed to build MacPad++.
+These files are.
 
 ## `Notepad_plus.rc` (86 KB)
 
 The menu resource. It is the authority on what Notepad++'s menus contain, which
 makes it the only honest way to answer "have we translated everything?".
 `tools/audit_parity.ps1` walks it: 581 `MENUITEM` lines, 481 distinct command ids,
-matched against MacPad++'s commands by **id, not label** — labels are translated
+matched against MacPad++'s commands by **id, not label**, labels are translated
 and reworded, so matching on them reports a gap at every place we worded something
 better.
 
 The audit found five commands we were missing and one we had **wrong**:
 `IDM_EDIT_TRIMALL` is labelled "Trim both and EOL to Space", and MacPad++
-implemented "Trim All Space" — deleting every space in the text, so `let x = 1`
+implemented "Trim All Space", deleting every space in the text, so `let x = 1`
 became `letx=1`.
 
 `crates/core/src/rcfile.rs` parses this file as a test.
 
 ## `plugins/LuaScript/LuaScript.dll`, `plugins/LuaScript/Lua.dll` (869 KB)
 
-Real Windows plugins, with real import tables.
+Real Windows plugins, with real import tables. Not from Notepad++'s tree.
+LuaScript is by dail8859 and is GPL-2.0 (<https://github.com/dail8859/LuaScript>);
+`Lua.dll` is the Lua runtime, MIT. They are redistributed here under those
+licences, which permit it, and they are listed in `THIRD-PARTY-NOTICES.md`.
 
 `crates/plugins/src/imports.rs` reads a PE import directory. The test that
 matters is this one, and the reason it exists is a bug I cannot fix any other
@@ -45,5 +51,5 @@ a wrong assertion.
 
 A test that skips when its fixture is missing is a test that passes when the
 fixture is deleted. So the fixtures live here, in the repository, and
-`the_parity_reference_is_present` fails loudly if they are ever removed — naming
+`the_parity_reference_is_present` fails loudly if they are ever removed, naming
 the cause instead of reporting a suite of green tests that verify nothing.

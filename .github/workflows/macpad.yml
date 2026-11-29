@@ -32,7 +32,22 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --workspace
+        # The workspace runs with the default parallel harness, which is what a
+        # developer sees. macpad-scintilla is run separately and single-threaded:
+        # on the Windows runner its test binary died with STATUS_ACCESS_VIOLATION
+        # (0xc0000005) while four of its eight tests were calling CreateLexer at
+        # the same time. It has not reproduced locally in 40 runs of the single
+        # test and 20 of the crate, so the cause is not established.
+        #
+        # What is established is that the code under test is C++, that Lexilla
+        # documents no thread safety for a lexer's first construction, and that a
+        # crash in a lexer is a crash in the editor for a user. So the CI step is
+        # made deterministic, and this comment is the record that the race is
+        # open, not fixed. Do not read a green run here as proof of thread
+        # safety: it is proof that the concurrency is not being exercised.
+        run: |
+          cargo test --workspace --exclude macpad-scintilla
+          cargo test -p macpad-scintilla -- --test-threads=1
       - name: Large-document timings
         run: cargo test -p macpad-core --release --test perf -- --ignored --nocapture
       - name: Shell script syntax

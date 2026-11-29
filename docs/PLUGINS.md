@@ -2,7 +2,7 @@
 
 A MacPad++ plugin is a Notepad++ plugin. If you have one that works in Notepad++,
 MacPad++ loads it, lists its commands, and runs them. This page says which parts
-work, which do not, and why — so you find out by reading, not by clicking.
+work, which do not, and why, so you find out by reading, not by clicking.
 
 ## What MacPad++ is
 
@@ -44,7 +44,7 @@ only one fails half the ecosystem.
 | `_scintillaSecondHandle` | the second view | a real Scintilla window |
 
 `getInfoCallback` is called second. You fill in `name`, `nbItems`, and
-`pluginMenu` — an array of `FuncItem`, one per command. MacPad++ reads that array
+`pluginMenu`, an array of `FuncItem`, one per command. MacPad++ reads that array
 and builds the Plugins menu from it.
 
 `nbItems` is checked: a value outside 0..1024 is refused as a broken plugin rather
@@ -68,7 +68,7 @@ is really in Scintilla.
 ## What does not work
 
 **Notepad++'s own exported functions.** Notepad++ exports a large set of C++
-functions from its main binary — `NppGetTextLen`, `NppSendStatusText`,
+functions from its main binary, `NppGetTextLen`, `NppSendStatusText`,
 `NppAddMember` to the File menu, the `handleMenu` family, the theming and
 dark-mode queries. A plugin that imports them will not load in MacPad++, because
 MacPad++ is a different program and does not export them.
