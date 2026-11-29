@@ -194,7 +194,7 @@ the extractor's limit is recorded in its own comment.
 | Source | `parity/upstream/Notepad_plus_msgs.h` — 118 `#define NPPM_` ids |
 | Extracted by | `tools/dump_plugin_messages.ps1` |
 | Table | `crates/plugins/src/messages.rs`, 5 tests |
-| Result | **118 ids: 114 answered · 4 open** |
+| Result | **118 ids: 115 answered · 3 open** |
 
 The join is against the `HANDLED` list in `messages.rs`, which is the list the
 crate's sweep test walks, asserting every entry returns an `Answer`. It used to
@@ -208,13 +208,28 @@ declared-only messages, all features MacPad++ already has behind a menu command;
 all six are answered now, including `NPPM_MODELESSDIALOG`, which the header says
 must not be ignored or a plugin's own dialog cannot use Tab or Ctrl-C.
 
-The 4 that stay open are open on purpose. All four are `_DEPRECATED` and refused
+The 3 that stay open are open on purpose. All three are `_DEPRECATED` and refused
 because answering them would mean inventing a shape:
 `NPPM_DESTROYSCINTILLAHANDLE_DEPRECATED` invites a plugin to free memory
 MacPad++ owns; `NPPM_ADDTOOLBARICON_DEPRECATED` takes an `HBITMAP` and a Windows
 toolbar struct; `NPPM_GETENABLETHEMETEXTUREFUNC_DEPRECATED` returns a function
-pointer into UxTheme; `NPPM_ALLOCATESUPPORTED_DEPRECATED` asks about a message
-that is itself gone.
+pointer into UxTheme.
+
+A fourth, `NPPM_ALLOCATESUPPORTED_DEPRECATED`, was listed with those three and
+does not belong there. The word `DEPRECATED` and the header's "this message is no
+more needed" put it in the refuse column; the question it asks was never read:
+
+> Get NPPM_ALLOCATECMDID supported status. Use to identify if subclassing is
+> necessary.
+
+That is a yes/no question about this host, and this host answers
+`NPPM_ALLOCATECMDID` — the arm is two below in the same match. So `TRUE` is a
+fact, not an invention. "Deprecated" describes how often callers use a message,
+not whether an answer exists. The test does not accept a bare `TRUE`: it calls
+`NPPM_ALLOCATECMDID` for real, passes a pointer, and requires the host to have
+allocated command ids. A claim about the host is checked against the host.
+Refusing was not the safe option — the probe decides whether a plugin installs
+the subclassing workaround, so an unanswered question is a plugin guessing.
 
 **The six docking-manager messages are implemented.** The note on them read
 "needs the docking-module manager MacPad++ does not have", which described a
