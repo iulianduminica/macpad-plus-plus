@@ -52,7 +52,7 @@ This is the question people ask first, so it is answered plainly.
 | Dockable plugin panels | Float, drag, dock, split | Dock into one tabbed column. No dragging, no floating |
 | Built in updater | Yes | No. You download a new build yourself |
 | Macros, search, column mode, session restore | Yes | Yes |
-| Installer size | 7,048,536 bytes | 4,370,321 bytes |
+| Installer size | 7,048,536 bytes | 4,327,587 bytes |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
 MacPad++ is not a port, and it is not a skin over Notepad++. It is a
@@ -88,8 +88,8 @@ These steps assume you have never opened a terminal.
 ### On Windows, the normal way
 
 1. Open a browser and go to this repository's Releases page.
-2. Download `MacPad-0.1.0-win64-Setup.exe`. It is 4,370,321 bytes, so about
-   4.2 MB.
+2. Download `MacPad-0.1.0-win64-Setup.exe`. It is 4,327,587 bytes, so about
+   4.1 MB.
 3. Double click the file. Windows may show a "protected your PC" screen because
    the build is not signed. Choose More info, then Run anyway.
 4. Accept the defaults in the installer and finish.

@@ -85,10 +85,11 @@ comparing, they write output files and read their fixtures, so they are
 idempotent.
 
 What 100% does not mean: that each control was watched working on screen. The
-harness cannot drive egui menus, so the Preferences tree has never been
-photographed. The evidence is three joins against real files. A control that
-stores a setting nothing consults would have passed the first version of the
-verifier; five did, and they are fixed.
+evidence is three joins against real files. The Preferences tree and its Editor
+page have been photographed (`docs/screenshots/preferences.png`), which shows
+the controls exist and are laid out; it does not show all 231 of them behaving.
+A control that stores a setting nothing consults would have passed the first
+version of the verifier; five did, and they are fixed.
 
 ## 3. Toolbar
 
@@ -298,11 +299,15 @@ returned an answer that looks plausible. The test that now exists re-reads the
 vendored header, evaluates its arithmetic, and checks every constant against it.
 It failed on the first run, and that is the only reason the file is correct.
 
-The 72 live gaps are recorded, not closed. They are the dock-manager messages
-(`NPPM_DMM*`), the session messages, the toolbar-icon messages and the buffer
-messages, and each needs a host feature behind it, a docking surface, a session
-format, an icon slot. Declaring a constant for a message with nothing behind it is
-worse than not declaring it: the plugin is told "yes" and gets an empty answer.
+The 3 open messages are recorded, not closed, and all three are `_DEPRECATED`
+and refused on purpose. An earlier revision of this file listed 72 live gaps,
+including the dock-manager messages (`NPPM_DMM*`), the session messages, the
+toolbar-icon messages and the buffer messages. The docking surface was built
+and the rest were answered, and the count is now 115 of 118. The lesson in the
+72 is the one that made the number wrong: the gaps were real at the time, and
+the note describing them was never re-measured after the features landed.
+Declaring a constant for a message with nothing behind it is worse than not
+declaring it: the plugin is told "yes" and gets an empty answer.
 
 ## 8. Status bar
 
@@ -366,13 +371,20 @@ hand-typed list.
   `NPPM_` messages are enumerated and joined. The `SCN_` notifications a plugin
   receives, and the `NPPMSG`-adjacent ids defined outside the vendored header,
   are not enumerated.
-- **Nothing in this audit was watched on screen except what the harness could
-  drive.** Verified live: 32 toolbar icons, the tab context menu open with
-  Notepad++'s rows, TypeScript/RC/Swift syntax, Ctrl+Shift+U, and `-titleAdd=`
-  in the window title. Not verified live: the Preferences tree, the Style
-  Configurator and the UDL editor's contents, the harness cannot open an egui
-  menu, so those surfaces are graded by joins against real files, never
-  photographed.
+- **What was watched on screen, and what was not.** Verified live: 32 toolbar
+  icons, the tab context menu open with Notepad++'s rows, TypeScript/RC/Swift
+  syntax, Ctrl+Shift+U, `-titleAdd=` in the window title, the Search menu with
+  its accelerators, the Settings menu, the Preferences tree with the Editor page
+  expanded, the Style Configurator, the Find dialog, and the About dialog
+  naming the licence. Screenshots of the last six are in `docs/screenshots/`.
+  Not verified live: the UDL editor's contents, and the 231 Preferences controls
+  one at a time.
+  **This bullet used to say the harness cannot open an egui menu, and that the
+  Preferences tree and Style Configurator had never been photographed. That was
+  false, and it was load-bearing: it excused those surfaces from ever being
+  looked at. A click at a menu's coordinates opens it. The claim survived many
+  rounds because nothing contradicted it, and the thing that would have
+  contradicted it was the one experiment nobody ran.**
 
 ## The prose verifier: `tools/verify_prose.ps1`
 
@@ -470,10 +482,10 @@ the build in `dist/`.
 
 | Artifact | MacPad++ | Notepad++ 8.9.9.1 | |
 |---|---|---|---|
-| x64 installer `.exe` | 4,370,321 B (4.17 MB) | 7,048,536 B (6.72 MB) | 62% of theirs |
-| x64 portable `.zip` | 5,524,002 B (5.27 MB) | 8,369,720 B (7.98 MB) | 66% of theirs |
-| x64 portable `.7z` |, | 6,167,878 B (5.88 MB) | |
-| minimalist portable `.7z` |, | 4,089,162 B (3.90 MB) | the smallest they ship |
+| x64 installer `.exe` | 4,327,587 B (4.13 MB) | 7,048,536 B (6.72 MB) | 61% of theirs |
+| x64 portable `.zip` | 5,473,296 B (5.22 MB) | 8,369,720 B (7.98 MB) | 65% of theirs |
+| x64 portable `.7z` | not offered | 6,167,878 B (5.88 MB) | MacPad++ ships a zip, not a 7z |
+| minimalist portable `.7z` | not offered | 4,089,162 B (3.90 MB) | the smallest they ship |
 
 The installer and the portable zip are both smaller than Notepad++'s equivalents.
 The one artifact where MacPad++ is beaten is the minimalist build: Notepad++ ships
