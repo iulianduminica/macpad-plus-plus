@@ -526,12 +526,31 @@ the build in `dist/`.
 
 | Artifact | MacPad++ | Notepad++ 8.9.9.1 | |
 |---|---|---|---|
-| x64 installer `.exe` | 4,327,587 B (4.13 MB) | 7,048,536 B (6.72 MB) | 61% of theirs |
-| x64 portable `.zip` | 5,473,296 B (5.22 MB) | 8,369,720 B (7.98 MB) | 65% of theirs |
+| x64 installer `.exe` | 4,413,096 B (4.21 MB) | 7,048,536 B (6.72 MB) | 63% of theirs |
+| x64 portable `.zip` | 5,574,985 B (5.32 MB) | 8,369,720 B (7.98 MB) | 67% of theirs |
 | x64 portable `.7z` | not offered | 6,167,878 B (5.88 MB) | MacPad++ ships a zip, not a 7z |
 | minimalist portable `.7z` | not offered | 4,089,162 B (3.90 MB) | the smallest they ship |
 
 The installer and the portable zip are both smaller than Notepad++'s equivalents.
+
+The C runtime is statically linked, on the Rust side (`.cargo/config.toml`,
+`-C target-feature=+crt-static`) and on the C++ side (`/MT` in the scintilla
+build script). That costs about 85 KB on the installer, which is the whole
+price, and buys two things. The exe imports no `MSVCP140.dll`,
+`VCRUNTIME140.dll` or `VCRUNTIME140_1.dll`, none of which are part of Windows
+and none of which the installer places, so the app starts on a machine that has
+never had a C++ tool chain. And the C++ and the Rust share one CRT, so there is
+one heap: with the two sides on different CRTs, Lexilla's `new`-allocated
+objects were being released by a Rust side that did not own that heap.
+`dumpbin /DEPENDENTS` on the packaged exe is the check, and it returns nothing:
+
+```powershell
+& $dumpbin /DEPENDENTS dist\MacPad-0.1.0-x86_64-win64\macpad.exe | Select-String 'MSVCP|VCRUNTIME'
+```
+
+The pairing matters more than the direction. `/MD` with Rust static and `/MT`
+with Rust dynamic both fail to link, and the mixed state is the one that
+produces `LNK4098` and two heaps.
 The one artifact where MacPad++ is beaten is the minimalist build: Notepad++ ships
 a 3.90 MB minimalist portable that strips plugins and the updater, and MacPad++
 has no minimalist configuration, so there is nothing to compare at that size.

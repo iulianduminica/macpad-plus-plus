@@ -1,0 +1,25 @@
+# The C runtime, statically linked, on the MSVC targets.
+#
+# The app embeds Scintilla and Lexilla, which are C++. The C++ and the Rust
+# have to agree on which CRT they use, and there are exactly two consistent
+# answers: dynamic on both, or static on both. Anything in between is the
+# `LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs` warning,
+# which means two CRTs in one process, which means two heaps, which means a
+# pointer allocated in one and freed in the other.
+#
+# Static is the answer that ships. The dynamic pairing makes the exe depend on
+# MSVCP140.dll, VCRUNTIME140.dll and VCRUNTIME140_1.dll. None of those are part
+# of Windows: they arrive with the Visual C++ redistributable, and the
+# installer does not place them. On a machine that has never had a C++ tool
+# chain, the app fails to start and Windows shows a missing-DLL dialog.
+#
+# Verified with dumpbin /DEPENDENTS on the release exe: the CRT DLLs are gone
+# from the import table.
+#
+# This applies to the Windows targets only. The Apple targets have no MSVC,
+# and the flag is not meaningful there.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

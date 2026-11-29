@@ -188,17 +188,24 @@ fn main() {
             "/EHsc",
             "/std:c++17",
             "/O2",
-            // The dynamic CRT, to match what Rust links. This used to be /MT,
-            // the static CRT, and the 32-bit build said so out loud:
-            // `LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs`.
-            // That is not a cosmetic warning. /MT gives the C++ its own CRT,
-            // with its own heap, inside a process whose Rust side allocates
-            // through a different one. Lexilla's lexers allocate with C++ `new`
-            // and hand back objects the Rust side releases, so a /MT build has
-            // two heaps and a stream of pointers crossing between them. That is
-            // the shape of an intermittent access violation, and one has been
-            // seen in this crate's tests.
-            "/MD",
+            // The static CRT, to match the Rust side, which is built with
+            // `-C target-feature=+crt-static` (see .cargo/config.toml).
+            //
+            // This used to be /MT with Rust on its default dynamic CRT, and the
+            // 32-bit build said so: `LNK4098: defaultlib 'LIBCMT' conflicts
+            // with use of other libs`. That is not cosmetic. Two CRTs means two
+            // heaps, and Lexilla's lexers allocate with C++ `new` and hand back
+            // objects the Rust side releases, so pointers were crossing between
+            // heaps. That is the shape of an intermittent access violation, and
+            // this crate's tests have shown one.
+            //
+            // The other consistent pairing is /MD with Rust dynamic, and the
+            // app shipped with that briefly. It works, and it costs a dependency
+            // on MSVCP140.dll, VCRUNTIME140.dll and VCRUNTIME140_1.dll, none of
+            // which are part of Windows and none of which the installer placed.
+            // On a clean machine the app does not start. Static on both sides
+            // links one CRT into the exe and needs nothing from the user.
+            "/MT",
             "/DNDEBUG",
             "/DSCI_LEXER",
             "/D_SCRTL_SRC",

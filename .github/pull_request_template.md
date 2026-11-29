@@ -31,7 +31,7 @@ one covers what.
 
 ## Size
 
-The installer is 4,327,587 bytes today. If this adds a dependency, paste the
+The installer is 4,413,096 bytes today. If this adds a dependency, paste the
 new size from `powershell -File tools/package.ps1` and say what the dependency
 bought.
 
