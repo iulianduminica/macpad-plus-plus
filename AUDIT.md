@@ -309,6 +309,50 @@ the note describing them was never re-measured after the features landed.
 Declaring a constant for a message with nothing behind it is worse than not
 declaring it: the plugin is told "yes" and gets an empty answer.
 
+## 7b. The C++ lexer surface crashes intermittently, and the crash is not counted
+
+`macpad-scintilla`'s test binary died with `STATUS_ACCESS_VIOLATION`
+(0xc0000005) on the Windows CI runner. Seven of its eight tests printed ok; the
+eighth, `an_unknown_lexer_yields_nothing_rather_than_panicking`, never reported,
+and cargo named the exit code rather than a failed assertion.
+
+It has now been seen twice: once on CI, and once on the first `cargo test
+--workspace` in a clean clone of the published repository. Against that, twelve
+further full-suite runs in the same clone, forty of the single test and twenty
+of the crate, all clean. So the rate is roughly two in thirty-five full runs.
+Rare is not absent.
+
+The second-order effect is the one worth writing down. **A crashing test binary
+makes the suite report fewer tests, and a total that looks plausible is not a
+total that is complete.** The clean-clone run that crashed summed to 793, not
+864. The missing 71 is exactly `macpad-syntax`'s 70 plus the plugin host's 1
+live test: cargo stops after a binary crashes, so everything scheduled after it
+never ran, and nothing in the output said so. Anyone counting tests as a health
+signal has to count the binaries too, which is why the reproduction command
+below prints both.
+
+What is known about the cause: the native path is compiled (MSVC found, no
+"sources missing" warning), and in the failing run four of the crate's tests
+were calling `CreateLexer` at the same time, because the default harness runs
+tests on separate threads. Lexilla documents no thread safety for a lexer's
+first construction. **The cause is not established and nothing in this
+repository claims it is.** The CI step runs that crate with
+`--test-threads=1`, which makes the build deterministic and removes the
+concurrency; it is a mitigation, not a fix, and the workflow says so in place.
+
+Why it is not cosmetic: a lexer is constructed on the paint path when a file's
+language is resolved. The same fault in a user's editor is a crash while opening
+a file.
+
+Counting the binaries as well as the tests:
+
+```powershell
+cargo test --workspace 2>&1 | Select-String 'test result: ok'   # 15 lines, 864 tests
+```
+
+Fifteen summaries and 864 tests, or the run is incomplete and the number means
+nothing.
+
 ## 8. Status bar
 
 Notepad++'s status bar has 6 panels, read from `Notepad_plus.cpp`:
