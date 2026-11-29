@@ -103,8 +103,21 @@ pub fn add_remove_entry(dir: &Path, size_kb: u64) -> Result<(), String> {
                 "https://github.com/iulianduminica/macpad-plus-plus/releases".to_owned(),
             ),
             ("InstallLocation", dir.display().to_string()),
-            ("UninstallString", format!("\"{}\"", un.display())),
-            ("QuietUninstallString", format!("\"{}\" /S", un.display())),
+            // The argument is the whole point. Control Panel runs this string
+            // verbatim, and the uninstaller is the same binary as the
+            // installer: without `--uninstall` it opens in install mode, which
+            // is exactly what the user saw when they clicked Uninstall.
+            (
+                "UninstallString",
+                format!("\"{}\" --uninstall", un.display()),
+            ),
+            // `/S` is NSIS's silent flag and this program does not read it.
+            // The string promised a silent uninstall it could not perform, so
+            // the flag is the one the code implements.
+            (
+                "QuietUninstallString",
+                format!("\"{}\" --uninstall --silent", un.display()),
+            ),
             ("Readme", dir.join("README.md").display().to_string()),
         ];
         for (name, value) in &pairs {

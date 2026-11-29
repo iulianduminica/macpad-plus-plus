@@ -476,17 +476,31 @@ fn main() -> eframe::Result {
     install::sweep_temp_copies();
 
     let args: Vec<String> = std::env::args().collect();
-    let uninstall = args.iter().any(|a| a == "--uninstall");
+    // Control Panel runs the UninstallString from the registry, and Setup and
+    // the uninstaller are one binary, so the mode has to come from somewhere.
+    // The argument is the contract; standing in the install folder is the
+    // fallback, so a bare double-click on uninstall.exe is still the
+    // uninstaller.
+    let uninstall = args.iter().any(|a| a == "--uninstall") || install::standing_in_install();
     let mode = if uninstall {
         Mode::Uninstall
     } else {
         Mode::Install
     };
+    let silent = args.iter().any(|a| a == "--silent");
 
     // The copy %TEMP% launched is the second half of an uninstall the user
     // already confirmed. It asks nothing and shows nothing: it removes the
     // folder, deletes the original uninstall.exe, deletes itself, and exits.
     if args.iter().any(|a| a == "--from-temp") {
+        install::run_headless();
+        return Ok(());
+    }
+
+    // The silent path, for the QuietUninstallString Control Panel offers. It
+    // shows no window and asks nothing, which is the whole idea: a scripted
+    // removal cannot answer a prompt that appears on a screen nobody is at.
+    if silent {
         install::run_headless();
         return Ok(());
     }

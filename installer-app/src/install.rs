@@ -394,6 +394,20 @@ fn remove_all() -> Result<(), String> {
     Ok(())
 }
 
+/// True when this exe is standing in a folder that contains macpad.exe, which
+/// is the install folder.
+///
+/// The uninstaller is a copy of Setup. A user who double-clicks
+/// `uninstall.exe` in Program Files, with no arguments, should get the
+/// uninstaller. Deciding the mode from where the exe is standing makes that
+/// true even when the registry string is missing, wrong, or edited.
+pub fn standing_in_install() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|p| p.join("macpad.exe").is_file()))
+        .unwrap_or(false)
+}
+
 /// Where the installed copy lives.
 fn installed_dir() -> PathBuf {
     // The temp copy is told the answer directly, because by then it is no
@@ -435,6 +449,14 @@ pub fn sweep_temp_copies() {
 
 /// The second half of an uninstall, with no window: the user already said yes.
 pub fn run_headless() {
+    // The same relocation the windowed path uses. Control Panel's
+    // QuietUninstallString runs uninstall.exe from inside the folder it is
+    // asked to delete, and a process cannot delete its own image. Without this
+    // the silent uninstall removes everything except itself and leaves the
+    // folder behind, reporting success.
+    if relocate_if_standing_in_the_target() {
+        return;
+    }
     TOTAL.store(3, Ordering::Relaxed);
     let _ = remove_all();
     // The copy in %TEMP% is the last thing left, and it is not in the folder.
