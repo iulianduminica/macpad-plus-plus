@@ -10,6 +10,24 @@ v3, the same licence Notepad++ uses.
 
 ![The editor with a Rust file open](docs/screenshots/editor.png)
 
+## Download
+
+[**MacPad++ 0.1.0 for Windows**](https://github.com/iulianduminica/macpad-plus-plus/releases/tag/v0.1.0)
+
+| File | What it is |
+| --- | --- |
+| [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-Setup.exe) (8.4 MB) | The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
+| [`MacPad-0.1.0-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-win64-Setup.exe) (4.4 MB) | The same install through a conventional wizard. The smallest download. |
+| [`MacPad-0.1.0-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-x86_64-win64.zip) (5.6 MB) | Portable. Unpack and run `macpad.exe`. Nothing is written to the registry. |
+
+Settings live in `%APPDATA%\MacPad++`, and the uninstaller leaves them alone, so
+a reinstall brings your tabs, sessions and shortcuts back.
+
+There is no macOS download yet. The build produces a universal `.app` and a
+`.dmg`, and CI checks the bundle, both architectures, the localisation and the
+signature — but the app has never been launched on a Mac, and that is the one
+thing a checklist cannot stand in for.
+
 ## What you get
 
 - Line numbers, code folding, indent guides, and bracket matching.
