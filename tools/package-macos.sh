@@ -179,13 +179,19 @@ if [ -n "$CREATEDMG" ]; then
   # The option list is the one create-dmg 1.3.0 accepts. `--hide` is not among
   # them: the run failed with "Unknown option: --hide", fell back to a plain
   # volume, and CI went green while printing that the layout was missing.
-  # create-dmg hides `.background` itself, so there is nothing to ask for.
+  #
+  # `--background` is a SOURCE path, resolved from the working directory, not
+  # the name inside the volume. Passing ".background/dmg-background.png" — the
+  # in-volume path — made create-dmg fail with
+  # "cp: .background/dmg-background.png: No such file or directory". The source
+  # goes in, and create-dmg copies it into the staging tree itself. Both PNGs
+  # are also pre-staged above, which is how the @2x reaches the volume.
   # --volname is the name of the mounted volume, so it is what the user reads in
   # the Finder sidebar while installing.
   "$CREATEDMG" \
     --volname "MacPad++ $VERSION" \
     --volicon "$ROOT/installer/MacPad.icns" \
-    --background ".background/dmg-background.png" \
+    --background "$ROOT/installer/dmg-background.png" \
     --window-pos 160 120 \
     --window-size 660 400 \
     --icon-size 128 \
