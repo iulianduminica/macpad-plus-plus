@@ -116,10 +116,23 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 STAGE="$DIST/dmg-staging"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"
+mkdir -p "$STAGE/.background"
 cp -R "$APP" "$STAGE/MacPad.app"
 ln -s /Applications "$STAGE/Applications" 2>/dev/null || true
 cp "$ROOT/README.md" "$STAGE/README.md" 2>/dev/null || true
+
+# The drag-and-drop art. Finder draws the app and the Applications folder on
+# top of this, which is why the picture leaves both sites empty: the arrow runs
+# between them and the words say what to do. The @2x file is what a Retina
+# display reads, and Finder picks it by name, so both go in.
+BG="$ROOT/installer/dmg-background.png"
+if [ -f "$BG" ] && [ -f "$ROOT/installer/dmg-background@2x.png" ]; then
+  cp "$BG" "$STAGE/.background/dmg-background.png"
+  cp "$ROOT/installer/dmg-background@2x.png" "$STAGE/.background/dmg-background@2x.png"
+  echo "dmg background: $(basename "$BG") + @2x"
+else
+  echo "warning: no dmg background in installer/, the volume opens as a plain folder" >&2
+fi
 
 if [ "$STUB" = "1" ]; then
   echo "stub: bundle at $APP, dmg staging at $STAGE"
@@ -136,9 +149,57 @@ else
 fi
 codesign --verify --verbose=2 "$APP" || true
 
+# The signature covers the bundle, and the staged copy is the one that ships, so
+# the copy is signed after the original: signing the staged copy separately would
+# leave the two bundles with different signatures and the check would pass on the
+# one nobody downloads.
+rm -rf "$STAGE/MacPad.app"
+cp -R "$APP" "$STAGE/MacPad.app"
+
 DMG="$DIST/MacPad-$VERSION-universal.dmg"
 rm -f "$DMG"
-hdiutil create -volname "MacPad $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+
+# create-dmg is the tool that writes the .DS_Store Finder reads for the window
+# frame, the icon positions and the background picture. Doing that by hand means
+# emitting Apple's binary .DS_Store format, and getting one record wrong shows up
+# as a plain folder on someone's desktop with nothing failing in CI.
+#
+# When it is not installed the volume is still a working installer: the app and
+# the Applications shortcut are both there and the drag still works. The styling
+# is the thing that degrades, not the install.
+CREATEDMG="${CREATE_DMG:-}"
+if [ -z "$CREATEDMG" ] && command -v create-dmg >/dev/null 2>&1; then
+  CREATEDMG=create-dmg
+fi
+
+if [ -n "$CREATEDMG" ]; then
+  # --volname is the name of the mounted volume, so it is what the user reads in
+  # the Finder sidebar while installing.
+  # --add-file-volume-corner-window is not used: a window inside the volume needs
+  # a running app to open it, and there is none.
+  "$CREATEDMG" \
+    --volname "MacPad++ $VERSION" \
+    --volicon "$ROOT/installer/MacPad.icns" \
+    --background ".background/dmg-background.png" \
+    --window-pos 160 120 \
+    --window-size 660 400 \
+    --icon-size 128 \
+    --text-size 13 \
+    --icon "MacPad.app" 120 150 \
+    --hide-extension "MacPad.app" \
+    --app-drop-link 540 150 \
+    --hide ".background" \
+    --format UDZO \
+    "$DMG" \
+    "$STAGE" || {
+      echo "warning: create-dmg failed, falling back to a plain hdiutil volume" >&2
+      "$CREATEDMG" --version >/dev/null 2>&1 || true
+      hdiutil create -volname "MacPad $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+    }
+else
+  echo "create-dmg not found: building the plain volume" >&2
+  hdiutil create -volname "MacPad $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+fi
 rm -rf "$STAGE"
 
 echo

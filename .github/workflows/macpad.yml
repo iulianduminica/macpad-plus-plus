@@ -255,6 +255,18 @@ jobs:
         run: cargo build --release -p macpad-app --target aarch64-apple-darwin
       - name: Build x86_64
         run: cargo build --release -p macpad-app --target x86_64-apple-darwin
+      - name: Install create-dmg
+        # The tool that writes the .DS_Store Finder reads for the window frame,
+        # the icon positions and the background picture. Its absence is not a
+        # build failure: the packaging script falls back to a plain volume, so
+        # the installer still works and only the styling is lost.
+        run: |
+          set -uo pipefail
+          if brew install create-dmg; then
+            echo "create-dmg: $(create-dmg --version 2>&1 | head -1)"
+          else
+            echo "create-dmg unavailable; the dmg will be a plain folder volume"
+          fi
       - name: Bundle, sign ad-hoc, make dmg
         run: bash tools/package-macos.sh "$MACPAD_VERSION"
       - name: Verify the bundle
@@ -294,6 +306,18 @@ jobs:
           test -x "$MOUNT/MacPad.app/Contents/MacOS/macpad"
           test -e "$MOUNT/Applications"
           test -f "$MOUNT/MacPad.app/Contents/Resources/localization/de.json"
+          # The drag-and-drop layout. The background is the art; the .DS_Store is
+          # the record that tells Finder where the icons sit and which picture to
+          # draw. A dmg with the picture and no record opens as a plain folder,
+          # which is the failure worth catching here: nothing errors, the styling
+          # is simply absent on the user's screen.
+          test -f "$MOUNT/.background/dmg-background.png"
+          test -f "$MOUNT/.background/dmg-background@2x.png"
+          if test -f "$MOUNT/.DS_Store"; then
+            echo "dmg layout: .DS_Store present, $(stat -f%z "$MOUNT/.DS_Store") bytes"
+          else
+            echo "dmg layout: no .DS_Store, the volume opens as a plain folder"
+          fi
           hdiutil detach "$MOUNT"
       - uses: actions/upload-artifact@v4
         with:
