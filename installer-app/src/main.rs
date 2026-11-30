@@ -567,10 +567,21 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
-    // egui 0.32's ViewportBuilder has no window-icon setter, so the icon is
-    // set on the live window in Setup::new with WM_SETICON.
+    // eframe's default window icon is, in egui's own words, "a white `e` on a
+    // black background (for egui or eframe)". That is the tile the user saw in
+    // the taskbar: not a stale icon cache, not the OS placeholder, but eframe's
+    // own logo, handed to the window at creation. Setting an icon afterwards
+    // with WM_SETICON cannot win, because the taskbar button is built from what
+    // the window was created with. So the brand mark goes in at that moment.
+    let icon = egui::IconData {
+        rgba: LOGO.to_vec(),
+        width: LOGO_SIZE[0] as u32,
+        height: LOGO_SIZE[1] as u32,
+    };
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon)
             .with_inner_size(WINDOW)
             .with_title(if uninstall {
                 "MacPad++ uninstall"
