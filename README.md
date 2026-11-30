@@ -16,17 +16,20 @@ v3, the same licence Notepad++ uses.
 
 | File | What it is |
 | --- | --- |
-| [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-Setup.exe) (8.4 MB) | The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
-| [`MacPad-0.1.0-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-win64-Setup.exe) (4.4 MB) | The same install through a conventional wizard. The smallest download. |
-| [`MacPad-0.1.0-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-x86_64-win64.zip) (5.6 MB) | Portable. Unpack and run `macpad.exe`. Nothing is written to the registry. |
+| [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-Setup.exe) (8.8 MB) | The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
+| [`MacPad-0.1.0-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-win64-Setup.exe) (4.4 MB) | The same install through a conventional wizard. The smallest Windows download. |
+| [`MacPad-0.1.0-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-x86_64-win64.zip) (5.6 MB) | Portable Windows. Unpack and run `macpad.exe`. Nothing is written to the registry. |
+| [`MacPad-0.1.0-universal.dmg`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.0/MacPad-0.1.0-universal.dmg) (12.4 MB) | macOS, Apple Silicon and Intel in one binary. Drag the app onto Applications. |
 
 Settings live in `%APPDATA%\MacPad++`, and the uninstaller leaves them alone, so
 a reinstall brings your tabs, sessions and shortcuts back.
 
-There is no macOS download yet. The build produces a universal `.app` and a
-`.dmg`, and CI checks the bundle, both architectures, the localisation and the
-signature — but the app has never been launched on a Mac, and that is the one
-thing a checklist cannot stand in for.
+The macOS build is signed ad-hoc, not with a Developer ID, and it is not
+notarized. Gatekeeper will warn on first launch; right-click the app and choose
+Open to get past it. The bundle has been checked for structure, both
+architectures, the localisation, the icon and the signature, and it has been
+mounted and inspected — but it has never been launched on a Mac by the people
+who wrote it, so treat it as a test build and say what you find.
 
 ## What you get
 
