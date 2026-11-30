@@ -158,6 +158,9 @@ cp -R "$APP" "$STAGE/MacPad.app"
 
 DMG="$DIST/MacPad-$VERSION-universal.dmg"
 rm -f "$DMG"
+# 1 = the styled volume was built. Set to 0 by either fallback path, and read by
+# CI so a plain folder cannot be published as if it were the installer design.
+STYLED=1
 
 # create-dmg is the tool that writes the .DS_Store Finder reads for the window
 # frame, the icon positions and the background picture. Doing that by hand means
@@ -173,10 +176,12 @@ if [ -z "$CREATEDMG" ] && command -v create-dmg >/dev/null 2>&1; then
 fi
 
 if [ -n "$CREATEDMG" ]; then
+  # The option list is the one create-dmg 1.3.0 accepts. `--hide` is not among
+  # them: the run failed with "Unknown option: --hide", fell back to a plain
+  # volume, and CI went green while printing that the layout was missing.
+  # create-dmg hides `.background` itself, so there is nothing to ask for.
   # --volname is the name of the mounted volume, so it is what the user reads in
   # the Finder sidebar while installing.
-  # --add-file-volume-corner-window is not used: a window inside the volume needs
-  # a running app to open it, and there is none.
   "$CREATEDMG" \
     --volname "MacPad++ $VERSION" \
     --volicon "$ROOT/installer/MacPad.icns" \
@@ -188,18 +193,18 @@ if [ -n "$CREATEDMG" ]; then
     --icon "MacPad.app" 120 150 \
     --hide-extension "MacPad.app" \
     --app-drop-link 540 150 \
-    --hide ".background" \
-    --format UDZO \
     "$DMG" \
     "$STAGE" || {
-      echo "warning: create-dmg failed, falling back to a plain hdiutil volume" >&2
-      "$CREATEDMG" --version >/dev/null 2>&1 || true
-      hdiutil create -volname "MacPad $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+      echo "STYLING LOST: create-dmg failed, building a plain folder volume" >&2
+      STYLED=0
+      hdiutil create -volname "MacPad++ $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
     }
 else
-  echo "create-dmg not found: building the plain volume" >&2
-  hdiutil create -volname "MacPad $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+  echo "STYLING LOST: create-dmg not found, building a plain folder volume" >&2
+  STYLED=0
+  hdiutil create -volname "MacPad++ $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 fi
+echo "styled: $STYLED"
 rm -rf "$STAGE"
 
 echo

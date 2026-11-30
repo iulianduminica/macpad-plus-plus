@@ -313,10 +313,17 @@ jobs:
           # is simply absent on the user's screen.
           test -f "$MOUNT/.background/dmg-background.png"
           test -f "$MOUNT/.background/dmg-background@2x.png"
+          # The record is the layout. A dmg with the picture and no .DS_Store
+          # builds, signs, mounts, and opens as a plain folder on the user's
+          # desktop — which is exactly what happened once, with this job green.
+          # The packaging script reports the fallback in `styled:`, and a missing
+          # record is a failed check, not a note.
           if test -f "$MOUNT/.DS_Store"; then
             echo "dmg layout: .DS_Store present, $(stat -f%z "$MOUNT/.DS_Store") bytes"
           else
-            echo "dmg layout: no .DS_Store, the volume opens as a plain folder"
+            echo "::error::the dmg carries no .DS_Store: the volume opens as a plain folder, not the drag-and-drop installer"
+            hdiutil detach "$MOUNT"
+            exit 1
           fi
           hdiutil detach "$MOUNT"
       - uses: actions/upload-artifact@v4
