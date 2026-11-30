@@ -188,6 +188,10 @@ if [ -n "$CREATEDMG" ]; then
   # are also pre-staged above, which is how the @2x reaches the volume.
   # --volname is the name of the mounted volume, so it is what the user reads in
   # the Finder sidebar while installing.
+  # The icon sites are the ones tools/make_dmg_background.py drew the cards for.
+  # --icon is the icon's TOP-LEFT, and the pale drop-zones in the art are derived
+  # from that, so the two files have to agree: change one and the icons sit
+  # outside their frames. The generator prints the pair it used.
   "$CREATEDMG" \
     --volname "MacPad++ $VERSION" \
     --volicon "$ROOT/installer/MacPad.icns" \
@@ -195,10 +199,10 @@ if [ -n "$CREATEDMG" ]; then
     --window-pos 160 120 \
     --window-size 660 400 \
     --icon-size 128 \
-    --text-size 13 \
-    --icon "MacPad.app" 120 150 \
+    --text-size 12 \
+    --icon "MacPad.app" 60 118 \
     --hide-extension "MacPad.app" \
-    --app-drop-link 540 150 \
+    --app-drop-link 470 118 \
     "$DMG" \
     "$STAGE" || {
       echo "STYLING LOST: create-dmg failed, building a plain folder volume" >&2
