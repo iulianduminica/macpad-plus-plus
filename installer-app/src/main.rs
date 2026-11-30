@@ -218,11 +218,9 @@ impl Setup {
             Self::text(ui, "Install MacPad++", 21.0, INK);
             ui.add_space(GAP_M);
             ui.label(
-                egui::RichText::new(
-                    "Setup puts MacPad++ in Program Files and lists it in\nAdd/Remove Programs. Nothing else on this machine is touched.",
-                )
-                .font(FontId::proportional(14.5))
-                .color(DIM),
+                egui::RichText::new("Installs MacPad++ in Program Files.")
+                    .font(FontId::proportional(14.5))
+                    .color(DIM),
             );
             // Setup is also the repair path, and a person who has just
             // uninstalled and is about to reinstall should be told what the
@@ -232,7 +230,7 @@ impl Setup {
                 ui.add_space(GAP_M);
                 ui.label(
                     egui::RichText::new(format!(
-                        "MacPad++ is already installed in\n{}",
+                        "Already installed in\n{}",
                         install::default_dir().display()
                     ))
                     .font(FontId::proportional(14.0))
@@ -240,12 +238,15 @@ impl Setup {
                 );
             }
             ui.add_space(GAP_XL + 4.0);
-            ui.checkbox(&mut self.default_editor, "Use MacPad++ as my default text editor")
-                .on_hover_text(
-                    "Windows decides which editor opens a file.\n\
+            ui.checkbox(
+                &mut self.default_editor,
+                "Use MacPad++ as my default text editor",
+            )
+            .on_hover_text(
+                "Windows decides which editor opens a file.\n\
                      Setup registers MacPad++ as an available one\n\
                      and opens the settings page for you.",
-                );
+            );
             ui.add_space(GAP_L + 6.0);
             if Self::pill(ui, verb, 244.0, self.mode) {
                 self.begin();
@@ -267,8 +268,8 @@ impl Setup {
             ui.add_space(GAP_M);
             ui.label(
                 egui::RichText::new(
-                    "This removes the program and its entry in\n\
-                     Add/Remove Programs. Your settings are left alone.",
+                    "Removes MacPad++ from this PC.\n\
+                     Your settings are kept.",
                 )
                 .font(FontId::proportional(14.5))
                 .color(DIM),
@@ -566,6 +567,8 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
+    // egui 0.32's ViewportBuilder has no window-icon setter, so the icon is
+    // set on the live window in Setup::new with WM_SETICON.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(WINDOW)

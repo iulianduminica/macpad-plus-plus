@@ -250,18 +250,12 @@ fn run() -> Result<(), String> {
     }
     bump();
 
-    let mut lines = vec![format!(
-        "{} files in {}, and uninstall.exe with them.",
-        files.len(),
-        dst.display()
-    )];
-    if listed {
-        lines.push("It is listed in Add/Remove Programs.".to_owned());
-    }
-    if offered {
-        lines.push("Windows now offers it as a text editor, in Settings.".to_owned());
-    }
-    set_summary(&lines.join("\n"));
+    // One line. Being registered in Add/Remove Programs is a fact about
+    // Windows, not something the person installing an editor came to read,
+    // and the default-editor step already has a button that says what to do
+    // next. The file count is dropped for the same reason: nobody reads it.
+    let _ = (listed, offered);
+    set_summary(&format!("Installed in {}", dst.display()));
 
     set_status("Done");
     set_install_dir(&dst);
@@ -364,18 +358,12 @@ fn install_from_embedded(dst: &Path) -> Result<(), String> {
     }
     bump();
 
-    let mut lines = vec![format!(
-        "{} files in {}, and uninstall.exe with them.",
-        n,
-        dst.display()
-    )];
-    if listed {
-        lines.push("It is listed in Add/Remove Programs.".to_owned());
-    }
-    if offered {
-        lines.push("Windows now offers it as a text editor, in Settings.".to_owned());
-    }
-    set_summary(&lines.join("\n"));
+    // One line. Being registered in Add/Remove Programs is a fact about
+    // Windows, not something the person installing an editor came to read,
+    // and the default-editor step already has a button that says what to do
+    // next. The file count is dropped for the same reason: nobody reads it.
+    let _ = (listed, offered);
+    set_summary(&format!("Installed in {}", dst.display()));
 
     set_status("Done");
     set_install_dir(dst);
@@ -502,7 +490,7 @@ fn remove_all() -> Result<(), String> {
     // does: a user who reinstalls expects their tabs, sessions and shortcuts
     // back. Deleting them is not this program's call to make.
     set_summary(&format!(
-        "{} is gone, and so is its entry in Add/Remove Programs.\n         Your settings in %APPDATA%\\MacPad++ were left where they are.",
+        "Removed from {}.\nYour settings are kept.",
         dir.display()
     ));
     Ok(())
