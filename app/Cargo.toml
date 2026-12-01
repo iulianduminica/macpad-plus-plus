@@ -36,6 +36,12 @@ macpad-plugins = { version = "0.1.3", path = "../crates/plugins" }
 macpad-search = { version = "0.1.3", path = "../crates/search" }
 macpad-scintilla = { version = "0.1.3", path = "../crates/scintilla" }
 macpad-syntax = { version = "0.1.3", path = "../crates/syntax" }
+# Help > Check for Updates. TLS comes from the operating system - schannel on
+# Windows, Security.framework on macOS, OpenSSL on Linux - so no TLS stack is
+# added to the binary; the size of this dependency was measured, not assumed.
+# The pure parts of the module are tested offline, so nothing in the suite
+# reaches the network.
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
 rfd = "0.17.2"
 serde = "1.0.229"
 serde_json = "1.0.154"

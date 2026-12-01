@@ -276,6 +276,8 @@ pub struct MacPadApp {
     pub shortcut_problems: Vec<String>,
     pub show_cmdline: bool,
     pub show_debug: bool,
+    /// Help > Check for Updates: the worker in flight, and what it last said.
+    pub update: crate::update::Check,
     pub show_datetime_custom: bool,
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
@@ -609,6 +611,7 @@ impl MacPadApp {
             shortcut_problems: Vec::new(),
             show_cmdline: false,
             show_debug: false,
+            update: crate::update::Check::default(),
             show_datetime_custom: false,
             show_context_menu: false,
             begin_end_mark: None,
@@ -2380,6 +2383,75 @@ impl MacPadApp {
             open = false;
         }
         self.show_validate = open;
+    }
+
+    /// Help > Check for Updates. The request runs on a worker thread, and the
+    /// window opens at once so the person sees that something is happening.
+    fn start_update_check(&mut self) {
+        self.update.start(
+            env!("CARGO_PKG_VERSION"),
+            self.settings.updater_proxy.clone(),
+        );
+    }
+
+    /// The result of Help > Check for Updates.
+    ///
+    /// The wording is deliberately narrow. Nothing here downloads, installs, or
+    /// restarts the program, and the dialog says so: a menu item called "check"
+    /// that quietly replaced a running `.exe` in `Program Files` would be the
+    /// worst kind of surprise, and an updater that installs without a signature
+    /// to verify is not a feature, it is a liability.
+    fn update_window(&mut self, ctx: &egui::Context) {
+        use crate::update::State;
+        if !self.update.open {
+            return;
+        }
+        // The state is read here and written by the Close button below, so it is
+        // taken out of the borrow before the panel is built.
+        let state = self.update.state.clone();
+        let mut open = true;
+        egui::Window::new(i18n::t("update.title"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                match &state {
+                    State::Idle => {}
+                    State::Checking => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(i18n::t("update.checking"));
+                        });
+                    }
+                    State::UpToDate { current, .. } => {
+                        ui.label(i18n::trf("update.uptodate", &[("version", current)]));
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.uptodate_note"))
+                                .weak()
+                                .small(),
+                        );
+                    }
+                    State::Available(rel) => {
+                        ui.label(i18n::trf("update.available", &[("name", &rel.name)]));
+                        let url = rel.url.clone();
+                        if ui.button(i18n::t("update.open_page")).clicked() {
+                            self.open_url(&url);
+                        }
+                    }
+                    State::Failed(why) => {
+                        ui.label(i18n::t("update.failed"));
+                        ui.label(egui::RichText::new(why.as_str()).weak().small());
+                    }
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(i18n::t("update.note")).weak().small());
+                ui.add_space(4.0);
+                if ui.button(i18n::t("dlg.close")).clicked() {
+                    self.update.open = false;
+                }
+            });
+        self.update.open = open;
     }
 
     /// Notepad++'s Help > Command Line Arguments.
@@ -6568,6 +6640,21 @@ impl MacPadApp {
                     .weak()
                     .small(),
             );
+            // Notepad++'s `IDM_CONFUPDATERPROXY`, the item beside its updater.
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(i18n::t("prefs.updater_proxy")).strong());
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut s.updater_proxy)
+                        .hint_text(i18n::t("prefs.updater_proxy_default"))
+                        .desired_width(240.0),
+                );
+            });
+            ui.label(
+                egui::RichText::new(i18n::t("prefs.updater_proxy_note"))
+                    .weak()
+                    .small(),
+            );
         });
     }
     fn autosave_session(&mut self, now: Instant) {
@@ -7595,6 +7682,7 @@ impl MacPadApp {
         let now = Instant::now();
         let i = self.active;
         match cmd {
+            Command::CheckForUpdates => self.start_update_check(),
             Command::PluginsAdmin => self.show_plugins_admin = true,
             Command::New => self.new_doc(),
             Command::Open => {
@@ -7817,15 +7905,16 @@ impl MacPadApp {
             // forum and the GitHub project. MacPad++ opens its own equivalents:
             // pointing MacPad++ at Notepad++'s site would be a menu entry that lies
             // about what it is for.
-            Command::OpenHomepage => self.open_url("https://github.com/macpad-plus-plus/macpad"),
-            Command::OpenDocs => {
-                self.open_url("https://github.com/macpad-plus-plus/macpad/blob/main/AUDIT.md")
+            Command::OpenHomepage => {
+                self.open_url("https://github.com/iulianduminica/macpad-plus-plus")
             }
+            Command::OpenDocs => self
+                .open_url("https://github.com/iulianduminica/macpad-plus-plus/blob/main/AUDIT.md"),
             Command::OpenForum => {
-                self.open_url("https://github.com/macpad-plus-plus/macpad/discussions")
+                self.open_url("https://github.com/iulianduminica/macpad-plus-plus/discussions")
             }
             Command::OpenIssues => {
-                self.open_url("https://github.com/macpad-plus-plus/macpad/issues")
+                self.open_url("https://github.com/iulianduminica/macpad-plus-plus/issues")
             }
             // Notepad++'s item opens its own UDL collection on GitHub. MacPad++
             // has a UDL editor and ships its own set, so the item opens that:
@@ -7833,7 +7922,7 @@ impl MacPadApp {
             // editor loads", and pointing it at another program's collection
             // would download files this editor's loader is not the owner of.
             Command::UdlCollection => {
-                self.open_url("https://github.com/macpad-plus-plus/macpad/tree/main/udl")
+                self.open_url("https://github.com/iulianduminica/macpad-plus-plus/tree/main/udl")
             }
             Command::OpenUrl => {
                 let url = self
@@ -11420,6 +11509,13 @@ impl MacPadApp {
                     ui.menu_button(i18n::t("menu.help"), |ui| {
                         item(ui, i18n::t("help.cmdline"), "", cmds, Command::CliArguments);
                         item(ui, i18n::t("help.debug"), "", cmds, Command::DebugInfo);
+                        item(
+                            ui,
+                            i18n::t("help.check_updates"),
+                            "",
+                            cmds,
+                            Command::CheckForUpdates,
+                        );
                         ui.separator();
                         item(
                             ui,
@@ -12138,6 +12234,12 @@ impl eframe::App for MacPadApp {
         self.validate_window(ctx);
         self.cmdline_window(ctx);
         self.debug_window(ctx);
+        // A check in flight has to be drained, and its arrival is the only
+        // reason to wake the UI.
+        if self.update.poll() {
+            ctx.request_repaint();
+        }
+        self.update_window(ctx);
         self.datetime_window(ctx);
         self.context_menu_window(ctx);
         self.search_engine_window(ctx);
@@ -13181,11 +13283,32 @@ mod about_tests {
         }
     }
 
-    /// A locale that lacks the key shows English in the dialog. The key-parity
-    /// test only checks that a locale has no keys English lacks, so the keys
-    /// this project added on purpose have to be asserted in the shipped files.
+    /// The keys this project added to English, which every shipped locale has to
+    /// carry.
+    ///
+    /// The existing key-parity test checks that a locale has no key English
+    /// lacks. It cannot see the opposite case, and that case is not blank:
+    /// `with_locale` lays the locale over English, so the German user gets one
+    /// English sentence inside an otherwise German dialog. That is easy to miss,
+    /// and it is exactly what ships when nobody looks.
+    const PROJECT_KEYS: &[&str] = &[
+        "about.runs",
+        "help.check_updates",
+        "update.title",
+        "update.checking",
+        "update.uptodate",
+        "update.uptodate_note",
+        "update.available",
+        "update.open_page",
+        "update.failed",
+        "update.note",
+        "prefs.updater_proxy",
+        "prefs.updater_proxy_default",
+        "prefs.updater_proxy_note",
+    ];
+
     #[test]
-    fn every_shipped_locale_translates_the_platform_line() {
+    fn every_shipped_locale_carries_the_keys_this_project_added() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../localization");
         let mut files = 0;
         for entry in std::fs::read_dir(&dir).expect("the localization directory") {
@@ -13197,12 +13320,18 @@ mod about_tests {
             let text = std::fs::read_to_string(&path).unwrap();
             let locale: i18n::LocaleFile =
                 serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-            let v = locale.strings.get("about.runs").unwrap_or_else(|| {
-                panic!(
-                    "{}: about.runs is missing, so this locale shows English",
-                    path.display()
-                )
-            });
+            for key in PROJECT_KEYS {
+                let v = locale.strings.get(*key).unwrap_or_else(|| {
+                    panic!(
+                        "{}: {key} is missing, so this locale shows English",
+                        path.display()
+                    )
+                });
+                assert!(!v.trim().is_empty(), "{}: {key} is empty", path.display());
+            }
+            // The slots the strings format. A locale that dropped one would print
+            // the braces to the user, and no test would notice.
+            let v = &locale.strings["about.runs"];
             assert!(
                 v.contains("{os}"),
                 "{}: {v} has no platform slot",
@@ -13211,6 +13340,18 @@ mod about_tests {
             assert!(
                 v.contains("{arch}"),
                 "{}: {v} has no architecture slot",
+                path.display()
+            );
+            let v = &locale.strings["update.uptodate"];
+            assert!(
+                v.contains("{version}"),
+                "{}: {v} has no version slot",
+                path.display()
+            );
+            let v = &locale.strings["update.available"];
+            assert!(
+                v.contains("{name}"),
+                "{}: {v} has no name slot",
                 path.display()
             );
         }

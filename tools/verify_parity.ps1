@@ -24,17 +24,26 @@ foreach ($i in $lineIds) { $known[$i] = $true }
 # that function is checked to exist. The distinction is not pedantry - a feature
 # outside the Command enum cannot be recorded in a macro, cannot be bound in the
 # Shortcut Mapper, and cannot be sent by a plugin.
-$appRs = [System.IO.File]::ReadAllText("$MacpadRoot\app\src\app.rs")
 # The function inventory covers the app and the crates: a feature implemented in
 # the syntax engine (the Lexilla languages are) is not in app.rs, and naming the
 # function that does the work is the point of `impl_ui`, not a formality about
 # which file it lives in.
+#
+# The app's own modules used to be the exception, and it bit at once: the update
+# check lives in app/src/update.rs, so every function there was invisible to this
+# check, and a row that named one honestly would have failed. app.rs is one file
+# among the app's modules, not the app.
+$appFns = @()
+Get-ChildItem "$MacpadRoot\app\src" -Recurse -Filter '*.rs' | ForEach-Object {
+    $txt = [System.IO.File]::ReadAllText($_.FullName)
+    $appFns += @([regex]::Matches($txt, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value })
+}
 $crateFns = @()
 Get-ChildItem "$MacpadRoot\crates" -Recurse -Filter '*.rs' | ForEach-Object {
     $txt = [System.IO.File]::ReadAllText($_.FullName)
     $crateFns += @([regex]::Matches($txt, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value })
 }
-$fnames = @(@([regex]::Matches($appRs, '(?m)^\s*(?:pub )?fn ([a-z_0-9]+)') | ForEach-Object { $_.Groups[1].Value }) + $crateFns | Sort-Object -Unique)
+$fnames = @($appFns + $crateFns | Sort-Object -Unique)
 $fns = @{}
 foreach ($f in $fnames) { $fns[$f] = $true }
 

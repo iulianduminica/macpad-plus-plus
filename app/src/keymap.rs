@@ -507,6 +507,7 @@ pub fn command_id(cmd: Command) -> &'static str {
         ValidateShortcuts => "validate_shortcuts",
         CliArguments => "command_line_arguments",
         DebugInfo => "debug_info",
+        CheckForUpdates => "check_for_updates",
         BeginEndSelect => "begin_end_select",
         InsertDateTimeCustom => "insert_datetime_custom",
         OpenPluginsDir => "open_plugins_dir",

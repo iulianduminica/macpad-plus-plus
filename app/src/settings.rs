@@ -140,6 +140,10 @@ pub struct Settings {
     pub backup_dir: String,
     /// The number of copies Verbose backup keeps per day.
     pub backup_verbose_copies: u8,
+    /// Notepad++'s "Configure Update..." proxy, the `IDM_CONFUPDATERPROXY` item.
+    /// Empty means the system's own proxy: an operating system configured for a
+    /// corporate network should be honoured without this app knowing about it.
+    pub updater_proxy: String,
     // ---- The Preferences pages, control for control from preference.rc ---
     /// Notepad++'s five icon sets: 0 standard, 1 small, 2 big, 3 Fluent small, 4 Fluent big.
     pub toolbar_icon_set: u8,
@@ -507,6 +511,7 @@ impl Default for Settings {
             backup_dir_custom: false,
             backup_dir: String::new(),
             backup_verbose_copies: 5,
+            updater_proxy: String::new(),
             toolbar_icon_set: 0,
             toolbar_icon_colour: 0,
             toolbar_icon_partial: false,

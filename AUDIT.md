@@ -11,7 +11,7 @@ reason, and a verifier rejects the file if a row is wrong.
 | Source | `parity/Notepad_plus.rc`, 634 `MENUITEM` lines |
 | Extracted by | `tools/dump_upstream.ps1` → 587 items, 486 distinct ids |
 | Checked by | `tools/verify_parity.ps1` |
-| Result | **486 ids: 375 impl · 97 impl_ui · 11 na · 3 gap** |
+| Result | **486 ids: 376 impl · 106 impl_ui · 4 na · 0 gap** |
 
 The verifier rejects a row that names a command the app does not have, a row that
 classifies an id twice, and a row left unclassified. Its reverse check flags ids
@@ -469,7 +469,7 @@ never be is silent.
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 
 # 1. Menu commands
-tools/dump_upstream.ps1                      # -> $env:TEMP\upstream.tsv
+tools/dump_upstream.ps1 -RcPath parity/Notepad_plus.rc -OutPath $env:TEMP\upstream.tsv
 tools/verify_parity.ps1 -MapPath tools/parity_map.tsv -UpstreamTsv $env:TEMP/upstream.tsv -MacpadRoot .
 
 # 2. Dialogs

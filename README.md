@@ -27,10 +27,13 @@ a reinstall brings your tabs, sessions and shortcuts back.
 
 The macOS build is signed ad-hoc, not with a Developer ID, and it is not
 notarized. Gatekeeper will warn on first launch; right-click the app and choose
-Open to get past it. The bundle has been checked for structure, both
-architectures, the localisation, the icon and the signature, and it has been
-mounted and inspected — but it has never been launched on a Mac by the people
-who wrote it, so treat it as a test build and say what you find.
+Open to get past it.
+
+CI checks the bundle for structure, both architectures, the localisation, the
+icon and the signature, and mounts the dmg to inspect it. It is also **run on
+real Macs** by the people who make it: the volume's unreadable labels, the
+drag-and-drop arrow and the Windows-shaped shortcut keys in the menus were all
+found by running it and are fixed. Say what breaks.
 
 ## What you get
 
@@ -64,22 +67,24 @@ This is the question people ask first, so it is answered plainly.
 | Area | Notepad++ | MacPad++ |
 | --- | --- | --- |
 | Written in | C++, Win32 and GDI | Rust, egui on winit |
-| Runs on | Windows | Windows. A macOS build is produced by CI and is not tested |
+| Runs on | Windows | Windows and macOS, both shipped. A Linux build is produced by CI |
 | Interface | Native Win32 controls | Drawn by egui, dark theme by default |
 | Key bindings | The set people know | The same set, measured against upstream's own tables |
-| Menus | The full menu tree | 486 command ids, all classified, 6 marked not applicable |
+| Menus | The full menu tree | 486 command ids, all classified, 4 marked not applicable |
 | Syntax languages | The Language menu | All 94 items on that menu |
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
 | Dockable plugin panels | Float, drag, dock, split | Dock into one tabbed column. No dragging, no floating |
-| Built in updater | Yes | No. You download a new build yourself |
+| Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,413,096 bytes |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
 MacPad++ is not a port, and it is not a skin over Notepad++. It is a
-reimplementation, so it is smaller and it has no updater and no plugin
-installer that talks to a server.
+reimplementation, so it is smaller, and it has no installer that talks to a
+server. The update check is the only outbound request in the program, it reads
+one GitHub endpoint, and it writes nothing: no download, no install, no
+restart. That is a deliberate limit, stated in the dialog as well as here.
 
 ## Plugins
 
@@ -142,9 +147,25 @@ start clean, close the program and delete it.
 
 ### On macOS
 
-CI builds a universal `.dmg` for Apple Silicon and Intel, and the build is
-verified by mounting it. It has never been run by a human on real hardware, so
-treat it as a preview. If you try it, tell me what broke.
+CI builds a universal `.dmg` for Apple Silicon and Intel: the bundle is
+checked for structure, both architectures, the localisation, the icon and the
+signature, and the dmg is mounted and inspected. It is run on real Macs during
+development, and what that finds gets fixed. It is signed ad-hoc and not
+notarized, so right-click and choose Open on first launch. If something breaks,
+tell me.
+
+### On Linux
+
+CI builds a Linux binary and proves it links: the Scintilla and Oniguruma C
+sources compile, and every shared object resolves. It is packaged as a portable
+tarball on the release page.
+
+What is Linux-specific is honest about itself. `crates/core`, `crates/search`
+and `crates/syntax` run their full suites there; the app's own tests drive a
+live GUI, and a CI runner has no display, so they are not run there. The plugin
+host needs an `HWND`, so `.dll` plugins are a Windows feature — a Linux build
+answers the plugin docking messages with the truth, that the panel is not
+docked, rather than pretending. There is no `.deb`, no `.rpm` and no Flatpak.
 
 ![Preferences, with the Editor page open](docs/screenshots/preferences.png)
 

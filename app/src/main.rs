@@ -35,6 +35,7 @@ mod toolbar;
 mod toolbaricons;
 mod toolbarstrip;
 mod tray;
+mod update;
 mod wrap;
 
 use app::MacPadApp;

@@ -1568,6 +1568,36 @@ const ENGLISH: &[(&str, &str)] = &[
     ("validate.count", "{n} problem{n?s} found."),
     ("help.cmdline", "Command Line Arguments"),
     ("help.debug", "Debug Info"),
+    ("help.check_updates", "Check for Updates..."),
+    ("update.title", "Check for Updates"),
+    (
+        "update.checking",
+        "Asking GitHub which release is newest...",
+    ),
+    (
+        "update.uptodate",
+        "MacPad++ {version} is the newest release.",
+    ),
+    (
+        "update.uptodate_note",
+        "Nothing was downloaded, and nothing on this machine was changed.",
+    ),
+    ("update.available", "{name} is available."),
+    ("update.open_page", "Open the download page"),
+    ("update.failed", "The update check did not finish."),
+    (
+        "update.note",
+        "MacPad++ never installs an update by itself. It says what is available and opens the page to get it.",
+    ),
+    ("prefs.updater_proxy", "Proxy for the update check:"),
+    (
+        "prefs.updater_proxy_default",
+        "Leave empty to use the system proxy.",
+    ),
+    (
+        "prefs.updater_proxy_note",
+        "Used only by Help > Check for Updates. A proxy is written as http://host:port.",
+    ),
     ("debug.version", "Version"),
     ("debug.executable", "Executable"),
     ("debug.config", "Settings folder"),

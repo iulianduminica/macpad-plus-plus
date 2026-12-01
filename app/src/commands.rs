@@ -308,6 +308,10 @@ pub enum Command {
     /// Help > Command Line Arguments: the switches the editor accepts.
     CliArguments,
     /// Help > Debug Info: what the build is and where its state lives.
+    /// Help > Check for Updates: asks which release is newest and reports what
+    /// it found. It does not download, install, or restart anything - see
+    /// `update.rs` for why the honest scope is the check.
+    CheckForUpdates,
     DebugInfo,
     /// Edit > Begin/End Select: mark one end of a block, then the other.
     BeginEndSelect,
@@ -601,6 +605,7 @@ impl fmt::Display for Command {
             Self::DefineLanguage => "Define your language...",
             Self::ValidateShortcuts => "Validate Shortcuts...",
             Self::CliArguments => "Command Line Arguments...",
+            Self::CheckForUpdates => "Check for Updates...",
             Self::DebugInfo => "Debug Info...",
             Self::BeginEndSelect => "Begin/End Select",
             Self::InsertDateTimeCustom => "Insert Date/Time (Customized)...",
