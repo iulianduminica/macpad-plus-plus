@@ -2124,7 +2124,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "macpad-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "dirs 7.0.0",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-installer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "eframe",
  "egui",
@@ -2172,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-plugins"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libloading 0.8.9",
  "winapi",
@@ -2180,7 +2180,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-scintilla"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "macpad-core",
  "winapi",
@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-search"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fancy-regex 0.20.2",
  "ignore",
@@ -2197,7 +2197,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "macpad-core",
  "macpad-scintilla",
@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "macpad-test-plugin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "macpad-plugins",
 ]

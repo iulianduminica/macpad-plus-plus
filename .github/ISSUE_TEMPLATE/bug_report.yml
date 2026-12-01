@@ -40,7 +40,7 @@ body:
     attributes:
       label: Version
       description: The Help, About dialog shows it.
-      placeholder: 0.1.0
+      placeholder: 0.1.1
     validations:
       required: true
   - type: dropdown

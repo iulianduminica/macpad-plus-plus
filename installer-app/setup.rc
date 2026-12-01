@@ -25,12 +25,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Iulian Duminica\0"
             VALUE "FileDescription",  "MacPad++ Setup\0"
-            VALUE "FileVersion",      "0.1.0.0\0"
+            VALUE "FileVersion",      "0.1.1.0\0"
             VALUE "InternalName",     "MacPad-Setup\0"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Iulian Duminica. Released under the GNU GPL v3.\0"
             VALUE "OriginalFilename", "MacPad-Setup.exe\0"
             VALUE "ProductName",      "MacPad++\0"
-            VALUE "ProductVersion",   "0.1.0.0\0"
+            VALUE "ProductVersion",   "0.1.1.0\0"
         END
     END
     BLOCK "VarFileInfo"

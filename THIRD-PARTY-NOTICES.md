@@ -49,13 +49,13 @@ whole.
 
 | Crate | Version | Licence |
 | --- | --- | --- |
-| `macpad-app` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-core` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-plugins` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-scintilla` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-search` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-syntax` | 0.1.0 | GPL-3.0-or-later |
-| `macpad-test-plugin` | 0.1.0 | GPL-3.0-or-later |
+| `macpad-app` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-core` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-plugins` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-scintilla` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-search` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-syntax` | 0.1.1 | GPL-3.0-or-later |
+| `macpad-test-plugin` | 0.1.1 | GPL-3.0-or-later |
 
 ## Dependencies from crates.io
 
@@ -176,13 +176,13 @@ the expression is shown as written.
 | `litrs` | 1.1.0 | MIT OR Apache-2.0 |
 | `lock_api` | 0.4.14 | MIT OR Apache-2.0 |
 | `log` | 0.4.35 | MIT OR Apache-2.0 |
-| `macpad-app` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-core` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-plugins` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-scintilla` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-search` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-syntax` | 0.1.0 | GPL-3.0-or-later (this project) |
-| `macpad-test-plugin` | 0.1.0 | GPL-3.0-or-later (this project) |
+| `macpad-app` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-core` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-plugins` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-scintilla` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-search` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-syntax` | 0.1.1 | GPL-3.0-or-later (this project) |
+| `macpad-test-plugin` | 0.1.1 | GPL-3.0-or-later (this project) |
 | `memchr` | 2.8.3 | Unlicense OR MIT |
 | `memoffset` | 0.9.1 | MIT |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
