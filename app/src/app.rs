@@ -2178,19 +2178,19 @@ impl MacPadApp {
                 self.capture_note = match (displaced, moved_from.first()) {
                     (Some(other), _) => i18n::trf(
                         "keymap.taken",
-                        &[("key", &accel.format()), ("cmd", &other.to_string())],
+                        &[("key", &accel.display()), ("cmd", &other.to_string())],
                     ),
                     (None, Some(old)) => i18n::trf(
                         "keymap.moved",
                         &[
-                            ("key", &accel.format()),
+                            ("key", &accel.display()),
                             ("cmd", &cmd.to_string()),
-                            ("old", &old.format()),
+                            ("old", &old.display()),
                         ],
                     ),
                     (None, None) => i18n::trf(
                         "keymap.bound",
-                        &[("key", &accel.format()), ("cmd", &cmd.to_string())],
+                        &[("key", &accel.display()), ("cmd", &cmd.to_string())],
                     ),
                 };
                 self.save_keymap(ctx);
@@ -2637,7 +2637,7 @@ impl MacPadApp {
                                 } else {
                                     accels
                                         .iter()
-                                        .map(|a| a.format())
+                                        .map(|a| a.display())
                                         .collect::<Vec<String>>()
                                         .join(", ")
                                 };
@@ -9574,7 +9574,7 @@ impl MacPadApp {
                     .keymap
                     .accels_for(Command::LineOp(i as u16))
                     .first()
-                    .map(|a| a.format())
+                    .map(|a| a.display())
                     .unwrap_or_default();
                 (i18n::t(c.label), accel)
             })
@@ -12269,6 +12269,16 @@ fn menu_body<R>(ui: &mut Ui, ctx: &egui::Context, add: impl FnOnce(&mut Ui) -> R
 }
 
 fn item(ui: &mut Ui, label: String, shortcut: &str, cmds: &mut Vec<Command>, cmd: Command) {
+    // The shortcut arrives in the storage spelling, `Ctrl+Shift+S`, because the
+    // menu is written that way on every platform and the shortcuts file parses
+    // that form. What a person reads is decided here, once: on macOS the field
+    // named ctrl is the Command key, so the label has to say ⌘.
+    let shortcut = crate::keymap::display_str(shortcut);
+    // The shortcut arrives in the storage spelling, `Ctrl+Shift+S`: the menu is
+    // written that way on every platform, and the shortcuts file parses that
+    // form. What a person reads is decided here, once. On macOS the field named
+    // ctrl is the Command key, so the label has to say ⌘.
+    let shortcut = crate::keymap::display_str(&shortcut);
     let text = if shortcut.is_empty() {
         RichText::new(label)
     } else {
@@ -12307,11 +12317,32 @@ fn is_dark(theme: Theme, ctx: &egui::Context) -> bool {
     }
 }
 
-/// egui's bundled font covers Latin, and that is all: a Chinese UI, and the
-/// language menu's own name for it, render as boxes. Add the platform's CJK
-/// face as a fallback so those glyphs exist. Missing files are simply skipped,
-/// so a system without one is unaffected.
+/// egui's bundled fonts cover Latin, and that is all. Two things are missing
+/// and both are visible in the UI: a Chinese interface renders as boxes, and so
+/// does a macOS accelerator, because ⌥ and ⌃ are in none of the four
+/// bundled faces and the proportional font lacks ⇧ and the arrows.
+///
+/// The CJK face is found on the platform's disk and is skipped when absent. The
+/// accelerator glyphs are compiled in: a 13 KB subset of DejaVu Sans carrying
+/// exactly the codepoints `Accel::display` can emit, built by
+/// tools/make_accel_font.py. A glyph the app can print has to be a glyph the app
+/// owns.
 fn add_cjk_fonts(ctx: &egui::Context) {
+    const ACCEL_GLYPHS: &[u8] = include_bytes!("../fonts/accel-glyphs.ttf");
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "accel-glyphs".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(ACCEL_GLYPHS)),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        // Appended, not prepended: the bundled face is tried first, and this one
+        // only ever supplies the glyphs the others do not have.
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .push("accel-glyphs".to_owned());
+    }
     // (family name, file, ttc index) - TrueType collections need an index,
     // because a .ttc holds several faces.
     const CANDIDATES: &[(&str, &str, Option<u8>)] = &[
@@ -12329,7 +12360,6 @@ fn add_cjk_fonts(ctx: &egui::Context) {
             Some(0),
         ),
     ];
-    let mut fonts = egui::FontDefinitions::default();
     let mut added = false;
     for (name, path, ttc) in CANDIDATES {
         let Ok(bytes) = std::fs::read(path) else {
@@ -12353,9 +12383,11 @@ fn add_cjk_fonts(ctx: &egui::Context) {
         added = true;
         break;
     }
-    if added {
-        ctx.set_fonts(fonts);
-    }
+    // The subset is installed whether or not a CJK face was found. A guard on
+    // `added` alone means a machine without one of those files gets hollow
+    // boxes in its menus.
+    let _ = added;
+    ctx.set_fonts(fonts);
 }
 
 fn apply_theme(ctx: &egui::Context, theme: Theme) {

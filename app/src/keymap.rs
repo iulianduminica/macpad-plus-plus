@@ -56,6 +56,10 @@ impl Accel {
     }
 
     /// `Ctrl+Shift+S`. A bare key with no modifier is written as the key alone.
+    ///
+    /// This is the **storage** form, and it is the same on every platform: the
+    /// shortcuts file is one file that has to load on Windows and macOS, and
+    /// `parse` reads this spelling. What a person sees is `display`.
     pub fn format(&self) -> String {
         let mut out = String::new();
         for (name, on) in [
@@ -75,6 +79,39 @@ impl Accel {
         }
         out.push_str(key_name(self.key));
         out
+    }
+
+    /// How the accelerator reads on the machine it is being shown on.
+    ///
+    /// On macOS the key a user presses is Command, and `from_key` already folds
+    /// `m.command` into the `ctrl` field — so printing that field as `Ctrl`
+    /// tells a Mac user to press a key that does nothing. The symbols are
+    /// Apple's, in Apple's order (Control, Option, Shift, Command), run together
+    /// with no separators, and the navigation keys are the glyphs the system
+    /// uses.
+    ///
+    /// The glyphs are not in egui's bundled fonts: ⌥ (U+2325) and ⌃ (U+2303) are
+    /// in none of them, and the proportional font lacks ⇧ and the arrows. The
+    /// app adds a 13 KB subset of DejaVu Sans carrying exactly these, built by
+    /// tools/make_accel_font.py. Without it every one of these strings paints as
+    /// hollow boxes — the failure U+2192 caused in the installer.
+    pub fn display(&self) -> String {
+        if cfg!(target_os = "macos") {
+            let mut out = String::new();
+            if self.alt {
+                out.push('\u{2325}'); // ⌥
+            }
+            if self.shift {
+                out.push('\u{21E7}'); // ⇧
+            }
+            if self.ctrl {
+                out.push('\u{2318}'); // ⌘
+            }
+            out.push_str(key_glyph(self.key));
+            out
+        } else {
+            self.format()
+        }
     }
 
     /// Parse `Ctrl+Shift+S`. Returns None for an unknown key or modifier.
@@ -113,6 +150,42 @@ impl Accel {
 impl std::fmt::Display for Accel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.format())
+    }
+}
+
+/// The macOS glyph for a key, for the display form. Keys with no symbol of
+/// their own fall back to the plain name, so `F5` stays `F5` and `A` stays `A`.
+fn key_glyph(key: Key) -> &'static str {
+    use Key::*;
+    match key {
+        ArrowLeft => "\u{2190}",  // ←
+        ArrowRight => "\u{2192}", // →
+        ArrowUp => "\u{2191}",    // ↑
+        ArrowDown => "\u{2193}",  // ↓
+        Home => "\u{2196}",       // ↖
+        End => "\u{2198}",        // ↘
+        PageUp => "\u{21DE}",     // ⇞
+        PageDown => "\u{21DF}",   // ⇟
+        Delete => "\u{2326}",     // ⌦
+        Backspace => "\u{232B}",  // ⌫
+        Enter => "\u{21A9}",      // ↩
+        Tab => "\u{21E5}",        // ⇥
+        Space => "\u{2423}",      // ␣
+        _ => key_name(key),
+    }
+}
+
+/// Translate a written accelerator, `Ctrl+Alt+F5`, into this platform's display
+/// form. The menu builds its labels from literals of this shape, so this is the
+/// one place that decides how they read.
+///
+/// A string that does not parse is returned as it came in. The menu carries a
+/// handful of plain words ("F5", "Shift+Tab") and a future label that is not an
+/// accelerator at all should show as written rather than vanish.
+pub fn display_str(s: &str) -> String {
+    match Accel::parse(s) {
+        Some(a) => a.display(),
+        None => s.to_owned(),
     }
 }
 
@@ -1364,6 +1437,212 @@ pub fn command_from_id(id: &str) -> Option<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The storage form is platform-independent, because the shortcuts file is
+    /// one file that has to load on Windows and macOS alike.
+    #[test]
+    fn format_is_the_storage_spelling() {
+        assert_eq!(Accel::new(true, false, false, Key::S).format(), "Ctrl+S");
+        assert_eq!(
+            Accel::new(true, true, false, Key::F5).format(),
+            "Ctrl+Alt+F5"
+        );
+    }
+
+    /// On macOS the field named `ctrl` is the Command key: `from_key` folds
+    /// `m.command` into it. So the label has to say ⌘, not `Ctrl`, or it
+    /// tells the user to press a key that does nothing.
+    #[test]
+    fn display_follows_the_platform() {
+        let a = Accel::new(true, false, true, Key::S);
+        if cfg!(target_os = "macos") {
+            assert_eq!(a.display(), "\u{21E7}\u{2318}S");
+        } else {
+            assert_eq!(a.display(), "Ctrl+Shift+S");
+        }
+    }
+
+    /// The order Apple uses: Control, Option, Shift, Command, then the key, with
+    /// no separators between the symbols.
+    #[test]
+    fn mac_order_is_control_option_shift_command() {
+        let a = Accel::new(true, true, true, Key::K);
+        if cfg!(target_os = "macos") {
+            assert_eq!(a.display(), "\u{2325}\u{21E7}\u{2318}K");
+        } else {
+            assert_eq!(a.display(), "Ctrl+Alt+Shift+K");
+        }
+    }
+
+    /// Every glyph `display` can emit has to be in the subset font the app
+    /// installs, or it paints as a hollow box. The cmap is read out of the file
+    /// that ships, not out of the generator's log.
+    #[test]
+    fn every_display_glyph_is_in_the_subset() {
+        let keys = [
+            Key::ArrowLeft,
+            Key::ArrowRight,
+            Key::ArrowUp,
+            Key::ArrowDown,
+            Key::Home,
+            Key::End,
+            Key::PageUp,
+            Key::PageDown,
+            Key::Delete,
+            Key::Backspace,
+            Key::Enter,
+            Key::Tab,
+            Key::Space,
+            Key::F5,
+            Key::S,
+        ];
+        let mut emitted = String::new();
+        for k in keys {
+            for (c, al, s) in [
+                (true, true, true),
+                (true, false, false),
+                (false, true, false),
+            ] {
+                emitted.push_str(&Accel::new(c, al, s, k).display());
+            }
+        }
+        let font = include_bytes!("../fonts/accel-glyphs.ttf");
+        let cmap = parse_cmap(font);
+        assert!(!cmap.is_empty(), "the subset font has no readable cmap");
+        for ch in emitted.chars().filter(|c| !c.is_ascii()) {
+            assert!(
+                cmap.contains(&(ch as u32)),
+                "the subset lacks U+{:04X}",
+                ch as u32
+            );
+        }
+    }
+
+    /// A minimal TrueType cmap reader.
+    ///
+    /// It handles the formats a subsetter emits. The first version read format 4
+    /// and format 12, and the subset font produced by fontTools carries format 0
+    /// and format 3 — so the test reported "the subset font has no readable
+    /// cmap" while the font provably contained every codepoint. A test that
+    /// cannot read the thing it checks is a test that fails for the wrong
+    /// reason, which is worse than no test: it sends you at the font.
+    fn parse_cmap(bytes: &[u8]) -> std::collections::HashSet<u32> {
+        use std::collections::HashSet;
+        let mut out = HashSet::new();
+        let u16 = |o: usize| -> usize { u16::from_be_bytes([bytes[o], bytes[o + 1]]) as usize };
+        let u32v = |o: usize| -> u32 {
+            u32::from_be_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]])
+        };
+        let num_tables = u16(4);
+        for i in 0..num_tables {
+            let rec = 12 + i * 16;
+            if &bytes[rec..rec + 4] != b"cmap" {
+                continue;
+            }
+            let cmap_off = u32v(rec + 8) as usize;
+            let sub = u16(cmap_off + 2);
+            for s in 0..sub {
+                let e = cmap_off + 4 + s * 8;
+                let kind = u16(e);
+                let off = cmap_off + u32v(e + 4) as usize;
+                if kind == 0 {
+                    // A 256-entry byte table: the glyph id for codepoint k, 0
+                    // when there is none.
+                    for k in 0..256usize {
+                        if off + 6 + k >= bytes.len() {
+                            break;
+                        }
+                        if bytes[off + 6 + k] != 0 {
+                            out.insert(k as u32);
+                        }
+                    }
+                } else if kind == 3 {
+                    // Groups of consecutive codepoints: numGroups at +6, then
+                    // 12 bytes each — startCharCode, endCharCode, and the offset
+                    // of that group's uint16 glyph array. A first attempt read
+                    // it as 256-byte pages, which walked off the end of a 2,968
+                    // byte file to index 198,744.
+                    let n = u32v(off + 6) as usize;
+                    for g in 0..n {
+                        let grp = off + 10 + g * 12;
+                        if grp + 12 > bytes.len() {
+                            break;
+                        }
+                        let lo = u32v(grp);
+                        let hi = u32v(grp + 4);
+                        let goff = off + u32v(grp + 8) as usize;
+                        let mut c = lo;
+                        let mut slot = goff;
+                        while c <= hi {
+                            if slot + 2 > bytes.len() {
+                                break;
+                            }
+                            if u16(slot) != 0 {
+                                out.insert(c);
+                            }
+                            c += 1;
+                            slot += 2;
+                        }
+                    }
+                } else if kind == 4 {
+                    // segCountX2 at +6; then endCode[], a 2-byte pad, startCode[],
+                    // idDelta[], idRangeOffset[]. The offsets below are from the
+                    // table's own start. A first attempt read startCode from +6
+                    // and reported a font that provably contains every codepoint
+                    // as missing one — the parser was the bug, not the font.
+                    let seg = u16(off + 6) / 2;
+                    let end = off + 14;
+                    let start = off + 16 + seg * 2;
+                    let delta = off + 16 + seg * 4;
+                    let range = off + 16 + seg * 6;
+                    for g in 0..seg {
+                        let hi = u16(end + g * 2);
+                        let lo = u16(start + g * 2);
+                        let d = u16(delta + g * 2);
+                        let ro = u16(range + g * 2);
+                        if ro != 0 {
+                            // A range table indexes glyphs, not codepoints; the
+                            // subset is built with idRangeOffset 0, so this path
+                            // is not expected and is skipped rather than guessed.
+                            continue;
+                        }
+                        if lo == 0xFFFF {
+                            continue;
+                        }
+                        let mut c = lo;
+                        loop {
+                            out.insert(((c as u32).wrapping_add(d as u32)) & 0xFFFF);
+                            if c == hi {
+                                break;
+                            }
+                            c += 1;
+                        }
+                    }
+                } else if kind == 12 {
+                    let n = u32v(off + 8) as usize;
+                    for g in 0..n {
+                        let st = off + 12 + g * 12;
+                        let mut c = u32v(st);
+                        let last = u32v(st + 4);
+                        while c <= last {
+                            out.insert(c);
+                            c += 1;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// A label that is not an accelerator is shown as written, not dropped.
+    #[test]
+    fn display_str_passes_through_what_it_cannot_parse() {
+        assert_eq!(display_str("Not a key"), "Not a key");
+        assert_eq!(display_str(""), "");
+        assert_eq!(Accel::parse("Shift+Tab").unwrap().key, Key::Tab);
+    }
+
     use egui::Key;
 
     /// The first (alphabetically smallest) chord of a command, as the mapper
