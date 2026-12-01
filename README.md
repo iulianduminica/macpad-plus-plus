@@ -77,12 +77,20 @@ This is the question people ask first, so it is answered plainly.
 | Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them. No floating, no splitting |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
-| Installer size | 7,048,536 bytes | 4,413,096 bytes |
+| Installer size | 7,048,536 bytes | 4,412,605 conventional, 8,836,608 recommended |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
 MacPad++ is not a port, and it is not a skin over Notepad++. It is a
-reimplementation, so it is smaller, and it has no installer that talks to a
-server. The update check is the only outbound request in the program, it reads
+reimplementation, and on size the honest answer depends on which installer you
+count. The conventional one is 4,412,605 bytes, 63% of Notepad++'s 7,048,536.
+The recommended one — `MacPad-Setup.exe`, the custom installer, with its own
+wizard, the default-editor question, and an uninstaller that appears in
+Add/Remove Programs — is 8,836,608 bytes, 126% of Notepad++'s.
+
+The bigger file is the headline because of what it does on your machine, not
+because of its size, and the smaller one sits beside it on the same page. Say
+which of the two you would prefer to be the default and it will move. It has no
+installer that talks to a server. The update check is the only outbound request in the program, it reads
 one GitHub endpoint, and it writes nothing: no download, no install, no
 restart. That is a deliberate limit, stated in the dialog as well as here.
 
