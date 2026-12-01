@@ -13147,3 +13147,73 @@ fn tray_label(v: i32) -> String {
         _ => "prefs.tray_minimise",
     })
 }
+
+#[cfg(test)]
+mod about_tests {
+    use super::*;
+
+    /// The About box says which platform this is. The string has to expand, and
+    /// the platform has to be named the way the operating system names itself:
+    /// `std::env::consts::OS` answers `macos`, and a user reads "macOS".
+    #[test]
+    fn the_about_box_names_the_platform() {
+        let os = platform_label();
+        assert!(!os.is_empty());
+        let s = i18n::trf(
+            "about.runs",
+            &[("os", &os), ("arch", std::env::consts::ARCH)],
+        );
+        assert!(
+            !s.contains('{'),
+            "the template was not expanded, it reads: {s}"
+        );
+        assert!(s.contains(&os), "the platform is missing from: {s}");
+        assert!(
+            s.contains(std::env::consts::ARCH),
+            "the architecture is missing from: {s}"
+        );
+        if cfg!(target_os = "macos") {
+            assert_eq!(os, "macOS");
+        } else if cfg!(target_os = "windows") {
+            assert_eq!(os, "Windows");
+        } else if cfg!(target_os = "linux") {
+            assert_eq!(os, "Linux");
+        }
+    }
+
+    /// A locale that lacks the key shows English in the dialog. The key-parity
+    /// test only checks that a locale has no keys English lacks, so the keys
+    /// this project added on purpose have to be asserted in the shipped files.
+    #[test]
+    fn every_shipped_locale_translates_the_platform_line() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../localization");
+        let mut files = 0;
+        for entry in std::fs::read_dir(&dir).expect("the localization directory") {
+            let path = entry.expect("entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            files += 1;
+            let text = std::fs::read_to_string(&path).unwrap();
+            let locale: i18n::LocaleFile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let v = locale.strings.get("about.runs").unwrap_or_else(|| {
+                panic!(
+                    "{}: about.runs is missing, so this locale shows English",
+                    path.display()
+                )
+            });
+            assert!(
+                v.contains("{os}"),
+                "{}: {v} has no platform slot",
+                path.display()
+            );
+            assert!(
+                v.contains("{arch}"),
+                "{}: {v} has no architecture slot",
+                path.display()
+            );
+        }
+        assert!(files >= 3, "expected at least 3 locales, found {files}");
+    }
+}
