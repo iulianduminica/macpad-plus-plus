@@ -171,7 +171,11 @@ mod tests {
     #[test]
     fn a_saved_buffer_reports_its_name_and_size() {
         let m = SummaryMeta {
-            path: Some(std::path::PathBuf::from(r"C:\tmp\example.txt")),
+            // A platform-native path, so the assertion tests "the last component
+            // of the path" instead of "the last backslash wins". See
+            // `document::tests::display_names`, which failed on Linux for the
+            // same reason.
+            path: Some(std::env::temp_dir().join("example.txt")),
             size_bytes: Some(2048),
             lines: 1,
             read_only: true,

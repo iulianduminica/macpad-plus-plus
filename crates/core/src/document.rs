@@ -2334,7 +2334,14 @@ mod tests {
         let mut d = Document::new();
         d.untitled_index = 3;
         assert_eq!(d.display_name(), "New 3");
-        d.path = Some(PathBuf::from(r"C:\tmp\file.rs"));
+        // The name of a path is its last component, in whatever syntax this
+        // platform calls a path. The fixture used to be hard-coded as
+        // `C:\tmp\file.rs`, which is a Windows path: on Linux those backslashes
+        // are ordinary characters inside one long file name, and `file_name()`
+        // correctly hands the whole string back. The assertion asked every OS for
+        // a Windows answer and failed on the one it was not written for. Built
+        // from the temp dir, the last component is "file.rs" on all of them.
+        d.path = Some(std::env::temp_dir().join("file.rs"));
         assert_eq!(d.display_name(), "file.rs");
     }
 
