@@ -18,7 +18,7 @@ v3, the same licence Notepad++ uses.
 | --- | --- |
 | [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.1/MacPad-Setup.exe) (8.8 MB) | The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
 | [`MacPad-0.1.1-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.1/MacPad-0.1.1-win64-Setup.exe) (4.4 MB) | The same install through a conventional wizard. The smallest Windows download. |
-| [`MacPad-0.1.1-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.1/MacPad-0.1.1-x86_64-win64.zip) (5.6 MB) | Portable Windows. Unpack and run `macpad.exe`. Nothing is written to the registry. |
+| [`MacPad-0.1.1-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.1/MacPad-0.1.1-x86_64-win64.zip) (5.7 MB) | Portable Windows. Unpack and run `macpad.exe`. Nothing is written to the registry. |
 | [`MacPad-0.1.1-universal.dmg`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.1/MacPad-0.1.1-universal.dmg) (12.5 MB) | macOS, Apple Silicon and Intel in one binary. Drag the app onto Applications. |
 
 Settings live in `%APPDATA%\MacPad++`, and the uninstaller leaves them alone, so
