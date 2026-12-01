@@ -11,7 +11,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  MACPAD_VERSION: 0.1.3
+  MACPAD_VERSION: 0.1.4
 
 jobs:
   test:
@@ -27,6 +27,23 @@ jobs:
         # The build degrades to a stub when they are missing, so a build can
         # succeed with the native editor surface silently gone. Fail loudly first.
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check_vendor.ps1
+      - name: The version must be one number
+        shell: pwsh
+        env:
+          WANT: ${{ env.MACPAD_VERSION }}
+        run: |
+          # The workspace manifest and the workflow env are two files holding one
+          # fact. The manifest version is compiled into the binary and compared
+          # against the release tag by Help > Check for Updates; the env version
+          # names every artifact. When they disagree, a release ships files named
+          # for a build that does not exist, and the update check tells everyone
+          # who installed it that they are behind.
+          $toml = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
+          if ($toml -ne $env:WANT) {
+            Write-Error "Cargo.toml says $toml and the workflow says $env:WANT - one version, two files"
+          }
+          Write-Output "version: $toml"
+
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
