@@ -12,8 +12,8 @@ name = "macpad_syntax"
 path = "src/lib.rs"
 
 [dependencies]
-macpad-core = { version = "0.1.1", path = "../core" }
-macpad-scintilla = { version = "0.1.1", path = "../scintilla" }
+macpad-core = { version = "0.1.2", path = "../core" }
+macpad-scintilla = { version = "0.1.2", path = "../scintilla" }
 roxmltree = "0.21.2"
 # `default-fancy` keeps the regex engine in pure Rust: no onig, no C compiler.
 syntect = { version = "5.3.0", default-features = false, features = [

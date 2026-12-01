@@ -545,7 +545,7 @@ objects were being released by a Rust side that did not own that heap.
 `dumpbin /DEPENDENTS` on the packaged exe is the check, and it returns nothing:
 
 ```powershell
-& $dumpbin /DEPENDENTS dist\MacPad-0.1.1-x86_64-win64\macpad.exe | Select-String 'MSVCP|VCRUNTIME'
+& $dumpbin /DEPENDENTS dist\MacPad-0.1.2-x86_64-win64\macpad.exe | Select-String 'MSVCP|VCRUNTIME'
 ```
 
 The pairing matters more than the direction. `/MD` with Rust static and `/MT`

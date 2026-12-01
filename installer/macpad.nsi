@@ -1,7 +1,7 @@
 ; MacPad++ — Windows installer (NSIS).
 ;
 ; Build:
-;   makensis /DMACPAD_VERSION=0.1.1 /DMACPAD_EXE=..\target\release\macpad.exe ^
+;   makensis /DMACPAD_VERSION=0.1.2 /DMACPAD_EXE=..\target\release\macpad.exe ^
 ;          /DMACPAD_ROOT=.. /DMACPAD_OUT=..\dist installer\macpad.nsi
 ; tools\package.ps1 does that for you. Add /DMACPAD_PERUSER for a per-user
 ; install that needs no elevation.
@@ -17,7 +17,7 @@
 !define MUI_UNICON "${MACPAD_ROOT}\installer\images\macpad.ico"
 
 !ifndef MACPAD_VERSION
-  !define MACPAD_VERSION "0.1.1"
+  !define MACPAD_VERSION "0.1.2"
 !endif
 !ifndef MACPAD_EXE
   !define MACPAD_EXE "..\target\release\macpad.exe"

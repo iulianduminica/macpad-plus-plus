@@ -14,4 +14,4 @@ path = "src/lib.rs"
 [dependencies]
 fancy-regex = "0.20.2"
 ignore = "0.4.30"
-macpad-core = { version = "0.1.1", path = "../core" }
+macpad-core = { version = "0.1.2", path = "../core" }

@@ -31,11 +31,11 @@ egui = "0.32.3"
 # egui does not re-export epaint's PathStroke, and the toolbar icons stroke their
 # paths with it. Same version egui depends on, so no extra copy is built.
 epaint = "0.32.3"
-macpad-core = { version = "0.1.1", path = "../crates/core" }
-macpad-plugins = { version = "0.1.1", path = "../crates/plugins" }
-macpad-search = { version = "0.1.1", path = "../crates/search" }
-macpad-scintilla = { version = "0.1.1", path = "../crates/scintilla" }
-macpad-syntax = { version = "0.1.1", path = "../crates/syntax" }
+macpad-core = { version = "0.1.2", path = "../crates/core" }
+macpad-plugins = { version = "0.1.2", path = "../crates/plugins" }
+macpad-search = { version = "0.1.2", path = "../crates/search" }
+macpad-scintilla = { version = "0.1.2", path = "../crates/scintilla" }
+macpad-syntax = { version = "0.1.2", path = "../crates/syntax" }
 rfd = "0.17.2"
 serde = "1.0.229"
 serde_json = "1.0.154"
