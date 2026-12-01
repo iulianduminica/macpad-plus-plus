@@ -1,6 +1,6 @@
 # Contributing
 
-MacPad++ is GPL-3.0-or-later; see [LICENSE](LICENSE). By sending a pull request
+MacPad++ is GPL-3.0-or-later; see [LICENSE](LICENSE) and the notice in [COPYING.md](COPYING.md). By sending a pull request
 you agree your contribution is under that licence.
 
 ## Setting up

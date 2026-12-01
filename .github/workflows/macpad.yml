@@ -120,7 +120,7 @@ jobs:
           $dir = Join-Path $env:TEMP "MacPadSmoke"
           $p = Start-Process "dist\smoke\MacPad-$ver-smoke-win64-Setup.exe" -ArgumentList '/S',"/D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "silent install failed: $($p.ExitCode)" }
-          foreach ($f in @('macpad.exe','LICENSE','README.md','uninstall.exe','localization\de.json')) {
+          foreach ($f in @('macpad.exe','LICENSE','COPYING.md','README.md','uninstall.exe','localization\de.json')) {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "installer did not place $f" }
           }
           # The icon has to be real, not just present: ask the shell to extract
@@ -441,7 +441,7 @@ jobs:
           rm -rf "$DIR"
           mkdir -p "$DIR"
           cp target/release/macpad "$DIR/"
-          cp LICENSE README.md "$DIR/"
+          cp LICENSE COPYING.md README.md "$DIR/"
           cp -r localization "$DIR/"
           tar czf "dist/MacPad-$MACPAD_VERSION-linux-x86_64.tar.gz" -C dist \
             "MacPad-$MACPAD_VERSION-linux-x86_64"

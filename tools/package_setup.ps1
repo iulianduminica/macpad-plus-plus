@@ -50,6 +50,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $payload 'localization') | 
 
 Copy-Item (Join-Path $root 'target\release\macpad.exe') (Join-Path $payload 'macpad.exe') -Force
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $payload 'LICENSE') -Force
+Copy-Item (Join-Path $root 'COPYING.md') (Join-Path $payload 'COPYING.md') -Force
 Copy-Item (Join-Path $root 'README.md') (Join-Path $payload 'README.md') -Force
 foreach ($loc in (Get-ChildItem (Join-Path $root 'localization') -Filter '*.json')) {
     Copy-Item $loc.FullName (Join-Path $payload 'localization') -Force

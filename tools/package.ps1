@@ -37,7 +37,7 @@ Copy-Item $exe (Join-Path $stage "macpad.exe")
 # here shipped Notepad++'s licence with Notepad++'s copyright in it. The
 # Test-Path guard below made a missing file silent, so nothing said the licence
 # had not been copied. A document that is not found is now an error.
-foreach ($doc in @("README.md", "LICENSE")) {
+foreach ($doc in @("README.md", "LICENSE", "COPYING.md")) {
     $src = Join-Path $root $doc
     if (-not (Test-Path $src)) { throw "$doc is not at $src; the package would ship without it" }
     Copy-Item $src (Join-Path $stage (Split-Path -Leaf $src))

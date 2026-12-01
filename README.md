@@ -233,10 +233,16 @@ command you typed, so treat saved sessions the way you treat saved macros.
 ## License
 
 MacPad++ is licensed under the GNU General Public License version 3 (or, at
-your option, any later version), with clarifications about plugins written in
-plain words at the top of the licence file. The full text, including what you
-may do with the source, is in [LICENSE](LICENSE). The same sentence is in the
-program, under the `?` menu.
+your option, any later version). The full text, including what you may do with
+the source, is in [LICENSE](LICENSE), verbatim.
+
+The project notice, and the clarifications about plugins in plain words, are in
+[COPYING.md](COPYING.md). They used to sit at the top of LICENSE, and that is
+why a machine reading the repository reported the licence as custom rather than
+as GPL-3.0: the notice is not part of the standard text, so the text stopped
+matching. Moving it changes no term. The notice says so itself, and the GPL
+below it is untouched. The same sentence about the licence is in the program,
+under the `?` menu.
 
 ![The About dialog, naming the licence](docs/screenshots/about.png)
 

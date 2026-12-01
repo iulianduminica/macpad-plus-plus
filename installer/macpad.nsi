@@ -80,6 +80,10 @@ Section "MacPad++ (required)"
   ; path resolves to nothing and makensis fails. The failure was the useful
   ; part: it exposed that the artifact had never contained this project's terms.
   File "${MACPAD_ROOT}\LICENSE"
+  ; The project notice and the plugin clarifications live in COPYING.md since
+  ; LICENSE was made the standard text on its own. A user who installs the program
+  ; has to receive both: one is the licence, the other says who wrote this and what
+  ; the licence covers here.
   ; UI dictionaries: the app looks for a `localization` folder next to the
   ; exe, so set it as the output path rather than relying on /r.
   SetOutPath "$INSTDIR\localization"

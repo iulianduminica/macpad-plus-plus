@@ -119,7 +119,18 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/.background"
 cp -R "$APP" "$STAGE/MacPad.app"
 ln -s /Applications "$STAGE/Applications" 2>/dev/null || true
-cp "$ROOT/README.md" "$STAGE/README.md" 2>/dev/null || true
+# The terms travel with the volume. A GPL work that arrives without its licence
+# text is not licensed to the person who received it, and the copy used to be
+# `cp ... 2>/dev/null || true`, which is how a missing file becomes invisible:
+# the Windows installer once shipped Notepad++'s licence and copyright for
+# exactly that reason. So a missing licence stops the build here, by name.
+for doc in README.md LICENSE COPYING.md; do
+  if [ ! -f "$ROOT/$doc" ]; then
+    echo "package-macos: $doc is missing from the repository root, so the volume would ship without it" >&2
+    exit 1
+  fi
+  cp "$ROOT/$doc" "$STAGE/$doc"
+done
 
 # The drag-and-drop art. Finder draws the app and the Applications folder on
 # top of this, which is why the picture leaves both sites empty: the arrow runs
