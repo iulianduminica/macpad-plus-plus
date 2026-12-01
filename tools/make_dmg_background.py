@@ -222,7 +222,7 @@ def card(img, rect, scale):
 def arrow(img, scale):
     """A gradient stroke from purple to orange along a lifted arc."""
     x0 = (APP_ICON[0] + ICON + 14) * scale
-    x1 = (APPS_ICON[0] - 16) * scale
+    x1 = (APPS_ICON[0] - 28) * scale
     y = (APP_ICON[1] + ICON // 2 + 14) * scale
     lift = 46 * scale
     n = 220
@@ -237,11 +237,17 @@ def arrow(img, scale):
         (ax, ay, _), (bx, by, bt) = pts[i], pts[i + 1]
         col = tuple(int(PURPLE[k] + (ORANGE_UP[k] - PURPLE[k]) * bt) for k in range(3))
         d.line([(ax, ay), (bx, by)], fill=col + (255,), width=width)
+    # The head. The two barbs sit at +/- the spread from the direction the stroke
+    # came from. The first version used 2.30 rad — 132 degrees — which is not a
+    # chevron at all: one barb went up-left and the other went straight down, and
+    # the user saw the vertical stub and called it a bug. It was.
     hx, hy = x1, y
     ang = math.atan2(y - pts[-14][1], x1 - pts[-14][0])
-    for da in (2.30, -2.30):
+    back = ang + math.pi
+    spread, L = 0.58, 21.0
+    for da in (spread, -spread):
         d.line([(hx, hy),
-                (hx - math.cos(ang + da) * 25 * scale, hy - math.sin(ang + da) * 25 * scale)],
+                (hx + math.cos(back + da) * L * scale, hy + math.sin(back + da) * L * scale)],
                fill=ORANGE_UP + (255,), width=width)
     img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(int(7 * scale))))
     img.alpha_composite(layer)
