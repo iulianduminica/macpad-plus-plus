@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MacPad++ — build the macOS .app bundle and .dmg.
 #
-#   ./tools/package-macos.sh 0.1.2
+#   ./tools/package-macos.sh 0.1.3
 #
 # Needs both release binaries built for their Apple targets:
 #   cargo build --release -p macpad-app --target aarch64-apple-darwin
@@ -14,7 +14,7 @@
 # any machine (and in CI) without a runner.
 set -euo pipefail
 
-VERSION="${1:-0.1.2}"
+VERSION="${1:-0.1.3}"
 STUB="${MACPAD_STUB:-0}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST="$ROOT/dist"
