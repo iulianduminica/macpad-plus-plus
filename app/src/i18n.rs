@@ -63,6 +63,16 @@ impl Translator {
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
             .collect();
         for (k, v) in &locale.strings {
+            // A locale that carries a key with an empty value is a translator who
+            // has not reached that string yet, not a request to show nothing.
+            // Without this guard the label renders as a hole: the shipped fr and
+            // zh files each have 201 empty values, which is 201 blank menu items
+            // for a French user and 201 for a Chinese one. Falling back to English
+            // is a visible gap in a translation; an empty string is a broken
+            // program, and it is the one nobody notices until a screenshot.
+            if v.trim().is_empty() {
+                continue;
+            }
             strings.insert(k.clone(), v.clone());
         }
         Self {
@@ -1961,6 +1971,58 @@ const ENGLISH: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_empty_translation_falls_back_to_english() {
+        let mut f = LocaleFile {
+            lang: "fr".to_string(),
+            strings: std::collections::HashMap::new(),
+        };
+        f.strings.insert("menu.file".to_string(), "".to_string());
+        f.strings.insert("menu.view".to_string(), "   ".to_string());
+        f.strings
+            .insert("menu.search".to_string(), "Rechercher".to_string());
+        let l = Translator::with_locale(&f);
+        // The two holes show English rather than nothing.
+        assert_eq!(l.tr("menu.file"), "File");
+        assert_eq!(l.tr("menu.view"), "View");
+        // A real translation still wins.
+        assert_eq!(l.tr("menu.search"), "Rechercher");
+        // And a formatted lookup goes through the same path, because every
+        // caller of a string with slots asks for it through tr.
+        assert!(!l.trf("menu.file", &[]).trim().is_empty());
+    }
+
+    /// The shipped files are the thing that ships, so they are read directly.
+    /// Every key a locale carries, empty or not, must resolve to something with
+    /// characters in it.
+    #[test]
+    fn no_shipped_locale_resolves_to_a_blank_label() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../localization");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).expect("the localization directory") {
+            let path = entry.expect("entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let locale: LocaleFile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let l = Translator::with_locale(&locale);
+            for k in locale.strings.keys() {
+                checked += 1;
+                assert!(
+                    !l.tr(k).trim().is_empty(),
+                    "{}: key {k} resolves to a blank label",
+                    path.display()
+                );
+            }
+        }
+        assert!(
+            checked > 1000,
+            "expected the full tables, counted {checked}"
+        );
+    }
     use super::*;
     use std::collections::HashSet;
 
