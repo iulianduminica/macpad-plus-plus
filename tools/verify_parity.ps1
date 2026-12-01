@@ -165,6 +165,48 @@ foreach ($e in $extra) { $fail.Add("$e : classified but not in the menu resource
 "MacPad++ inventory: enum=$($variants.Count) lineops=$($lineIds.Count)"
 "upstream menu ids: $($need.Count)   classified: $($byId.Count)"
 foreach ($k in ($counts.Keys | Sort-Object)) { "  {0,-6} {1}" -f $k, $counts[$k] }
+
+# The tally is also prose. AUDIT.md's result row and README's not-applicable
+# count are read by people who have no reason to doubt them, and a number that
+# has drifted from the map is a claim that is no longer true - the same failure
+# as an impl row naming a command the app does not have, one degree further out.
+#
+# This is not hypothetical. The map said 375 impl, 105 impl_ui, 6 na; AUDIT.md
+# said 375, 97, 11 and 3 gaps. Both were in the repository at the same time,
+# neither verifier noticed, and the README quoted the map while the audit quoted
+# a state that had not existed for some number of commits.
+$gap = 0
+if ($counts.ContainsKey('gap')) { $gap = $counts['gap'] }
+$docClaims = @(
+    @{
+        Path    = "$MacpadRoot\AUDIT.md"
+        Pattern = '\*\*(\d+) ids: (\d+) impl . (\d+) impl_ui . (\d+) na . (\d+) gap\*\*'
+        Expect  = @($need.Count, $counts['impl'], $counts['impl_ui'], $counts['na'], $gap)
+        Named   = 'AUDIT.md result row'
+    },
+    @{
+        Path    = "$MacpadRoot\README.md"
+        Pattern = '(\d+) command ids, all classified, (\d+) marked not applicable'
+        Expect  = @($need.Count, $counts['na'])
+        Named   = 'README comparison table'
+    }
+)
+foreach ($d in $docClaims) {
+    if (-not (Test-Path $d.Path)) { $fail.Add("$($d.Named): the document is not there: $($d.Path)"); continue }
+    $txt = [System.IO.File]::ReadAllText($d.Path)
+    $m = [regex]::Match($txt, $d.Pattern)
+    if (-not $m.Success) {
+        $fail.Add("$($d.Named): no parity claim in the documented form, so the numbers cannot be checked")
+        continue
+    }
+    for ($i = 1; $i -le $d.Expect.Count; $i++) {
+        $said = [int]$m.Groups[$i].Value
+        $true_ = [int]$d.Expect[$i - 1]
+        if ($said -ne $true_) {
+            $fail.Add("$($d.Named): says $said, the map says $true_")
+        }
+    }
+}
 if ($suspect.Count -gt 0) {
     ""
     "SUSPICIOUS GAPS - classified missing, but the words match an existing command."
