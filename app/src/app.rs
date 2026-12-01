@@ -278,6 +278,8 @@ pub struct MacPadApp {
     pub show_debug: bool,
     /// Help > Check for Updates: the worker in flight, and what it last said.
     pub update: crate::update::Check,
+    /// The plugin panel being dragged between edges, by its window.
+    pub dock_drag: Option<isize>,
     pub show_datetime_custom: bool,
     pub show_context_menu: bool,
     /// Notepad++'s Begin/End Select: the offset marked on the first press.
@@ -612,6 +614,7 @@ impl MacPadApp {
             show_cmdline: false,
             show_debug: false,
             update: crate::update::Check::default(),
+            dock_drag: None,
             show_datetime_custom: false,
             show_context_menu: false,
             begin_end_mark: None,
@@ -9439,71 +9442,204 @@ impl MacPadApp {
         // docking manager's mouse UI, not part of any message a plugin calls,
         // and it is the one piece not reproduced.
         if !self.docking.panels().is_empty() {
-            let tabs: Vec<(usize, String, bool)> = self
+            // One strip per edge that has a visible panel on it, and the tab is
+            // the thing you grab: drag it to an edge and the panel moves there,
+            // which is Notepad++'s gesture. An edge nobody is on reserves no
+            // space, so a single panel costs a single strip.
+            let sides: Vec<crate::docking::Side> = self
                 .docking
-                .panels()
-                .iter()
-                .enumerate()
-                .map(|(i, p)| (i, p.name.clone(), p.visible))
+                .occupied_sides()
+                .into_iter()
+                .filter(|s| *s != crate::docking::Side::Float)
                 .collect();
-            let mut chosen: Option<usize> = None;
-            egui::SidePanel::right("plugin_dock")
-                .default_width(280.0)
-                .min_width(120.0)
-                .show(ctx, |ui| {
+            let mut chosen: Option<isize> = None;
+            let mut grabbed: Option<isize> = None;
+            let mut released = false;
+            for side in sides {
+                let key = egui::Id::new(("plugin_dock_rect", side.container()));
+                let tabs: Vec<(isize, String, bool)> = self
+                    .docking
+                    .panels_on(side)
+                    .into_iter()
+                    .map(|(_, p)| (p.hwnd, p.name.clone(), p.visible))
+                    .collect();
+                let add: Vec<String> = self
+                    .docking
+                    .panels_on(side)
+                    .into_iter()
+                    .filter(|(_, p)| !p.add_info.is_empty())
+                    .map(|(_, p)| p.add_info.clone())
+                    .collect();
+                let note = i18n::t("plugins.dock_note");
+                let mut body = |ui: &mut egui::Ui| {
                     ui.horizontal(|ui| {
-                        for (i, name, visible) in tabs.iter() {
-                            if ui.selectable_label(*visible, name).clicked() {
-                                chosen = Some(*i);
+                        for (hwnd, name, visible) in tabs.iter() {
+                            // A Label, draggable, rather than a selectable_label:
+                            // the tab has to answer a click to raise the panel
+                            // and a drag to move it, and a widget that is not
+                            // draggable swallows the second.
+                            // egui 0.32 gives a Label a click sense, not a drag
+                            // one, so the drag is asked for explicitly over the
+                            // same rectangle. There is no `Label::draggable`; the
+                            // first attempt at this code invented one.
+                            let lab = ui
+                                .add(egui::Label::new(egui::RichText::new(name)).selectable(false));
+                            let drag = ui.interact(
+                                lab.rect,
+                                ui.id().with(("docktab", *hwnd)),
+                                egui::Sense::drag(),
+                            );
+                            if lab.clicked() {
+                                chosen = Some(*hwnd);
+                            }
+                            if drag.drag_started() {
+                                grabbed = Some(*hwnd);
+                                ctx.request_repaint();
+                            }
+                            if drag.drag_stopped() {
+                                released = true;
+                            }
+                            if *visible {
+                                ui.label(egui::RichText::new(name).strong());
                             }
                         }
                     });
                     ui.separator();
                     // The tooltip the plugin supplied through DWS_ADDINFO, when
                     // it set the bit. Notepad++ shows it on the tab.
-                    let add: Vec<String> = self
-                        .docking
-                        .visible_panels()
-                        .filter(|p| !p.add_info.is_empty())
-                        .map(|p| p.add_info.clone())
-                        .collect();
-                    for a in add {
+                    for a in add.iter() {
                         ui.label(a);
                     }
-                    let note = i18n::t("plugins.dock_note");
-                    ui.label(egui::RichText::new(note).small().weak());
-                });
-            if let Some(i) = chosen {
-                // One panel visible at a time, the way Notepad++'s tab bar
-                // works: clicking a tab raises that panel and hides the rest.
+                    ui.label(egui::RichText::new(note.clone()).small().weak());
+                    ui.ctx().data_mut(|d| d.insert_temp(key, ui.max_rect()));
+                };
+                match side {
+                    crate::docking::Side::Left => {
+                        egui::SidePanel::left(egui::Id::new(("plugin_dock", side.container())))
+                            .default_width(280.0)
+                            .min_width(120.0)
+                            .show(ctx, &mut body);
+                    }
+                    crate::docking::Side::Right => {
+                        egui::SidePanel::right(egui::Id::new(("plugin_dock", side.container())))
+                            .default_width(280.0)
+                            .min_width(120.0)
+                            .show(ctx, &mut body);
+                    }
+                    crate::docking::Side::Top => {
+                        egui::TopBottomPanel::top(egui::Id::new(("plugin_dock", side.container())))
+                            .show(ctx, &mut body);
+                    }
+                    crate::docking::Side::Bottom => {
+                        egui::TopBottomPanel::bottom(egui::Id::new((
+                            "plugin_dock",
+                            side.container(),
+                        )))
+                        .show(ctx, &mut body);
+                    }
+                    crate::docking::Side::Float => {}
+                }
+            }
+            if let Some(h) = chosen {
+                // One panel visible per edge, the way Notepad++'s tab bar works:
+                // clicking a tab raises that panel and hides the rest on the
+                // same edge.
+                let edge = self.docking.side_of(h);
                 let hwnds: Vec<(isize, bool)> = self
                     .docking
                     .panels()
                     .iter()
-                    .enumerate()
-                    .map(|(j, p)| (p.hwnd, j == i))
+                    .map(|p| (p.hwnd, p.hwnd == h || self.docking.side_of(p.hwnd) != edge))
                     .collect();
-                for (h, on) in hwnds {
+                for (w, on) in hwnds {
                     if on {
-                        self.docking.show_hwnd(h);
+                        self.docking.show_hwnd(w);
                     } else {
-                        self.docking.hide_hwnd(h);
+                        self.docking.hide_hwnd(w);
                     }
                 }
             }
-            // The column's rectangle, in screen coordinates, is where the
-            // adopted windows go. Read after the panel is laid out.
-            let rect = ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("plugin_dock_rect")))
-                .unwrap_or(egui::Rect::NOTHING);
-            if rect.is_positive() {
-                let r = (
-                    rect.min.x as i32,
-                    rect.min.y as i32,
-                    rect.max.x as i32,
-                    rect.max.y as i32,
-                );
-                self.docking.set_region(r);
+            if let Some(h) = self.dock_drag {
+                // The drop. The zones are measured against the window, so they
+                // land on the window's edges; Notepad++ measures against the
+                // text area, which is a detail of the highlight, not of where
+                // the panel ends up.
+                if released {
+                    let whole = ctx.screen_rect();
+                    let at = ctx.input(|i| i.pointer.interact_pos());
+                    if let Some(p) = at {
+                        if let Some(zone) = crate::docking::zone_for(whole, p, 56.0) {
+                            self.docking.set_side(h, zone);
+                        }
+                    }
+                    self.dock_drag = None;
+                    ctx.request_repaint();
+                } else {
+                    // While a tab is in the air, the four edges light up so the
+                    // drop target is visible before the release.
+                    let whole = ctx.screen_rect();
+                    let painter = ctx.layer_painter(egui::LayerId::new(
+                        egui::Order::Foreground,
+                        egui::Id::new("dock_drop_zones"),
+                    ));
+                    let band = 56.0;
+                    for side in crate::docking::Side::edges() {
+                        let r = match side {
+                            crate::docking::Side::Left => egui::Rect::from_min_max(
+                                whole.min,
+                                egui::pos2(whole.min.x + band, whole.max.y),
+                            ),
+                            crate::docking::Side::Right => egui::Rect::from_min_max(
+                                egui::pos2(whole.max.x - band, whole.min.y),
+                                whole.max,
+                            ),
+                            crate::docking::Side::Top => egui::Rect::from_min_max(
+                                whole.min,
+                                egui::pos2(whole.max.x, whole.min.y + band),
+                            ),
+                            crate::docking::Side::Bottom => egui::Rect::from_min_max(
+                                egui::pos2(whole.min.x, whole.max.y - band),
+                                whole.max,
+                            ),
+                            crate::docking::Side::Float => continue,
+                        };
+                        let hot = ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| {
+                            crate::docking::zone_for(whole, p, band) == Some(side)
+                        });
+                        painter.rect_filled(
+                            r,
+                            0.0,
+                            egui::Color32::from_rgb(0x2F, 0x7D, 0xF6).linear_multiply(if hot {
+                                0.45
+                            } else {
+                                0.18
+                            }),
+                        );
+                    }
+                }
+            }
+            // The rectangles of the occupied edges, in screen coordinates, are
+            // where the adopted windows go. Read after the panels are laid out.
+            let mut regions: Vec<(crate::docking::Side, (i32, i32, i32, i32))> = Vec::new();
+            for side in crate::docking::Side::edges() {
+                let key = egui::Id::new(("plugin_dock_rect", side.container()));
+                if let Some(r) = ctx.data(|d| d.get_temp::<egui::Rect>(key)) {
+                    if r.is_positive() {
+                        regions.push((
+                            side,
+                            (
+                                r.min.x as i32,
+                                r.min.y as i32,
+                                r.max.x as i32,
+                                r.max.y as i32,
+                            ),
+                        ));
+                    }
+                }
+            }
+            self.docking.set_regions(&regions);
+            if let Some(h) = grabbed {
+                self.dock_drag = Some(h);
             }
         }
         egui::SidePanel::right("doc_list")

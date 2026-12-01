@@ -57,23 +57,195 @@ pub struct DockPanel {
     pub default_cont: i32,
 }
 
+/// A panel area in screen coordinates: left, top, right, bottom.
+pub type Region = (i32, i32, i32, i32);
+
+/// Which edge of the editor a panel occupies.
+///
+/// The numbers are Notepad++'s `DWS_CT_*` container bits, so a plugin's opening
+/// choice arrives in this shape and is honoured on the first frame. `Float` is
+/// the `DWS_DF_FLOATING` bit: a panel the plugin asked to start outside the
+/// dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Float,
+}
+
+impl Side {
+    /// Decode a plugin's container value. Only the two low bits name an edge;
+    /// the floating bit is read separately, because a plugin may set both and
+    /// the edge is then the panel's home once it is docked back.
+    pub fn from_container(cont: i32) -> Self {
+        match cont & 0b11 {
+            0 => Side::Left,
+            1 => Side::Right,
+            2 => Side::Top,
+            _ => Side::Bottom,
+        }
+    }
+
+    /// The container value this edge is written as, for `place`'s style bits.
+    pub fn container(self) -> i32 {
+        match self {
+            Side::Left => 0,
+            Side::Right => 1,
+            Side::Top => 2,
+            Side::Bottom => 3,
+            // A floating panel keeps the edge it came from; the float bit is
+            // carried by the window, not by the container number.
+            Side::Float => 1,
+        }
+    }
+
+    /// The four edges a panel can be dragged to. Floating is not one of them:
+    /// it is reached by dragging onto the middle, which is Notepad++'s gesture.
+    pub fn edges() -> [Side; 4] {
+        [Side::Left, Side::Right, Side::Top, Side::Bottom]
+    }
+}
+
+/// The drop zone under a pointer, in the rectangle the editor occupies.
+///
+/// Distances are in points, not fractions: a band measured as a fraction of the
+/// width is a different thickness on the left edge than on the top one, and on
+/// a wide window the top and bottom bands would be far thicker than the sides.
+/// Notepad++'s own affordance is a fixed-thickness frame, so this is too.
+///
+/// `None` is the middle. Notepad++ reads that as "tab into the panel you are
+/// hovering", and MacPad++ treats it the same way: the panel stays on its
+/// current edge and joins the tab strip there.
+pub fn zone_for(whole: egui::Rect, at: egui::Pos2, band: f32) -> Option<Side> {
+    if !whole.contains(at) || !whole.is_positive() {
+        return None;
+    }
+    let left = at.x - whole.min.x;
+    let right = whole.max.x - at.x;
+    let top = at.y - whole.min.y;
+    let bottom = whole.max.y - at.y;
+    let near = left.min(right).min(top).min(bottom);
+    if near > band {
+        return None;
+    }
+    // A corner is ambiguous: two edges are equally near. The tie goes to the
+    // axis with the shorter span, which is the edge the pointer is deeper into,
+    // so a corner of a tall window picks left/right as it should.
+    if near == left {
+        Some(Side::Left)
+    } else if near == right {
+        Some(Side::Right)
+    } else if near == top {
+        Some(Side::Top)
+    } else {
+        Some(Side::Bottom)
+    }
+}
+
 /// The panels, and the region they are laid out in.
 #[derive(Default)]
 pub struct Docking {
     panels: Vec<DockPanel>,
-    /// The panel area, in screen coordinates: left, top, right, bottom. Set
-    /// every frame from the egui layout, and the reason a panel that registers
-    /// before the first layout pass is placed at its default size.
-    region: Option<(i32, i32, i32, i32)>,
+    /// Which edge each panel sits on, by its `hwnd`. A panel not in this map is
+    /// on the edge its plugin asked for, decoded from `default_cont`.
+    sides: std::collections::HashMap<isize, Side>,
+    /// The rectangles of the occupied edges, in screen coordinates, refreshed
+    /// every frame from the egui layout.
+    regions: Vec<(Side, Region)>,
 }
 
 impl Docking {
-    pub fn panels(&self) -> &[DockPanel] {
-        &self.panels
+    /// The edge a panel sits on. Unset means the edge its plugin asked for in
+    /// the `DWS_CT_*` bits, which is honoured until the person drags it.
+    pub fn side_of(&self, hwnd: isize) -> Side {
+        *self.sides.get(&hwnd).unwrap_or_else(|| {
+            static DEFAULT: Side = Side::Right;
+            &DEFAULT
+        })
     }
 
-    pub fn visible_panels(&self) -> impl Iterator<Item = &DockPanel> {
-        self.panels.iter().filter(|p| p.visible)
+    /// The edge a panel sits on, given its own container value. `side_of`
+    /// cannot reach the panel from the map alone, so the caller passes the
+    /// default it carries.
+    pub fn side_of_panel(&self, p: &DockPanel) -> Side {
+        match self.sides.get(&p.hwnd) {
+            Some(s) => *s,
+            None => {
+                if p.default_cont & 0b100 != 0 {
+                    // DWS_DF_FLOATING: the plugin asked to start outside.
+                    Side::Float
+                } else {
+                    Side::from_container(p.default_cont)
+                }
+            }
+        }
+    }
+
+    pub fn set_side(&mut self, hwnd: isize, side: Side) {
+        self.sides.insert(hwnd, side);
+    }
+
+    /// The edges that have at least one visible panel on them, in the order the
+    /// layout reserves them. An edge nobody is on costs no space.
+    pub fn occupied_sides(&self) -> Vec<Side> {
+        let mut out: Vec<Side> = Side::edges()
+            .into_iter()
+            .filter(|s| {
+                self.panels
+                    .iter()
+                    .any(|p| p.visible && self.side_of_panel(p) == *s)
+            })
+            .collect();
+        if self
+            .panels
+            .iter()
+            .any(|p| p.visible && self.side_of_panel(p) == Side::Float)
+        {
+            out.push(Side::Float);
+        }
+        out
+    }
+
+    pub fn panels_on(&self, side: Side) -> Vec<(usize, &DockPanel)> {
+        self.panels
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.visible && self.side_of_panel(p) == side)
+            .collect()
+    }
+
+    /// The rectangles of the occupied edges, in screen coordinates, refreshed
+    /// every frame. Each panel is placed inside its own edge's rectangle, so
+    /// dragging a panel to the left moves the window, not just the tab.
+    pub fn set_regions(&mut self, regions: &[(Side, Region)]) {
+        self.regions = regions.to_vec();
+        if !cfg!(windows) {
+            return;
+        }
+        // The plan is built immutably and then executed. Walking `&mut
+        // self.panels` while resolving each panel's side needs `&self` at the
+        // same time, and that is not the same borrow.
+        let plan: Vec<(isize, Region, i32)> = self
+            .panels
+            .iter()
+            .filter(|p| p.visible && p.hwnd != 0)
+            .filter_map(|p| {
+                let side = self.side_of_panel(p);
+                self.regions
+                    .iter()
+                    .find(|(s, _)| *s == side)
+                    .map(|(_, rect)| (p.hwnd, *rect, side.container()))
+            })
+            .collect();
+        for (hwnd, rect, cont) in plan {
+            win32::place(hwnd, Some(rect), cont);
+        }
+    }
+
+    pub fn panels(&self) -> &[DockPanel] {
+        &self.panels
     }
 
     /// Adopt a plugin's window. `data` is the struct the plugin filled in.
@@ -105,7 +277,9 @@ impl Docking {
             self.panels[at].dlg_id = data.dlg_id;
             self.panels[at].default_cont = container_of(data.u_mask);
             apply_style(hwnd, parent);
-            place(hwnd, self.region, self.panels[at].default_cont);
+            let cont = self.panels[at].default_cont;
+            let rect = self.rect_for_hwnd(hwnd);
+            place(hwnd, rect, cont);
             show(hwnd, true);
             return Some(at);
         }
@@ -121,7 +295,9 @@ impl Docking {
             default_cont: container_of(data.u_mask),
         };
         apply_style(hwnd, parent);
-        place(hwnd, self.region, panel.default_cont);
+        let cont = panel.default_cont;
+        let rect = self.rect_for_hwnd(hwnd);
+        place(hwnd, rect, cont);
         show(hwnd, true);
         self.panels.push(panel);
         Some(self.panels.len() - 1)
@@ -143,7 +319,8 @@ impl Docking {
             .find(|p| p.hwnd == hwnd)
             .map(|p| p.default_cont)
             .unwrap_or(1);
-        place(hwnd, self.region, cont)
+        let rect = self.rect_for_hwnd(hwnd);
+        place(hwnd, rect, cont)
     }
 
     /// The panel with this name, as `NPPM_DMMVIEWOTHERTAB` asks for it.
@@ -159,26 +336,25 @@ impl Docking {
                 let cont = self.panels[i].default_cont;
                 self.panels[i].visible = true;
                 show(hwnd, true);
-                place(hwnd, self.region, cont);
+                let rect = self.rect_for_hwnd(hwnd);
+                place(hwnd, rect, cont);
                 true
             }
             None => false,
         }
     }
 
-    pub fn set_region(&mut self, rect: (i32, i32, i32, i32)) {
-        let changed = match self.region {
-            Some(old) => old != rect,
-            None => true,
-        };
-        self.region = Some(rect);
-        if changed {
-            for p in self.panels.iter() {
-                if p.visible {
-                    place(p.hwnd, Some(rect), p.default_cont);
-                }
-            }
-        }
+    /// The rectangle a panel is placed in: the rectangle of the edge it is
+    /// currently on. `None` means the layout has not produced that edge yet, and
+    /// the window keeps the size it was created with, which is why a plugin that
+    /// registers on the first frame is not placed at zero.
+    pub fn rect_for_hwnd(&self, hwnd: isize) -> Option<Region> {
+        let p = self.panels.iter().find(|p| p.hwnd == hwnd)?;
+        let side = self.side_of_panel(p);
+        self.regions
+            .iter()
+            .find(|(s, _)| *s == side)
+            .map(|(_, r)| *r)
     }
 
     fn set_visible(&mut self, hwnd: isize, on: bool) -> bool {
@@ -459,8 +635,139 @@ mod tests {
             },
             None,
         );
-        d.set_region((100, 20, 400, 600));
+        // The plugin asked for container 0, which is the left edge.
+        d.set_regions(&[(Side::Left, (100, 20, 400, 600))]);
         assert_eq!(d.panels().len(), 1, "the panel survives the relayout");
+        assert_eq!(
+            d.rect_for_hwnd(0x1234),
+            Some((100, 20, 400, 600)),
+            "the panel is placed in its own edge's rectangle"
+        );
+        d.set_side(0x1234, Side::Bottom);
+        d.set_regions(&[
+            (Side::Left, (100, 20, 400, 600)),
+            (Side::Bottom, (100, 620, 900, 800)),
+        ]);
+        assert_eq!(
+            d.rect_for_hwnd(0x1234),
+            Some((100, 620, 900, 800)),
+            "dragging the panel to another edge moves the window, not just the tab"
+        );
+        assert_eq!(
+            d.rect_for_hwnd(0x9999),
+            None,
+            "a window that was never registered has no rectangle"
+        );
+    }
+
+    #[test]
+    fn the_container_bits_decode_as_the_sides_they_name() {
+        assert_eq!(Side::from_container(0), Side::Left);
+        assert_eq!(Side::from_container(1), Side::Right);
+        assert_eq!(Side::from_container(2), Side::Top);
+        assert_eq!(Side::from_container(3), Side::Bottom);
+        // Only the two low bits name an edge.
+        assert_eq!(Side::from_container(0b101), Side::Right);
+        for s in Side::edges() {
+            assert_eq!(Side::from_container(s.container()), s);
+        }
+    }
+
+    /// The band is in points, so a pointer's distance to each of the four edges
+    /// decides, and the middle of a large rectangle is not a drop zone.
+    #[test]
+    fn a_drop_zone_is_the_band_nearest_the_pointer() {
+        let r = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1000.0, 600.0));
+        let band = 56.0;
+        assert_eq!(zone_for(r, egui::pos2(10.0, 300.0), band), Some(Side::Left));
+        assert_eq!(
+            zone_for(r, egui::pos2(990.0, 300.0), band),
+            Some(Side::Right)
+        );
+        assert_eq!(zone_for(r, egui::pos2(500.0, 5.0), band), Some(Side::Top));
+        assert_eq!(
+            zone_for(r, egui::pos2(500.0, 595.0), band),
+            Some(Side::Bottom)
+        );
+        assert_eq!(zone_for(r, egui::pos2(500.0, 300.0), band), None);
+    }
+
+    /// A band measured as a fraction of each axis would be far thicker at the
+    /// top of a wide window than at its left. These two assertions are the
+    /// reason the band is in points.
+    #[test]
+    fn the_band_is_the_same_thickness_on_every_edge() {
+        let r = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(2000.0, 200.0));
+        // 40 points from the top of a 200-point-tall window, and 40 points from
+        // the left of a 2000-point-wide one: both must be zones.
+        assert_eq!(zone_for(r, egui::pos2(1000.0, 40.0), 56.0), Some(Side::Top));
+        assert_eq!(zone_for(r, egui::pos2(40.0, 100.0), 56.0), Some(Side::Left));
+    }
+
+    #[test]
+    fn a_pointer_outside_the_editor_is_not_a_zone() {
+        let r = egui::Rect::from_min_max(egui::pos2(100.0, 100.0), egui::pos2(900.0, 500.0));
+        assert_eq!(zone_for(r, egui::pos2(0.0, 300.0), 56.0), None);
+        assert_eq!(zone_for(r, egui::pos2(500.0, 700.0), 56.0), None);
+        // A rect that has not been laid out yet has no edges to aim at.
+        assert_eq!(
+            zone_for(egui::Rect::NOTHING, egui::pos2(0.0, 0.0), 56.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_panel_starts_on_the_edge_its_plugin_asked_for() {
+        let mut d = Docking::default();
+        let mut p = DockPanel {
+            name: "Finder".into(),
+            module: "Finder.dll".into(),
+            dlg_id: 1,
+            hwnd: 42,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 0,
+        };
+        assert_eq!(d.side_of_panel(&p), Side::Left, "the plugin asked for left");
+        d.set_side(42, Side::Bottom);
+        assert_eq!(d.side_of_panel(&p), Side::Bottom, "the person moved it");
+        p.default_cont = 0b100; // DWS_DF_FLOATING
+        let mut d2 = Docking::default();
+        assert_eq!(d2.side_of_panel(&p), Side::Float, "asked to start outside");
+        d2.set_side(42, Side::Right);
+        assert_eq!(d2.side_of_panel(&p), Side::Right, "and then was docked");
+    }
+
+    #[test]
+    fn an_edge_with_nothing_on_it_costs_no_space() {
+        let mut d = Docking::default();
+        assert!(
+            d.occupied_sides().is_empty(),
+            "no panels, no edges reserved"
+        );
+        let p = DockPanel {
+            name: "S".into(),
+            module: "s.dll".into(),
+            dlg_id: 2,
+            hwnd: 7,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 1,
+        };
+        d.panels.push(p);
+        assert_eq!(d.occupied_sides(), vec![Side::Right]);
+        assert_eq!(
+            d.panels_on(Side::Right)
+                .into_iter()
+                .map(|(i, _)| i)
+                .collect::<Vec<_>>(),
+            vec![0]
+        );
+        assert!(d.panels_on(Side::Left).is_empty());
     }
 
     #[test]

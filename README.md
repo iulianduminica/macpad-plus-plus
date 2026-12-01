@@ -74,7 +74,7 @@ This is the question people ask first, so it is answered plainly.
 | Syntax languages | The Language menu | All 94 items on that menu |
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
-| Dockable plugin panels | Float, drag, dock, split | Dock into one tabbed column. No dragging, no floating |
+| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them. No floating, no splitting |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,413,096 bytes |
@@ -180,7 +180,7 @@ library the C++ Scintilla editor uses, vendored into this repository and
 compiled in. The interface is drawn by egui, which is why the window looks the
 same on every machine and why the menus are drawn rather than native. Plugins
 talk to the editor over a message interface, and their windows are real Win32
-windows that MacPad++ re-parents into a tabbed column.
+windows that MacPad++ re-parents into a strip on any of the four edges. Drag a tab to an edge and the panel moves there; the plugin’s own window follows, not just the tab. Notepad++ also floats a panel outside the window and splits one against the text: MacPad++ does neither yet, and says so.
 
 ## For developers
 
