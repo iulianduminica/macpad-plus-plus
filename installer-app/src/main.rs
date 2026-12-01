@@ -529,6 +529,31 @@ impl eframe::App for Setup {
     }
 }
 
+/// What a `--silent` flag is asking for, given whether this process is the
+/// uninstaller. Pure, so the rule that keeps Setup.exe from uninstalling can be
+/// tested without running an installer.
+#[derive(PartialEq, Debug)]
+enum SilentMode {
+    /// Control Panel's QuietUninstallString: remove, no window, no questions.
+    HeadlessUninstall,
+    /// Setup.exe was told to be silent. There is no unattended install, and the
+    /// only headless path is removal, so the answer is a refusal.
+    RefuseUnattendedInstall,
+    /// Nothing silent was asked for.
+    NotSilent,
+}
+
+fn silent_mode(uninstall: bool, silent: bool) -> SilentMode {
+    if !silent {
+        return SilentMode::NotSilent;
+    }
+    if uninstall {
+        SilentMode::HeadlessUninstall
+    } else {
+        SilentMode::RefuseUnattendedInstall
+    }
+}
+
 fn main() -> eframe::Result {
     // `--uninstall` runs the same binary as the uninstaller. The install folder
     // gets a copy of this exe under that name, and Add/Remove Programs points at
@@ -563,8 +588,28 @@ fn main() -> eframe::Result {
     // shows no window and asks nothing, which is the whole idea: a scripted
     // removal cannot answer a prompt that appears on a screen nobody is at.
     if silent {
-        install::run_headless();
-        return Ok(());
+        // `--silent` is Control Panel's QuietUninstallString switch, and
+        // run_headless removes an installation. Reaching it from the Setup
+        // binary is the danger: a person typing --silent at a Setup command
+        // means "do it without asking", and the program would uninstall the
+        // product while appearing to install it - and on a machine where the
+        // removal needs elevation, it fails and raises a modal message box out
+        // of a path that is supposed to have no window. Verified: Setup.exe
+        // --silent on a machine with MacPad++ installed attempts the removal.
+        match silent_mode(uninstall, silent) {
+            SilentMode::HeadlessUninstall => {
+                install::run_headless();
+                return Ok(());
+            }
+            SilentMode::RefuseUnattendedInstall => {
+                eprintln!(
+                    "--silent is the uninstall switch. This build has no unattended install: \
+                     run Setup without it, or use the NSIS installer's /S."
+                );
+                std::process::exit(2);
+            }
+            SilentMode::NotSilent => {}
+        }
     }
 
     // eframe's default window icon is, in egui's own words, "a white `e` on a
@@ -602,4 +647,33 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(Setup::new(cc, mode)))),
     )
+}
+
+#[cfg(test)]
+mod silent_tests {
+    use super::*;
+
+    #[test]
+    fn the_quiet_uninstall_string_stays_headless() {
+        assert_eq!(
+            silent_mode(true, true),
+            SilentMode::HeadlessUninstall,
+            "Control Panel's QuietUninstallString must keep working"
+        );
+    }
+
+    #[test]
+    fn a_silent_setup_does_not_uninstall() {
+        assert_eq!(
+            silent_mode(false, true),
+            SilentMode::RefuseUnattendedInstall,
+            "Setup.exe --silent means install without asking, not remove everything"
+        );
+    }
+
+    #[test]
+    fn a_plain_run_is_untouched() {
+        assert_eq!(silent_mode(false, false), SilentMode::NotSilent);
+        assert_eq!(silent_mode(true, false), SilentMode::NotSilent);
+    }
 }

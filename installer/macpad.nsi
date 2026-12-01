@@ -96,7 +96,12 @@ Section "MacPad++ (required)"
   WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "DisplayVersion" "${MACPAD_VERSION}"
   WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "Publisher" "MacPad++ contributors"
-  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "URLInfoAbout" "https://notepad-plus-plus.org"
+  ; The website Add/Remove Programs shows for this program. It used to be the
+  ; site of the program whose layout this one imitates, so a visitor following it
+  ; landed on a different project. The same habit once shipped that project's
+  ; licence and copyright inside this installer, which is why CI checks these
+  ; files for it by name.
+  WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "URLInfoAbout" "https://github.com/iulianduminica/macpad-plus-plus"
   WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr ${REG_ROOT} "${UNINST_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegDWORD ${REG_ROOT} "${UNINST_KEY}" "NoModify" 1

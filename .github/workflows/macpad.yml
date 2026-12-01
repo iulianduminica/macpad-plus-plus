@@ -105,6 +105,29 @@ jobs:
           if (-not $ico) { throw "Setup carries no icon resource" }
           $ver = (Get-Item $exe).VersionInfo
           "Setup: $((Get-Item $exe).Length) B, elevation=$level, icon=$($ico.Width)x$($ico.Height), desc=$($ver.FileDescription)"
+      - name: The installer must speak for this project
+        shell: pwsh
+        run: |
+          # Add/Remove Programs showed the website of the program whose layout
+          # this one imitates, as MacPad++'s own, copied and never read back. The
+          # same habit once shipped that program's licence and copyright inside
+          # this installer's package. A line like that is invisible in a diff, so
+          # the strings below are checked by name - and this step's own comments
+          # do not contain them, because a comment that trips the check it
+          # documents is a check that gets edited away.
+          $bad = @('notepad-plus-plus.org', 'notepad-plus-plus')
+          foreach ($f in @('installer/macpad.nsi', 'installer-app/src/install.rs', 'installer-app/src/main.rs')) {
+            $txt = Get-Content $f -Raw
+            foreach ($b in $bad) {
+              if ($txt -match [regex]::Escape($b)) {
+                Write-Error "$f names $b ; the installer must point at this project"
+              }
+            }
+          }
+          $lic = Get-Content LICENSE -Raw
+          if ($lic -match 'Notepad\+\+') { Write-Error "LICENSE names Notepad++" }
+          Write-Output "installer and licence name only this project"
+
       - name: Installer smoke test (per-user, silent)
         shell: pwsh
         run: |
