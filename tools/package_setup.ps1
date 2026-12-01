@@ -19,7 +19,11 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$Invoker
+    [switch]$Invoker,
+    # CI builds the NSIS installer and the portable zip into the same dist folder
+    # first. Clearing it there would delete them, so the packaging job asks for a
+    # build that adds to dist rather than replacing it.
+    [switch]$NoClean
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,9 +67,11 @@ $out = if ($Invoker) {
     Join-Path $root 'target\MacPad-Setup-invoker.exe'
 } else {
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'dist') | Out-Null
-    # One artifact. Everything else that was here is build residue.
-    Get-ChildItem (Join-Path $root 'dist') -Recurse -File | Remove-Item -Force
-    Get-ChildItem (Join-Path $root 'dist') -Recurse -Directory | Remove-Item -Recurse -Force
+    if (-not $NoClean) {
+        # One artifact. Everything else that was here is build residue.
+        Get-ChildItem (Join-Path $root 'dist') -Recurse -File | Remove-Item -Force
+        Get-ChildItem (Join-Path $root 'dist') -Recurse -Directory | Remove-Item -Recurse -Force
+    }
     Join-Path $root 'dist\MacPad-Setup.exe'
 }
 Copy-Item $built $out -Force

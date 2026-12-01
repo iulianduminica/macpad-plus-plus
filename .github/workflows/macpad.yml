@@ -76,6 +76,35 @@ jobs:
         run: |
           $env:PATH += ";C:\Program Files (x86)\NSIS"
           ./tools/package.ps1 -Version $env:MACPAD_VERSION
+      - name: Package the GUI Setup (one file, payload embedded)
+        shell: pwsh
+        # The release carries this exe. If CI does not build it, the artifact on
+        # the release page is whatever someone last produced by hand, and the
+        # four files on the page come from four different commits.
+        run: |
+          ./tools/package_setup.ps1 -NoClean
+          $exe = Join-Path $PWD 'dist/MacPad-Setup.exe'
+          if (-not (Test-Path $exe)) { throw "no dist/MacPad-Setup.exe" }
+          # The manifest is the whole install story: Setup writes to Program
+          # Files, so it has to ask for elevation at launch. mt.exe reads the
+          # resource back out of the binary, so this checks the shipped file
+          # rather than the build script's intent.
+          $mt = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter mt.exe |
+                Where-Object { $_.FullName -like '*x64*' } | Sort-Object FullName | Select-Object -Last 1
+          $out = Join-Path $env:RUNNER_TEMP 'setup.manifest'
+          & $mt /nologo /inputresource:$exe /out:$out
+          $xml = Get-Content $out -Raw
+          $level = ([regex]::Match($xml, 'level="([^"]+)"')).Groups[1].Value
+          if ($level -ne 'requireAdministrator') {
+            throw "Setup does not request elevation: the manifest says '$level'"
+          }
+          # An exe with no icon resource shows the generic tile in Explorer, on
+          # the taskbar and in Add/Remove Programs.
+          Add-Type -AssemblyName System.Drawing
+          $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if (-not $ico) { throw "Setup carries no icon resource" }
+          $ver = (Get-Item $exe).VersionInfo
+          "Setup: $((Get-Item $exe).Length) B, elevation=$level, icon=$($ico.Width)x$($ico.Height), desc=$($ver.FileDescription)"
       - name: Installer smoke test (per-user, silent)
         shell: pwsh
         run: |
