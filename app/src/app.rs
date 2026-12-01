@@ -5300,23 +5300,25 @@ impl MacPadApp {
                 if fill != egui::Color32::TRANSPARENT {
                     ui.painter().rect_filled(rect, TAB_RADIUS, fill);
                 }
-                if active && style.active_bar {
-                    // Notepad++'s "Draw a coloured bar on active tab".
-                    let bar = egui::Rect::from_min_max(
-                        egui::Pos2::new(rect.left() + TAB_PAD_L * 0.4, rect.top()),
-                        egui::Pos2::new(rect.right() - TAB_PAD_L * 0.4, rect.top() + 2.0),
-                    );
-                    ui.painter()
-                        .rect_filled(bar, 1.0, ui.visuals().selection.stroke.color);
-                }
                 if active {
-                    // A 2 px accent line along the bottom edge: marks the active tab
-                    // without filling it with a saturated block.
-                    let line = egui::Rect::from_min_max(
-                        egui::pos2(rect.min.x + TAB_PAD_L, rect.max.y - 2.0),
-                        egui::pos2(rect.max.x - TAB_PAD_R, rect.max.y),
+                    // The active tab is a selected pill, so it is outlined all the
+                    // way round. What this replaces was two detached bars: one
+                    // floating above the tab's top edge and one below its bottom,
+                    // each inset from the corners, with nothing on the sides. At
+                    // 7x zoom they read as stray lines rather than as a selection,
+                    // and that is how the user described them.
+                    //
+                    // Notepad++'s "Draw a coloured bar on active tab" survives as
+                    // the weight of the outline: on, a firm 2 px ring; off, a hair
+                    // line. The setting no longer draws a line that is not attached
+                    // to the thing it marks.
+                    let w: f32 = if style.active_bar { 2.0 } else { 1.25 };
+                    ui.painter().rect_stroke(
+                        rect,
+                        TAB_RADIUS,
+                        egui::Stroke::new(w, accent),
+                        egui::StrokeKind::Inside,
                     );
-                    ui.painter().rect_filled(line, 1.0, accent);
                 }
 
                 // --- the tab body: one click target covering the whole rect
