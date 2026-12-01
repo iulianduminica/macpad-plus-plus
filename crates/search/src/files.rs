@@ -314,9 +314,21 @@ mod tests {
         };
         let hits = collect(opts, "needle");
         assert_eq!(hits.len(), 3, "a.rs, b.txt and sub/c.rs each have one");
-        assert_eq!(hits[0].line, 0);
-        assert_eq!(hits[0].col, 0);
-        assert!(hits.iter().any(|h| h.path.ends_with("c.rs")));
+        // The scan pushes hits into a channel as the walker reaches them, so the
+        // order they arrive in is not part of the contract and is not stable
+        // across platforms. These assertions used to read `hits[0]`: on Windows
+        // that was a.rs, where "needle" is at column 0, and the test passed. On
+        // Linux it was sub/c.rs, where the text is "sub needle" and the match is
+        // at column 4, and the same assertion failed. Pin every expectation to a
+        // file, which is the thing the scan promises.
+        let at = |name: &str| {
+            hits.iter()
+                .find(|h| h.path.ends_with(name))
+                .unwrap_or_else(|| panic!("no hit for {name}: {hits:?}"))
+        };
+        assert_eq!(at("a.rs").line, 0, "the match is on the first line");
+        assert_eq!(at("a.rs").col, 0, "and at the start of it");
+        assert_eq!(at("c.rs").col, 4, r#""sub needle" starts after five chars"#);
         assert!(
             !hits.iter().any(|h| h.text.contains("NEEDLE")),
             "case-sensitive by default"
@@ -343,7 +355,14 @@ mod tests {
         let ex = Excludes::parse("target;node_modules;*.log");
         assert!(ex.excludes(Path::new("/a/target/x.rs")));
         assert!(ex.excludes(Path::new("/a/node_modules/y.js")));
-        assert!(ex.excludes(Path::new("target\\debug\\macpad.exe")));
+        // `Path::join` uses this platform's separator. The fixture used to be
+        // written as `target\debug\macpad.exe`, which on Linux is a single file
+        // name whose backslashes are ordinary characters: there is no `target`
+        // directory in it, so the exclusion correctly does not apply and the
+        // assertion failed. The thing under test is a path nested under a
+        // directory named target, in whatever syntax the platform writes one.
+        let nested = Path::new("target").join("debug").join("macpad.exe");
+        assert!(ex.excludes(&nested));
         assert!(!ex.excludes(Path::new("/a/src/x.rs")));
         // The glob part is handled by the name mask.
         let globs = mask_to_regex("*.log");
