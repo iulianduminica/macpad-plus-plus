@@ -1918,6 +1918,7 @@ const ENGLISH: &[(&str, &str)] = &[
         "about.based",
         "Based on the ideas of Notepad++, with no shared code.",
     ),
+    ("about.runs", "Runs on {os} ({arch})."),
     (
         "about.license",
         "MacPad++ is free software, released as open source under the GNU GPL v3. Copyright (C) 2026 Iulian Duminica.",

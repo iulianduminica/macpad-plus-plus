@@ -1195,6 +1195,7 @@
     "dlg.close": "Schließen",
     "about.tagline": "Ein Texteditor für Entwickler, in Rust neu geschrieben.",
     "about.based": "Basierend auf den Ideen von Notepad++, ohne gemeinsamen Code.",
+    "about.runs": "Läuft auf {os} ({arch}).",
     "about.license": "MacPad++ ist Freie Software und wird als Open Source unter der GNU GPL v3 veröffentlicht. Copyright (C) 2026 Iulian Duminica.",
     "tip.unsaved": "Ungespeicherte Änderungen",
     "tip.close_file": "Diese Datei schließen",

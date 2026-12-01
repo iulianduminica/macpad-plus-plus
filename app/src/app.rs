@@ -11761,6 +11761,14 @@ impl MacPadApp {
                     });
                     ui.label(i18n::t("about.tagline"));
                     ui.label(i18n::t("about.based"));
+                    // The project ships for Windows and macOS from one tree, so the
+                    // box says which of them this is. It is the first thing a bug
+                    // report needs, and it is not something to guess from a
+                    // screenshot.
+                    ui.label(i18n::trf(
+                        "about.runs",
+                        &[("os", &platform_label()), ("arch", std::env::consts::ARCH)],
+                    ));
                     ui.label(i18n::t("about.license"));
                     ui.add_space(8.0);
                     if ui.button(i18n::t("dlg.close")).clicked() {
@@ -12304,6 +12312,21 @@ fn human_size(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// The platform this build is running on, in the words a person uses for it.
+///
+/// `std::env::consts::OS` answers `windows`, `macos`, `linux`. The About box
+/// shows "Windows", "macOS", "Linux", because that is the spelling the
+/// operating system uses about itself.
+fn platform_label() -> String {
+    match std::env::consts::OS {
+        "windows" => "Windows".to_string(),
+        "macos" => "macOS".to_string(),
+        "linux" => "Linux".to_string(),
+        "android" => "Android".to_string(),
+        other => other.to_string(),
     }
 }
 
