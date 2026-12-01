@@ -13,14 +13,15 @@ v3, the same licence Notepad++ uses.
 
 ## Download
 
-[**MacPad++ 0.1.2 for Windows**](https://github.com/iulianduminica/macpad-plus-plus/releases/tag/v0.1.2)
+[**MacPad++ 0.1.3 for Windows, macOS and Linux**](https://github.com/iulianduminica/macpad-plus-plus/releases/tag/v0.1.3)
 
 | File | What it is |
 | --- | --- |
-| [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.2/MacPad-Setup.exe) (8.8 MB) | The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
-| [`MacPad-0.1.2-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.2/MacPad-0.1.2-win64-Setup.exe) (4.4 MB) | The same install through a conventional wizard. The smallest Windows download. |
-| [`MacPad-0.1.2-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.2/MacPad-0.1.2-x86_64-win64.zip) (5.7 MB) | Portable Windows. Unpack and run `macpad.exe`. Nothing is written to the registry. |
-| [`MacPad-0.1.2-universal.dmg`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.2/MacPad-0.1.2-universal.dmg) (12.8 MB) | macOS, Apple Silicon and Intel in one binary. Drag the app onto Applications. |
+| [`MacPad-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.3/MacPad-Setup.exe) (8.9 MB) | **Recommended.** The installer. One file. Installs into `C:\Program Files\MacPad++`, lists itself in Add/Remove Programs, and leaves `uninstall.exe` beside the program. |
+| [`MacPad-0.1.3-win64-Setup.exe`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.3/MacPad-0.1.3-win64-Setup.exe) (4.5 MB) | The same install through a conventional wizard. The smallest Windows download. |
+| [`MacPad-0.1.3-x86_64-win64.zip`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.3/MacPad-0.1.3-x86_64-win64.zip) (5.8 MB) | Portable Windows. Unpack and run `macpad.exe`. Nothing is written to the registry. |
+| [`MacPad-0.1.3-universal.dmg`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.3/MacPad-0.1.3-universal.dmg) (13.0 MB) | macOS, Apple Silicon and Intel in one binary. Drag the app onto Applications. |
+| [`MacPad-0.1.3-linux-x86_64.tar.gz`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.3/MacPad-0.1.3-linux-x86_64.tar.gz) (7.0 MB) | Linux. Unpack and run `macpad`. Built and linked on Ubuntu; no `.deb`, no `.rpm`, no Flatpak. |
 
 Settings live in `%APPDATA%\MacPad++`, and the uninstaller leaves them alone, so
 a reinstall brings your tabs, sessions and shortcuts back.
@@ -77,15 +78,15 @@ This is the question people ask first, so it is answered plainly.
 | Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them. No floating, no splitting |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
-| Installer size | 7,048,536 bytes | 4,412,605 conventional, 8,836,608 recommended |
+| Installer size | 7,048,536 bytes | 4,481,684 conventional, 8,910,336 recommended |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
 MacPad++ is not a port, and it is not a skin over Notepad++. It is a
 reimplementation, and on size the honest answer depends on which installer you
-count. The conventional one is 4,412,605 bytes, 63% of Notepad++'s 7,048,536.
+count. The conventional one is 4,481,684 bytes, 64% of Notepad++'s 7,048,536.
 The recommended one — `MacPad-Setup.exe`, the custom installer, with its own
 wizard, the default-editor question, and an uninstaller that appears in
-Add/Remove Programs — is 8,836,608 bytes, 126% of Notepad++'s.
+Add/Remove Programs — is 8,910,336 bytes, 126% of Notepad++'s.
 
 The bigger file is the headline because of what it does on your machine, not
 because of its size, and the smaller one sits beside it on the same page. Say
@@ -123,8 +124,8 @@ These steps assume you have never opened a terminal.
 ### On Windows, the normal way
 
 1. Open a browser and go to this repository's Releases page.
-2. Download `MacPad-0.1.2-win64-Setup.exe`. It is 4,413,096 bytes, so about
-   4.2 MB.
+2. Download `MacPad-0.1.3-win64-Setup.exe`. It is 4,481,684 bytes, so about
+   4.3 MB.
 3. Double click the file. Windows may show a "protected your PC" screen because
    the build is not signed. Choose More info, then Run anyway.
 4. Accept the defaults in the installer and finish.
@@ -138,7 +139,7 @@ If Windows deleted the download, allow it in your antivirus and download again.
 
 ### On Windows, without installing
 
-Download `MacPad-0.1.2-x86_64-win64.zip`, right click it, choose Extract All,
+Download `MacPad-0.1.3-x86_64-win64.zip`, right click it, choose Extract All,
 and run `macpad.exe` from the folder. Nothing is written to Windows. Settings
 go in the same folder as the `.exe` once you turn on portable mode.
 
