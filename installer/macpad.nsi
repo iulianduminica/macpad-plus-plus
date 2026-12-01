@@ -84,6 +84,8 @@ Section "MacPad++ (required)"
   ; LICENSE was made the standard text on its own. A user who installs the program
   ; has to receive both: one is the licence, the other says who wrote this and what
   ; the licence covers here.
+  File "${MACPAD_ROOT}\COPYING.md"
+
   ; UI dictionaries: the app looks for a `localization` folder next to the
   ; exe, so set it as the output path rather than relying on /r.
   SetOutPath "$INSTDIR\localization"
