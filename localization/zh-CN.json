@@ -792,6 +792,8 @@
     "msg.plugins_restart": "重启 MacPad++ 以应用插件设置",
     "msg.plugins_loaded": "已加载 {n} 个插件，{errors} 个失败",
     "msg.plugin_ran": "插件命令已运行",
+  "msg.panel_shown": "面板 {name} 已停靠",
+  "msg.panel_refused": "面板 {name} 未被采纳：它的窗口已不存在",
     "msg.plugin_failed": "该插件命令无法在此运行",
     "tip.plugin_scintilla": "需要 Scintilla",
     "menu.shortcut_mapper": "快捷键映射…",

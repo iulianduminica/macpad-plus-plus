@@ -224,6 +224,102 @@ pub struct DockedWidgetData {
     pub psz_module_name: *const u16,
 }
 
+/// Decode a plugin's UTF-16 string, bounded.
+///
+/// A plugin's strings are not guaranteed terminated, so the read stops at a
+/// ceiling: one malformed registration must not hang the UI thread. The bound is
+/// generous because `DockedWidgetData` strings are panel names and module names,
+/// not documents.
+///
+/// # Safety
+///
+/// `p` must be null, or readable as UTF-16 for at least as long as it takes to
+/// reach a terminator or the ceiling.
+pub unsafe fn wide_str(p: *const u16) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    let mut n = 0;
+    unsafe {
+        while n < 4096 && *p.add(n) != 0 {
+            n += 1;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
+    }
+}
+
+/// A docking registration, **copied** out of the plugin's memory while its
+/// message is in flight.
+///
+/// The wire struct is not enough to keep. A plugin fills a `DockedWidgetData` on
+/// its own stack, sends `NPPM_DMMREGASDCKDLG` with a pointer to it, and the
+/// message is synchronous: when `SendMessageW` returns, the struct and every
+/// string in it name a stack frame that no longer exists. A host that stores the
+/// address and reads it on a later frame reads freed memory - in practice an
+/// empty name, which makes it refuse a panel that was registered correctly. This
+/// type owns its text, so the registration survives the call that carried it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DockRegistration {
+    /// The plugin's window to adopt.
+    pub client: isize,
+    /// The panel's display name, for the tab.
+    pub name: String,
+    /// The plugin's DLL name, which upstream's header marks REQUIRED: the host
+    /// needs it to reload the plugin and redock the panel.
+    pub module: String,
+    /// Extra tooltip text, when `DWS_ADDINFO` is set.
+    pub add_info: String,
+    /// The tab icon, when `DWS_ICONTAB` is set.
+    pub icon: isize,
+    /// The command id that opens this dialog.
+    pub dlg_id: std::ffi::c_int,
+    /// The `DWS_*` mask, including the default container.
+    pub mask: std::ffi::c_uint,
+    /// The floating position, internal to upstream's manager.
+    pub rc_float: [std::ffi::c_int; 4],
+    /// The previous container, for toggling float and dock.
+    pub prev_cont: std::ffi::c_int,
+}
+
+impl DockRegistration {
+    /// Read and own a plugin's registration.
+    ///
+    /// Returns `None` when the pointer is null, the name is empty, or no window
+    /// is named: a panel with no name cannot be shown in a tab, and adopting an
+    /// unnamed window is a leak.
+    ///
+    /// # Safety
+    ///
+    /// `data` must point to a `DockedWidgetData` that stays valid for the
+    /// duration of this call, with UTF-16 strings valid for the same window.
+    /// That is exactly what a plugin's `SendMessageW` gives, and it is why this
+    /// is the only safe place to read the struct.
+    pub unsafe fn read(data: *const DockedWidgetData) -> Option<Self> {
+        if data.is_null() {
+            return None;
+        }
+        let d = unsafe { std::ptr::read_unaligned(data) };
+        let name = unsafe { wide_str(d.psz_name) };
+        if name.is_empty() {
+            return None;
+        }
+        if d.h_client.is_null() {
+            return None;
+        }
+        Some(Self {
+            client: d.h_client as isize,
+            name,
+            module: unsafe { wide_str(d.psz_module_name) },
+            add_info: unsafe { wide_str(d.psz_add_info) },
+            icon: d.h_icon_tab as isize,
+            dlg_id: d.dlg_id,
+            mask: d.u_mask,
+            rc_float: d.rc_float,
+            prev_cont: d.i_prev_cont,
+        })
+    }
+}
+
 /// The DWS_* mask bits, from the vendored header.
 pub const DWS_ICONTAB: std::ffi::c_uint = 0x0000_0001;
 pub const DWS_ICONBAR: std::ffi::c_uint = 0x0000_0002;
@@ -254,5 +350,98 @@ mod docking_layout_tests {
         assert_eq!(offset_of!(DockedWidgetData, rc_float), 40);
         assert_eq!(offset_of!(DockedWidgetData, i_prev_cont), 56);
         assert_eq!(offset_of!(DockedWidgetData, psz_module_name), 64);
+    }
+}
+
+#[cfg(test)]
+mod registration_tests {
+    use super::{DockRegistration, DockedWidgetData, wide_str};
+    use std::ffi::c_void;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// The registration has to outlive the plugin's stack frame, because that is
+    /// the lifetime the host's docking path works with: the message is answered
+    /// during `SendMessageW`, and the panel is adopted on a later frame.
+    ///
+    /// This is the regression test for a docking path that adopted nothing. The
+    /// host kept the `DockedWidgetData*` and read it later; by then the name
+    /// decoded to an empty string, and the panel was refused - with no message
+    /// saying so. A type that stored the pointer, instead of the text, fails
+    /// here: the struct and its strings are out of scope at the assertions.
+    #[test]
+    fn a_registration_owns_its_text_after_the_plugin_frame_is_gone() {
+        let reg = {
+            let name = wide("Test Panel");
+            let module = wide("macpad_test_plugin.dll");
+            let add = wide("extra tooltip");
+            let data = DockedWidgetData {
+                h_client: 0x1234 as *mut c_void,
+                psz_name: name.as_ptr(),
+                dlg_id: 1,
+                u_mask: 1 << 28,
+                h_icon_tab: 0x99 as *mut c_void,
+                psz_add_info: add.as_ptr(),
+                rc_float: [10, 20, 310, 200],
+                i_prev_cont: 0,
+                psz_module_name: module.as_ptr(),
+            };
+            // Read while the struct is alive - the contract's whole point.
+            unsafe { DockRegistration::read(&data) }.expect("a valid registration")
+        };
+        assert_eq!(reg.name, "Test Panel", "the name is owned, not pointed at");
+        assert_eq!(reg.module, "macpad_test_plugin.dll");
+        assert_eq!(reg.add_info, "extra tooltip");
+        assert_eq!(
+            reg.client, 0x1234,
+            "the window to adopt travels as a number"
+        );
+        assert_eq!(reg.icon, 0x99);
+        assert_eq!(reg.dlg_id, 1);
+        assert_eq!(reg.mask, 1 << 28, "CONT_RIGHT shifted 28");
+        assert_eq!(reg.rc_float, [10, 20, 310, 200]);
+    }
+
+    #[test]
+    fn a_registration_with_no_name_or_no_window_is_refused() {
+        let name = wide("");
+        let module = wide("m.dll");
+        let data = DockedWidgetData {
+            h_client: 0x1234 as *mut c_void,
+            psz_name: name.as_ptr(),
+            psz_module_name: module.as_ptr(),
+            ..Default::default()
+        };
+        assert!(
+            unsafe { DockRegistration::read(&data) }.is_none(),
+            "a nameless panel cannot be shown in a tab"
+        );
+
+        let named = wide("Panel");
+        let no_window = DockedWidgetData {
+            h_client: std::ptr::null_mut(),
+            psz_name: named.as_ptr(),
+            psz_module_name: module.as_ptr(),
+            ..Default::default()
+        };
+        assert!(
+            unsafe { DockRegistration::read(&no_window) }.is_none(),
+            "a panel with no window is not a panel"
+        );
+        assert!(
+            unsafe { DockRegistration::read(std::ptr::null()) }.is_none(),
+            "a null struct is not a registration"
+        );
+    }
+
+    #[test]
+    fn an_unterminated_plugin_string_is_stopped_by_the_ceiling() {
+        // No terminator at all: the decoder must return in bounded time.
+        let s = vec![0x41u16; 9000];
+        let got = unsafe { wide_str(s.as_ptr()) };
+        assert_eq!(got.chars().count(), 4096, "the read stops at the ceiling");
+        assert_eq!(unsafe { wide_str(std::ptr::null()) }, "");
     }
 }

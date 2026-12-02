@@ -30,7 +30,7 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use macpad_plugins::abi::DockedWidgetData;
-use macpad_plugins::messages::NPPM_DMMREGASDCKDLG;
+use macpad_plugins::messages::{NPPM_DMMREGASDCKDLG, NPPM_DMMSHOW};
 
 use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
 use winapi::shared::windef::{HBRUSH, HWND, RECT};
@@ -185,6 +185,13 @@ pub fn register(npp: usize) -> usize {
             0,
             &data as *const DockedWidgetData as LPARAM,
         );
+
+        // Registering adopts the window; showing it is a second message, and a
+        // plugin that sends only the first has a panel the host owns and nobody
+        // can see. Notepad++ keeps the two apart - NPPM_DMMREGASDCKDLG takes the
+        // struct, NPPM_DMMSHOW takes the handle in the lParam, wParam 0 - and the
+        // host reads the handle from the same place, so the fixture follows both.
+        SendMessageW(npp as HWND, NPPM_DMMSHOW, 0, hwnd as LPARAM);
         hwnd as usize
     }
 }

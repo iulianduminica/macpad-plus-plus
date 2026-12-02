@@ -1332,6 +1332,11 @@ const ENGLISH: &[(&str, &str)] = &[
         "{n} plugin{n?s} loaded, {errors} failed",
     ),
     ("msg.plugin_ran", "Plugin command ran"),
+    ("msg.panel_shown", "Panel {name} docked"),
+    (
+        "msg.panel_refused",
+        "Panel {name} was not adopted: its window is gone",
+    ),
     ("msg.plugin_failed", "That plugin command cannot run here"),
     ("tip.plugin_scintilla", "needs Scintilla"),
     ("menu.shortcut_mapper", "Shortcut Mapper…"),

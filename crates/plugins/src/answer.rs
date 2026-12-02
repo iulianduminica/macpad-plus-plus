@@ -267,9 +267,15 @@ pub enum Effect {
     /// `NPPM_SETMENUITEMCHECK`: a plugin's menu item is ticked or unticked.
     MenuItemCheck(u32, bool),
     // ---- The docking manager -------------------------------------------------
-    /// `NPPM_DMMREGASDCKDLG`: adopt the plugin's window. The address is the
-    /// `DockedWidgetData*` the plugin passed; the host reads the struct.
-    DockRegister(usize),
+    /// `NPPM_DMMREGASDCKDLG`: adopt the plugin's window.
+    ///
+    /// The registration travels **copied**, not as the plugin's pointer. The
+    /// struct and its strings live on the plugin's stack for the duration of a
+    /// synchronous `SendMessageW`, and the host adopts panels on a later frame:
+    /// an address read then names a dead frame. The pointer form is what made
+    /// the docking path adopt nothing - the name decoded to an empty string and
+    /// the panel was refused, silently.
+    DockRegister(crate::abi::DockRegistration),
     /// `NPPM_DMMSHOW`
     DockShow(isize),
     /// `NPPM_DMMHIDE`
@@ -747,7 +753,16 @@ pub unsafe fn answer(msg: c_uint, w: usize, l: usize, snap: &Snapshot) -> Option
             // not draw, and lay it out in a reserved column. What it does not
             // reproduce is the drag-to-dock UI, which is not part of any
             // interface a plugin can call.
-            NPPM_DMMREGASDCKDLG => Some(Answer::with(TRUE, Effect::DockRegister(l))),
+            NPPM_DMMREGASDCKDLG => {
+                // Read it here, on the plugin's stack, while the call is in
+                // flight - the only moment the pointer is valid. A refused
+                // registration is still answered: the plugin asked, the host
+                // understood, there is simply nothing to adopt.
+                match crate::abi::DockRegistration::read(l as *const _) {
+                    Some(reg) => Some(Answer::with(TRUE, Effect::DockRegister(reg))),
+                    None => Some(Answer::ok(TRUE)),
+                }
+            }
             NPPM_DMMSHOW => Some(Answer::with(TRUE, Effect::DockShow(l as isize))),
             NPPM_DMMHIDE => Some(Answer::with(TRUE, Effect::DockHide(l as isize))),
             NPPM_DMMUPDATEDISPINFO => Some(Answer::with(TRUE, Effect::DockUpdate(l as isize))),
@@ -1470,6 +1485,24 @@ mod answer_tests {
             slots[i] = pathbufs[i].as_mut_ptr() as usize;
         }
         let arr = slots.as_mut_ptr() as usize;
+        // `NPPM_DMMREGASDCKDLG` is answered by reading a `DockedWidgetData` at
+        // the address and decoding the UTF-16 strings it names. A generic char
+        // buffer is not that struct: read as one, its bytes are random pointers,
+        // and the decode walks into memory nothing owns. So the sweep builds a
+        // real registration, the way a plugin does.
+        let reg_name: Vec<u16> = "Sweep Panel".encode_utf16().chain([0]).collect();
+        let reg_module: Vec<u16> = "sweep.dll".encode_utf16().chain([0]).collect();
+        let reg = crate::abi::DockedWidgetData {
+            h_client: 0x1234 as *mut c_void,
+            psz_name: reg_name.as_ptr(),
+            dlg_id: 1,
+            u_mask: 1 << 28,
+            h_icon_tab: std::ptr::null_mut(),
+            psz_add_info: std::ptr::null(),
+            rc_float: [0; 4],
+            i_prev_cont: 0,
+            psz_module_name: reg_module.as_ptr(),
+        };
         let mut unanswered = Vec::new();
         unsafe {
             for msg in HANDLED {
@@ -1477,6 +1510,7 @@ mod answer_tests {
                     NPPM_GETOPENFILENAMES_DEPRECATED
                     | NPPM_GETOPENFILENAMESPRIMARY_DEPRECATED
                     | NPPM_GETOPENFILENAMESSECOND_DEPRECATED => arr,
+                    NPPM_DMMREGASDCKDLG => &reg as *const _ as usize,
                     _ => p,
                 };
                 if answer(*msg, 0, arg, &s).is_none() {

@@ -792,6 +792,8 @@
     "msg.plugins_restart": "Starte MacPad++ neu, um die Plugin-Einstellung anzuwenden",
     "msg.plugins_loaded": "{n} Plugin{n?s} geladen, {errors} fehlgeschlagen",
     "msg.plugin_ran": "Plugin-Befehl ausgeführt",
+  "msg.panel_shown": "Panel {name} angedockt",
+  "msg.panel_refused": "Das Panel {name} wurde nicht übernommen: das Fenster existiert nicht mehr",
     "msg.plugin_failed": "Dieser Plugin-Befehl kann hier nicht ausgeführt werden",
     "tip.plugin_scintilla": "braucht Scintilla",
     "menu.shortcut_mapper": "Tastenkürzel …",

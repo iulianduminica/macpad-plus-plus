@@ -632,7 +632,12 @@ impl MacPadApp {
         };
         app.apply_syntax_theme(is_dark(theme, &cc.egui_ctx));
         app.load_udls();
-        app.load_plugins();
+        // Not here. `setInfoCallback` hands a plugin the `NppData` it keeps for
+        // its whole life, and in the constructor the editor window and the
+        // Scintilla surface do not exist yet - so loading plugins at this point
+        // gives every one of them null handles, and every message they send
+        // afterwards goes nowhere. Loading happens in `init_scintilla`, once the
+        // handles are real.
         app.load_projects();
         // Files given on the command line win over the saved session; with
         // none, restore what was open last time. `-nosession` says do not.
@@ -1709,10 +1714,26 @@ impl MacPadApp {
             // Safety: `parent` is the live window winit reports for this
             // viewport, and this runs on the thread that owns it.
             unsafe { macpad_plugins::subclass::install(parent) };
+
+            // Load the plugins now, and only here. A plugin keeps the `NppData`
+            // from `setInfoCallback` for its whole life: loaded before this
+            // point, it holds null handles and its messages - the editor getters,
+            // the menu checks, a docking registration - reach nothing, with
+            // nothing on screen to say so. The subclass is chained, the surface
+            // exists, and the handle is the window the plugin will address.
+            //
+            // The failure paths above deliberately do not load: without a real
+            // window, a plugin has nothing to talk to.
+            self.load_plugins();
         }
         #[cfg(not(windows))]
         {
             let _ = ctx;
+            // No Win32 message surface exists off Windows, so the host runs with
+            // the handles it has; loading here rather than in the constructor
+            // keeps the one rule in one place: plugins start after the editor
+            // does.
+            self.load_plugins();
         }
     }
 
@@ -2021,15 +2042,26 @@ impl MacPadApp {
             // The docking manager. The plugin's window is a real Win32 window;
             // MacPad++ re-parents it into its own client area and lays it out
             // in the reserved panel column the egui pass computes every frame.
-            E::DockRegister(addr) => {
-                // The struct lives in the plugin's memory. Reading it here, on
-                // the UI thread, is what the message's contract is: the plugin
-                // filled it in and is waiting for the host to take it.
-                let data = unsafe {
-                    std::ptr::read_unaligned(addr as *const macpad_plugins::DockedWidgetData)
-                };
-                let _ = self.docking.register(&data, self.raw_hwnd);
-                ctx.request_repaint();
+            E::DockRegister(reg) => {
+                // The registration travels **copied**. The plugin filled its
+                // `DockedWidgetData` on its own stack and the message is
+                // synchronous, so by this frame the struct is a dead stack frame:
+                // reading the address decoded an empty name and the panel was
+                // refused, silently, with nothing on the status bar to say so.
+                //
+                // Saying so is part of the fix. A panel that is adopted is a
+                // column appearing at an edge, which is legible; a panel that is
+                // refused was, until now, indistinguishable from a plugin whose
+                // command did nothing at all.
+                match self.docking.register_reg(&reg, self.raw_hwnd) {
+                    Some(_) => {
+                        self.status = i18n::trf("msg.panel_shown", &[("name", &reg.name)]);
+                        ctx.request_repaint();
+                    }
+                    None => {
+                        self.status = i18n::trf("msg.panel_refused", &[("name", &reg.name)]);
+                    }
+                }
             }
             E::DockShow(hwnd) => {
                 self.docking.show_hwnd(hwnd);

@@ -792,6 +792,8 @@
     "msg.plugins_restart": "Redémarrez MacPad++ pour appliquer le réglage des plugins",
     "msg.plugins_loaded": "{n} plugin{n?s} chargé{n?s}, {errors} en échec",
     "msg.plugin_ran": "La commande du plugin s'est exécutée",
+  "msg.panel_shown": "Panneau {name} ancré",
+  "msg.panel_refused": "Le panneau {name} n'a pas été adopté : sa fenêtre a disparu",
     "msg.plugin_failed": "Cette commande de plugin ne peut pas s'exécuter ici",
     "tip.plugin_scintilla": "nécessite Scintilla",
     "menu.shortcut_mapper": "Éditeur de raccourcis…",

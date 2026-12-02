@@ -61,6 +61,22 @@ pub struct DockPanel {
     pub default_cont: i32,
 }
 
+/// Whether a handle names a live window.
+///
+/// Plugin handles cross a message boundary as plain numbers, so the window
+/// manager is the only authority on whether one is still there. Off Windows
+/// there are no Win32 handles, and the docking path that uses this is
+/// Windows-only, so the answer there is a plain yes.
+#[cfg(windows)]
+pub fn is_window(hwnd: isize) -> bool {
+    unsafe { winapi::um::winuser::IsWindow(hwnd as winapi::shared::windef::HWND) != 0 }
+}
+
+#[cfg(not(windows))]
+pub fn is_window(_hwnd: isize) -> bool {
+    true
+}
+
 /// A panel area in screen coordinates: left, top, right, bottom.
 pub type Region = (i32, i32, i32, i32);
 
@@ -324,20 +340,97 @@ impl Docking {
         &self.panels
     }
 
-    /// Adopt a plugin's window. `data` is the struct the plugin filled in.
+    /// Adopt a plugin's window, reading `data` straight from the plugin's memory.
+    ///
+    /// **Test-only.** This form is legal only while the message that carried the
+    /// struct is in flight: the struct and its strings live on the plugin's
+    /// stack, and `SendMessageW` is synchronous. The app adopts a frame later,
+    /// from the copy the host took during the message - `register_reg`. The
+    /// docking tests use this form because a test can hand itself a struct that
+    /// outlives the call, and what they check is `adopt`'s geometry and state,
+    /// not the decoding.
+    #[cfg(test)]
     pub fn register(
         &mut self,
         data: &macpad_plugins::DockedWidgetData,
         parent: Option<*mut std::ffi::c_void>,
     ) -> Option<usize> {
-        let name = wide(data.psz_name);
-        if name.is_empty() {
+        // Safety: in these tests `data` and the strings it names are locals of
+        // the test, and the borrow keeps them alive for the whole call. That is
+        // the condition the production path cannot meet - a plugin's struct is
+        // gone by the frame the app adopts on - which is why production takes the
+        // copied `DockRegistration` through `register_reg`.
+        unsafe { self.register_from(data, parent) }
+    }
+
+    /// Decode the wire struct and adopt the window it names.
+    ///
+    /// # Safety
+    ///
+    /// `data` must point to a `DockedWidgetData` that stays valid for this call,
+    /// with UTF-16 strings valid for the same window. A plugin's struct satisfies
+    /// that only during the `NPPM_DMMREGASDCKDLG` that carried it.
+    #[cfg(test)]
+    unsafe fn register_from(
+        &mut self,
+        data: &macpad_plugins::DockedWidgetData,
+        parent: Option<*mut std::ffi::c_void>,
+    ) -> Option<usize> {
+        self.adopt(
+            &macpad_plugins::DockRegistration {
+                client: data.h_client as isize,
+                name: unsafe { macpad_plugins::abi::wide_str(data.psz_name) },
+                module: unsafe { macpad_plugins::abi::wide_str(data.psz_module_name) },
+                add_info: unsafe { macpad_plugins::abi::wide_str(data.psz_add_info) },
+                icon: data.h_icon_tab as isize,
+                dlg_id: data.dlg_id,
+                mask: data.u_mask,
+                rc_float: data.rc_float,
+                prev_cont: data.i_prev_cont,
+            },
+            parent,
+        )
+    }
+
+    /// Adopt a plugin's window from the registration the host **copied** out of
+    /// the plugin's memory while its `NPPM_DMMREGASDCKDLG` was in flight.
+    ///
+    /// This is the app's path. The panel is adopted on a frame, and by then the
+    /// struct the plugin passed is a dead stack frame: reading the address is
+    /// what made the docking code adopt nothing, because the name decoded to an
+    /// empty string and the registration was refused - silently, with no status
+    /// line and no log.
+    pub fn register_reg(
+        &mut self,
+        r: &macpad_plugins::DockRegistration,
+        parent: Option<*mut std::ffi::c_void>,
+    ) -> Option<usize> {
+        // A panel window has to exist. A plugin whose DLL closed without
+        // unregistering, or one sending a number it made up, would otherwise get
+        // a tab that leads nowhere: the strip shows it, the column reserves room,
+        // and the pane inside is empty. The check is the window manager's, so it
+        // catches a handle that died between registration and this frame.
+        if !is_window(r.client) {
+            return None;
+        }
+        self.adopt(r, parent)
+    }
+
+    /// Adopt the window a registration names: reset its style, reserve a column,
+    /// place it, show it. The registration is owned data, so this is the whole
+    /// adoption with nothing to deref.
+    fn adopt(
+        &mut self,
+        r: &macpad_plugins::DockRegistration,
+        parent: Option<*mut std::ffi::c_void>,
+    ) -> Option<usize> {
+        let hwnd = r.client;
+        if r.name.is_empty() {
             // A panel with no name cannot be shown in a tab or found by
             // NPPM_DMMVIEWOTHERTAB. Refusing the registration is the honest
             // answer; adopting an invisible window is a leak.
             return None;
         }
-        let hwnd = data.h_client as isize;
         if hwnd == 0 {
             return None;
         }
@@ -345,13 +438,13 @@ impl Docking {
         // re-opened) must not stack up duplicate tabs.
         if let Some(at) = self.panels.iter().position(|p| p.hwnd == hwnd) {
             self.panels[at].visible = true;
-            self.panels[at].name = name;
-            self.panels[at].module = wide(data.psz_module_name);
-            self.panels[at].mask = data.u_mask;
-            self.panels[at].add_info = wide(data.psz_add_info);
-            self.panels[at].icon = data.h_icon_tab as isize;
-            self.panels[at].dlg_id = data.dlg_id;
-            self.panels[at].default_cont = container_of(data.u_mask);
+            self.panels[at].name = r.name.clone();
+            self.panels[at].module = r.module.clone();
+            self.panels[at].mask = r.mask;
+            self.panels[at].add_info = r.add_info.clone();
+            self.panels[at].icon = r.icon;
+            self.panels[at].dlg_id = r.dlg_id;
+            self.panels[at].default_cont = container_of(r.mask);
             apply_style(hwnd, parent);
             let cont = self.panels[at].default_cont;
             let rect = self.rect_for_hwnd(hwnd);
@@ -360,15 +453,15 @@ impl Docking {
             return Some(at);
         }
         let panel = DockPanel {
-            name,
-            module: wide(data.psz_module_name),
-            dlg_id: data.dlg_id,
+            name: r.name.clone(),
+            module: r.module.clone(),
+            dlg_id: r.dlg_id,
             hwnd,
             visible: true,
-            mask: data.u_mask,
-            add_info: wide(data.psz_add_info),
-            icon: data.h_icon_tab as isize,
-            default_cont: container_of(data.u_mask),
+            mask: r.mask,
+            add_info: r.add_info.clone(),
+            icon: r.icon,
+            default_cont: container_of(r.mask),
             float_host: 0,
         };
         apply_style(hwnd, parent);
@@ -467,22 +560,6 @@ fn container_of(mask: u32) -> i32 {
         return -1;
     }
     ((mask >> 28) & 0x3) as i32
-}
-
-/// The panel's display name, for the tab and the caption.
-fn wide(p: *const u16) -> String {
-    if p.is_null() {
-        return String::new();
-    }
-    unsafe {
-        let mut n = 0;
-        // A plugin's string is not guaranteed terminated; stop at a sane
-        // ceiling so a malformed registration cannot hang the UI thread.
-        while n < 4096 && *p.add(n) != 0 {
-            n += 1;
-        }
-        String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
-    }
 }
 
 /// The rectangle a floating panel opens in: `screen` cascaded by `index`.

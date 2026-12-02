@@ -27,8 +27,8 @@ pub mod messages;
 pub mod subclass;
 
 pub use abi::{
-    DockedWidgetData, FuncItem, GetInfoCallback, NbFuncItem, NppData, SetInfoCallback, array_str,
-    set_array_str,
+    DockRegistration, DockedWidgetData, FuncItem, GetInfoCallback, NbFuncItem, NppData,
+    SetInfoCallback, array_str, set_array_str, wide_str,
 };
 pub use answer::{Answer, DocInfo, Effect, Snapshot};
 pub use host::{Plugin, PluginCommand, PluginError, PluginHost};
