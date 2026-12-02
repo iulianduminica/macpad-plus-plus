@@ -75,7 +75,7 @@ This is the question people ask first, so it is answered plainly.
 | Syntax languages | The Language menu | All 94 items on that menu |
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
-| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them. No floating, no splitting |
+| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them, float a panel in its own window. No splitting |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,483,166 conventional, 8,910,848 recommended |
@@ -189,7 +189,9 @@ library the C++ Scintilla editor uses, vendored into this repository and
 compiled in. The interface is drawn by egui, which is why the window looks the
 same on every machine and why the menus are drawn rather than native. Plugins
 talk to the editor over a message interface, and their windows are real Win32
-windows that MacPad++ re-parents into a strip on any of the four edges. Drag a tab to an edge and the panel moves there; the plugin’s own window follows, not just the tab. Notepad++ also floats a panel outside the window and splits one against the text: MacPad++ does neither yet, and says so.
+windows that MacPad++ re-parents into a strip on any of the four edges. Drag a tab to an edge and the panel moves there; the plugin's own window follows, not just the tab.
+
+**Float** a panel and it opens in a real window of its own — a Win32 window, because the content is a window this program does not draw — and you can drag it to a second monitor. Closing that window docks the panel back to the edge it came from: a panel's close button is on its tab, not on the window's title bar, and a tool window that destroys a plugin's dialog when you click `X` is a crash the plugin author cannot debug. Notepad++ also splits a panel against the text; MacPad++ does not do that yet, and says so.
 
 ## For developers
 

@@ -68,4 +68,7 @@ winapi = { version = "0.3.9", features = [
     # client area: SetParent, ShowWindow, MoveWindow and the style bits that
     # strip the caption a docked panel must not draw.
     "winuser",
+    # A floating plugin panel is a real top-level window of our own class, so
+    # the class has to be registered against this module: GetModuleHandleW.
+    "libloaderapi",
 ] }

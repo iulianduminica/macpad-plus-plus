@@ -377,7 +377,7 @@
     "help.forum": "Benutzerforum",
     "help.issues": "Fehler melden",
     "lang.udl_collection": "Sammlung benutzerdefinierter Sprachen",
-    "plugins.dock_note": "Von Plugins geöffnete Panels. Docken per Drag-and-Drop und Schweben werden nicht unterstützt; klicken Sie auf einen Reiter, um ein Panel anzuzeigen.",
+    "plugins.dock_note": "Von Plugins geöffnete Panels. Ziehen Sie einen Reiter an einen Rand, um ihn dort anzudocken, oder klicken Sie auf Anschweben, um das Panel in einem eigenen Fenster zu öffnen. Das Aufteilen eines Panels gegen den Text wird nicht unterstützt.",
     "find.title": "Suchen",
     "replace.title": "Ersetzen",
     "find.what": "Suchen:",
@@ -1212,6 +1212,9 @@
     "tip.unsaved": "Ungespeicherte Änderungen",
     "tip.close_file": "Diese Datei schließen",
     "tip.new_file": "Neue Datei",
-    "tip.read_only": "Schreibschutz für diese Datei umschalten"
+    "tip.read_only": "Schreibschutz für diese Datei umschalten",
+    "plugins.float": "Anschweben",
+    "plugins.dock": "Zurück andocken",
+    "plugins.float_failed": "Das Fenster für das angeschwebte Panel konnte nicht erzeugt werden; das Panel bleibt angedockt."
   }
 }

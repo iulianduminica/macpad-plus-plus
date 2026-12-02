@@ -377,7 +377,7 @@
     "help.forum": "Forum des utilisateurs",
     "help.issues": "Signaler un probl",
     "lang.udl_collection": "Collection des langages définis par l'utilisateur",
-    "plugins.dock_note": "Panneaux ouverts par des plugins. Le détachement par glisser-déposer et les fenêtres flottantes ne sont pas pris en charge; cliquez sur un onglet pour afficher un panneau.",
+    "plugins.dock_note": "Panneaux ouverts par des plugins. Faites glisser un onglet vers un bord pour l'y ancrer, ou cliquez pour les ouvrir dans des fenêtres propres. Le fractionnement d'un panneau contre le texte n'est pas pris en charge pour un panneau.",
     "find.title": "Rechercher",
     "replace.title": "Remplacer",
     "find.what": "Quoi rechercher :",
@@ -1212,6 +1212,9 @@
     "tip.unsaved": "Modifications non enregistrées",
     "tip.close_file": "Fermer ce fichier",
     "tip.new_file": "Nouveau fichier",
-    "tip.read_only": "Activer la lecture seule pour ce fichier"
+    "tip.read_only": "Activer la lecture seule pour ce fichier",
+    "plugins.float": "Flotter",
+    "plugins.dock": "Re-ancrer",
+    "plugins.float_failed": "La fenêtre du panneau flottant n'a pas pu être créée ; le panneau reste ancré."
   }
 }

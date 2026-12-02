@@ -725,7 +725,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("lang.udl_collection", "User Defined Languages Collection"),
     (
         "plugins.dock_note",
-        "Panels opened by plugins. Drag-to-dock and floating are not supported; click a tab to raise a panel.",
+        "Panels opened by plugins. Drag a tab to an edge to dock it there, or click Float to open the panel in its own window. Splitting a panel against the text is not supported.",
     ),
     // Find / Replace / Find in Files
     ("find.title", "Find"),
@@ -1739,6 +1739,12 @@ const ENGLISH: &[(&str, &str)] = &[
     ("plugins.admin_search", "Search:"),
     ("plugins.admin_next", "Next"),
     ("plugins.admin_install", "Install"),
+    ("plugins.float", "Float"),
+    ("plugins.dock", "Dock back"),
+    (
+        "plugins.float_failed",
+        "The floating window could not be created; the panel stays docked.",
+    ),
     ("plugins.admin_update", "Update"),
     ("plugins.admin_activate", "Activate"),
     ("plugins.admin_deactivate", "Deactivate"),

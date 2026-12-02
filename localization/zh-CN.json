@@ -377,7 +377,7 @@
     "help.forum": "用户论坛",
     "help.issues": "è",
     "lang.udl_collection": "用户定义语言集合",
-    "plugins.dock_note": "由插件打开的面板。不支持拖拽固定和浮动窗口；点击标签可显示面板。",
+    "plugins.dock_note": "由插件打开的面板。拖拽标签到边缘即可停靠在那里，或点击“浮动”将其作为浮动窗口打开。不支持将面板与文本拆分。",
     "find.title": "查找",
     "replace.title": "替换",
     "find.what": "查找内容：",
@@ -1212,6 +1212,9 @@
     "tip.unsaved": "有未保存的更改",
     "tip.close_file": "关闭此文件",
     "tip.new_file": "新建文件",
-    "tip.read_only": "切换此文件的只读状态"
+    "tip.read_only": "切换此文件的只读状态",
+    "plugins.float": "浮动",
+    "plugins.dock": "停回边缘",
+    "plugins.float_failed": "无法创建浮动面板窗口；面板保持停靠。"
   }
 }

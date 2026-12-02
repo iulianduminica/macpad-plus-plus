@@ -51,6 +51,10 @@ pub struct DockPanel {
     pub add_info: String,
     /// The tab icon, when `DWS_ICONTAB` is set.
     pub icon: isize,
+    /// The float's host window, or 0 when the panel is docked. Not this
+    /// program's window: a Win32 window of our own class that owns the plugin's
+    /// window while it floats. See `float_host`.
+    pub float_host: isize,
     /// The default container: 0 left, 1 right, 2 top, 3 bottom, and the
     /// `DWS_DF_FLOATING` bit. Kept because a plugin that set it expects its
     /// choice to be honoured, and the panel's initial side is derived from it.
@@ -244,6 +248,78 @@ impl Docking {
         }
     }
 
+    /// Float a panel: open a real window and move the plugin's window into it.
+    ///
+    /// Returns false, leaving the panel docked, when no window could be made -
+    /// which includes every non-Windows build, where there is no plugin window
+    /// to float. A panel that reports itself floating while it sits in the
+    /// column is a lie about the screen, so the state only changes on success.
+    pub fn float_panel(&mut self, hwnd: isize, owner: isize) -> bool {
+        let idx = match self.panels.iter().position(|p| p.hwnd == hwnd) {
+            Some(i) => i,
+            None => return false,
+        };
+        if self.panels[idx].float_host != 0 {
+            return true;
+        }
+        let caption = self.panels[idx].name.clone();
+        let host = float_host::create(hwnd, owner, &caption);
+        if host == 0 {
+            return false;
+        }
+        self.panels[idx].float_host = host;
+        self.sides.insert(hwnd, Side::Float);
+        true
+    }
+
+    /// Bring a panel back to the edge it came from and close its float.
+    pub fn dock_back(&mut self, hwnd: isize, owner: isize) -> bool {
+        let idx = match self.panels.iter().position(|p| p.hwnd == hwnd) {
+            Some(i) => i,
+            None => return false,
+        };
+        let host = self.panels[idx].float_host;
+        if host != 0 && !float_host::close(host, hwnd, owner) {
+            // The host is still on screen: leave the state alone so the tab keeps
+            // offering the one action that works.
+            return false;
+        }
+        self.panels[idx].float_host = 0;
+        self.sides
+            .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
+        win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
+        true
+    }
+
+    /// A float whose close button was pressed. Its window is already gone, and
+    /// the plugin was reparented to `owner` by the window procedure, so this
+    /// only repairs the state - and re-applies the docked style, which strips
+    /// the caption a panel inside a column must not draw.
+    pub fn note_closed(&mut self, hwnd: isize, owner: isize) -> bool {
+        let idx = match self.panels.iter().position(|p| p.hwnd == hwnd) {
+            Some(i) => i,
+            None => return false,
+        };
+        self.panels[idx].float_host = 0;
+        self.sides
+            .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
+        win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
+        true
+    }
+
+    pub fn host_of(&self, hwnd: isize) -> isize {
+        self.panels
+            .iter()
+            .find(|p| p.hwnd == hwnd)
+            .map(|p| p.float_host)
+            .unwrap_or(0)
+    }
+
+    /// Hosts closed since the last frame.
+    pub fn take_closed() -> Vec<isize> {
+        float_host::take_closed()
+    }
+
     pub fn panels(&self) -> &[DockPanel] {
         &self.panels
     }
@@ -293,6 +369,7 @@ impl Docking {
             add_info: wide(data.psz_add_info),
             icon: data.h_icon_tab as isize,
             default_cont: container_of(data.u_mask),
+            float_host: 0,
         };
         apply_style(hwnd, parent);
         let cont = panel.default_cont;
@@ -405,6 +482,257 @@ fn wide(p: *const u16) -> String {
             n += 1;
         }
         String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
+    }
+}
+
+/// The rectangle a floating panel opens in: `screen` cascaded by `index`.
+///
+/// Two thirds of the screen, so the editor behind stays readable, and the result
+/// is clamped to stay inside it. The clamp is the part worth a test: a cascade
+/// that walks off the right edge leaves a title bar out of reach, and a window
+/// you cannot grab is a window you cannot close.
+pub fn float_rect(screen: (i32, i32, i32, i32), index: usize) -> (i32, i32, i32, i32) {
+    let (sl, st, sr, sb) = screen;
+    let sw = (sr - sl).max(320);
+    let sh = (sb - st).max(240);
+    let w = (sw * 2 / 3).clamp(320, 1400);
+    let h = (sh * 2 / 3).clamp(240, 1000);
+    let step = 28i32 * (index as i32 % 8);
+    let max_l = sl + sw - w;
+    let max_t = st + sh - h;
+    let l = (sl + 40 + step).min(max_l).max(sl);
+    let tt = (st + 40 + step).min(max_t).max(st);
+    (l, tt, l + w, tt + h)
+}
+
+/// A floating plugin panel: a real top-level window that owns the plugin's window.
+///
+/// Notepad++ floats a panel in a normal window you can drag to a second monitor.
+/// That cannot be done inside egui, because the content is a window this program
+/// does not draw: the plugin's own `HWND`. So a float is a Win32 window of our
+/// own class, and the plugin's window is reparented into it.
+///
+/// Three rules this module keeps, because breaking each one produces a bug a
+/// plugin author cannot debug:
+///
+/// * The plugin's window is never inside the host when the host dies. `WM_CLOSE`
+///   reparents it out before `DestroyWindow`, because destroying a window
+///   destroys its children - and the plugin's dialog belongs to the plugin.
+/// * Closing a float is not closing the panel. The event goes to `CLOSED`, the
+///   app drains it, and the panel returns to the edge it came from, which is
+///   what a person expects from an `X` on a tool window.
+/// * The `{ plugin, owner }` pair lives in the window's user data and is freed in
+///   `WM_DESTROY`: it outlives every message, and it does not leak.
+#[cfg(windows)]
+mod float_host {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, Once};
+    use winapi::ctypes::c_void;
+    use winapi::shared::minwindef::{HINSTANCE, LPARAM};
+    use winapi::shared::windef::{HICON, HMENU, HWND};
+    use winapi::um::libloaderapi::GetModuleHandleW;
+    use winapi::um::winuser::{
+        COLOR_WINDOW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
+        GWL_STYLE, GWLP_USERDATA, GetSysColorBrush, GetSystemMetrics, GetWindowLongPtrW,
+        GetWindowLongW, IDC_ARROW, LoadCursorW, MoveWindow, RegisterClassW, SM_CXSCREEN,
+        SM_CYSCREEN, SW_SHOW, SetForegroundWindow, SetParent, SetWindowLongPtrW, SetWindowLongW,
+        ShowWindow, WM_CLOSE, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW,
+        WS_VISIBLE,
+    };
+
+    /// Named so a person inspecting a floating panel with a spy tool can see
+    /// whose window it is.
+    const CLASS_NAME: &str = "MacPadPlusPlusFloatHost";
+
+    struct Site {
+        plugin: isize,
+        owner: isize,
+    }
+
+    static CLASS: Once = Once::new();
+    static CLASS_FAILED: AtomicBool = AtomicBool::new(false);
+
+    /// Hosts whose close button was pressed, as the plugin window they carried.
+    static CLOSED: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+    pub fn take_closed() -> Vec<isize> {
+        match CLOSED.lock() {
+            Ok(mut q) => std::mem::take(&mut *q),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    // An `extern "system" fn` is not an unsafe function: its body is ordinary
+    // safe code, so every Win32 call inside it and every read of the user-data
+    // pointer needs its own `unsafe`, and that boundary is the honest one.
+    unsafe extern "system" fn wndproc(
+        hwnd: HWND,
+        msg: winapi::shared::minwindef::UINT,
+        wp: winapi::shared::minwindef::WPARAM,
+        lp: LPARAM,
+    ) -> winapi::shared::minwindef::LRESULT {
+        unsafe {
+            let site = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Site;
+            match msg {
+                WM_SIZE => {
+                    // The client width and height arrive packed in the low and
+                    // high 16 bits of lParam.
+                    let packed = lp as usize;
+                    let w = (packed & 0xFFFF) as i32;
+                    let h = ((packed >> 16) & 0xFFFF) as i32;
+                    if !site.is_null() {
+                        MoveWindow((*site).plugin as HWND, 0, 0, w.max(1), h.max(1), 1);
+                    }
+                    0
+                }
+                WM_CLOSE => {
+                    // Out of the firing line first: DestroyWindow takes its
+                    // children with it, and this window is not the plugin's owner
+                    // in the sense that matters.
+                    if !site.is_null() {
+                        let plugin = (*site).plugin;
+                        let owner = (*site).owner;
+                        SetParent(plugin as HWND, owner as HWND);
+                        if let Ok(mut q) = CLOSED.lock() {
+                            q.push(plugin);
+                        }
+                    }
+                    DestroyWindow(hwnd);
+                    0
+                }
+                WM_DESTROY => {
+                    if !site.is_null() {
+                        drop(Box::from_raw(site));
+                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                    }
+                    DefWindowProcW(hwnd, msg, wp, lp)
+                }
+                _ => DefWindowProcW(hwnd, msg, wp, lp),
+            }
+        }
+    }
+
+    unsafe fn register_class() -> bool {
+        CLASS.call_once(|| {
+            unsafe {
+                let name = wide(CLASS_NAME);
+                let cls = WNDCLASSW {
+                    style: CS_HREDRAW | CS_VREDRAW,
+                    lpfnWndProc: Some(wndproc),
+                    cbClsExtra: 0,
+                    cbWndExtra: 0,
+                    // WNDCLASSW.hInstance is *mut c_void here, while
+                    // CreateWindowExW asks for *mut HINSTANCE__: the same module
+                    // handle under two spellings in winapi 0.3.9.
+                    hInstance: GetModuleHandleW(std::ptr::null()),
+                    hIcon: std::ptr::null_mut() as HICON,
+                    hCursor: LoadCursorW(std::ptr::null_mut(), IDC_ARROW),
+                    hbrBackground: GetSysColorBrush(COLOR_WINDOW),
+                    lpszMenuName: std::ptr::null(),
+                    lpszClassName: name.as_ptr(),
+                };
+                if RegisterClassW(&cls) == 0 {
+                    CLASS_FAILED.store(true, Ordering::Relaxed);
+                }
+            }
+            // RegisterClassW copies the string, so `name` may drop here.
+        });
+        !CLASS_FAILED.load(Ordering::Relaxed)
+    }
+
+    /// Open a float for `plugin` and move it in. Returns the host window, or 0
+    /// when no window could be made: the caller then leaves the panel docked,
+    /// because a panel that claims to float while it sits in the column is a lie
+    /// about the screen.
+    pub fn create(plugin: isize, owner: isize, caption: &str) -> isize {
+        if plugin == 0 || owner == 0 {
+            return 0;
+        }
+        let screen = (0, 0, unsafe { GetSystemMetrics(SM_CXSCREEN) }, unsafe {
+            GetSystemMetrics(SM_CYSCREEN)
+        });
+        if screen.2 < 320 || screen.3 < 240 {
+            return 0;
+        }
+        let (l, t, r, b) = super::float_rect(screen, 0);
+        let (w, h) = ((r - l).max(80), (b - t).max(60));
+        unsafe {
+            if !register_class() {
+                return 0;
+            }
+            // The caption is the plugin's own name: with several panels, an
+            // untitled floating window is a puzzle.
+            let title = wide(if caption.trim().is_empty() {
+                "MacPad++ panel"
+            } else {
+                caption.trim()
+            });
+            let cls = wide(CLASS_NAME);
+            let inst: HINSTANCE = GetModuleHandleW(std::ptr::null());
+            let no_menu: HMENU = std::ptr::null_mut();
+            let no_param: *mut c_void = std::ptr::null_mut();
+            let hwnd = CreateWindowExW(
+                0,
+                cls.as_ptr(),
+                title.as_ptr(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                l,
+                t,
+                w,
+                h,
+                owner as HWND,
+                no_menu,
+                inst,
+                no_param,
+            );
+            if hwnd.is_null() {
+                return 0;
+            }
+            let site = Box::into_raw(Box::new(Site { plugin, owner }));
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, site as isize);
+            // The plugin stays a child window - only its parent changes - so the
+            // style keeps WS_CHILD and its coordinates stay client-relative.
+            let cur = GetWindowLongW(plugin as HWND, GWL_STYLE) as u32;
+            SetWindowLongW(plugin as HWND, GWL_STYLE, (cur | WS_CHILD) as i32);
+            SetParent(plugin as HWND, hwnd);
+            ShowWindow(plugin as HWND, SW_SHOW);
+            MoveWindow(plugin as HWND, 0, 0, w, h, 1);
+            SetForegroundWindow(hwnd);
+            hwnd as isize
+        }
+    }
+
+    /// Close a float and bring the plugin back to `owner`.
+    pub fn close(host: isize, plugin: isize, owner: isize) -> bool {
+        if host == 0 || plugin == 0 || owner == 0 {
+            return false;
+        }
+        unsafe {
+            SetParent(plugin as HWND, owner as HWND);
+            DestroyWindow(host as HWND);
+            true
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod float_host {
+    pub fn take_closed() -> Vec<isize> {
+        Vec::new()
+    }
+
+    /// There is no window to float: a non-Windows build has no plugin windows at
+    /// all, so the answer is "no" and the panel stays where it is.
+    pub fn create(_plugin: isize, _owner: isize, _caption: &str) -> isize {
+        0
+    }
+
+    pub fn close(_host: isize, _plugin: isize, _owner: isize) -> bool {
+        false
     }
 }
 
@@ -729,6 +1057,7 @@ mod tests {
             add_info: String::new(),
             icon: 0,
             default_cont: 0,
+            float_host: 0,
         };
         assert_eq!(d.side_of_panel(&p), Side::Left, "the plugin asked for left");
         d.set_side(42, Side::Bottom);
@@ -757,6 +1086,7 @@ mod tests {
             add_info: String::new(),
             icon: 0,
             default_cont: 1,
+            float_host: 0,
         };
         d.panels.push(p);
         assert_eq!(d.occupied_sides(), vec![Side::Right]);
@@ -768,6 +1098,121 @@ mod tests {
             vec![0]
         );
         assert!(d.panels_on(Side::Left).is_empty());
+    }
+
+    /// The float geometry, tested as arithmetic: the window has to land on the
+    /// screen at a usable size, and a cascade that walks off an edge leaves a
+    /// title bar nobody can grab.
+    #[test]
+    fn a_float_lands_on_the_screen_at_a_usable_size() {
+        let big = (0, 0, 1920, 1080);
+        let r = float_rect(big, 0);
+        assert!(r.2 > r.0 && r.3 > r.1, "the rectangle is not empty: {r:?}");
+        assert!(
+            r.0 >= 0 && r.1 >= 0 && r.2 <= 1920 && r.3 <= 1080,
+            "inside the screen: {r:?}"
+        );
+        assert!(
+            r.2 - r.0 >= 640 && r.3 - r.1 >= 360,
+            "two thirds of a 1920x1080 screen: {r:?}"
+        );
+    }
+
+    #[test]
+    fn a_cascade_never_leaves_the_screen() {
+        // The case the clamp exists for: a small screen, many panels, and a
+        // cascade that would otherwise walk past the right and bottom edges.
+        let small = (0, 0, 1024, 600);
+        for i in 0..12 {
+            let r = float_rect(small, i);
+            assert!(r.0 >= 0, "index {i} went off the left edge: {r:?}");
+            assert!(r.1 >= 0, "index {i} went off the top edge: {r:?}");
+            assert!(r.2 <= 1024, "index {i} went off the right edge: {r:?}");
+            assert!(r.3 <= 600, "index {i} went off the bottom edge: {r:?}");
+            assert!(
+                r.2 - r.0 >= 320 && r.3 - r.1 >= 240,
+                "index {i} is too small to use: {r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cascade_cascades() {
+        let screen = (0, 0, 2560, 1440);
+        let a = float_rect(screen, 0);
+        let b = float_rect(screen, 1);
+        assert_ne!(
+            a, b,
+            "the second panel must not open exactly over the first"
+        );
+        assert!(
+            b.0 > a.0 && b.1 > a.1,
+            "and it must step down and right: {a:?} {b:?}"
+        );
+    }
+
+    #[test]
+    fn a_negative_origin_screen_is_still_answered() {
+        // A multi-monitor layout puts a secondary monitor at negative x.
+        let r = float_rect((-1920, 0, 0, 1080), 3);
+        assert!(r.2 <= 0, "a float on the left monitor stays on it: {r:?}");
+        assert!(r.3 <= 1080, "and stays above the bottom edge: {r:?}");
+    }
+
+    #[test]
+    fn a_panel_starts_docked() {
+        let mut d = Docking::default();
+        d.panels.push(DockPanel {
+            name: "P".into(),
+            module: "p.dll".into(),
+            dlg_id: 3,
+            hwnd: 11,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 1,
+            float_host: 0,
+        });
+        assert_eq!(d.host_of(11), 0, "a panel with no host window is docked");
+        assert_eq!(
+            d.host_of(99),
+            0,
+            "a window that was never registered has no host"
+        );
+        let side = d.side_of_panel(&d.panels[0]);
+        assert_ne!(side, Side::Float, "and it starts on its plugin's edge");
+    }
+
+    /// Floating is a Win32 act. Without a plugin window and an editor window
+    /// there is nothing to float, and the state has to say so: a panel that
+    /// reports itself floating while it sits in the column is a lie about the
+    /// screen, and the tab would offer the wrong action.
+    #[test]
+    fn a_float_needs_a_window_and_an_owner() {
+        let mut d = Docking::default();
+        d.panels.push(DockPanel {
+            name: "P".into(),
+            module: "p.dll".into(),
+            dlg_id: 4,
+            hwnd: 21,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 1,
+            float_host: 0,
+        });
+        assert!(!d.float_panel(21, 0), "no editor window, no float");
+        assert_eq!(d.host_of(21), 0, "and the state is unchanged");
+        assert!(
+            !d.float_panel(999, 5),
+            "a panel that is not here cannot float"
+        );
+        assert!(
+            !d.note_closed(1234, 0),
+            "an unknown window is not a closed float"
+        );
     }
 
     #[test]

@@ -9441,6 +9441,15 @@ impl MacPadApp {
         // lets a user drag a panel to any edge and float it; that is the
         // docking manager's mouse UI, not part of any message a plugin calls,
         // and it is the one piece not reproduced.
+        // A float closed from its own title bar. The window procedure reparented
+        // the plugin back to this window; the state and the docked style are the
+        // program's job, so they are repaired here, on the frame after.
+        for h in crate::docking::Docking::take_closed() {
+            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
+            if self.docking.note_closed(h, owner) {
+                ctx.request_repaint();
+            }
+        }
         if !self.docking.panels().is_empty() {
             // One strip per edge that has a visible panel on it, and the tab is
             // the thing you grab: drag it to an edge and the panel moves there,
@@ -9455,6 +9464,10 @@ impl MacPadApp {
             let mut chosen: Option<isize> = None;
             let mut grabbed: Option<isize> = None;
             let mut released = false;
+            // The strip draws the tabs and cannot reach `self.docking` while
+            // doing it, so the float requests are collected and applied after.
+            let mut want_float: Option<isize> = None;
+            let mut want_dock: Option<isize> = None;
             for side in sides {
                 let key = egui::Id::new(("plugin_dock_rect", side.container()));
                 let tabs: Vec<(isize, String, bool)> = self
@@ -9470,6 +9483,16 @@ impl MacPadApp {
                     .filter(|(_, p)| !p.add_info.is_empty())
                     .map(|(_, p)| p.add_info.clone())
                     .collect();
+                // Asked through the docking manager's own question, so the
+                // strip and the manager cannot disagree about what is floating.
+                let floating: Vec<isize> = self
+                    .docking
+                    .panels()
+                    .iter()
+                    .map(|p| p.hwnd)
+                    .filter(|h| self.docking.host_of(*h) != 0)
+                    .collect();
+                let self_is_floating = |hwnd: isize| floating.contains(&hwnd);
                 let note = i18n::t("plugins.dock_note");
                 let mut body = |ui: &mut egui::Ui| {
                     ui.horizontal(|ui| {
@@ -9501,6 +9524,24 @@ impl MacPadApp {
                             }
                             if *visible {
                                 ui.label(egui::RichText::new(name).strong());
+                            }
+                            // The float button, on the tab. Notepad++ floats a
+                            // panel by dragging it out; this asks for it in words,
+                            // because a drag that starts on a tab is already the
+                            // move-between-edges gesture, and one widget cannot be
+                            // both without the person guessing which is which.
+                            let label = if self_is_floating(*hwnd) {
+                                i18n::t("plugins.dock")
+                            } else {
+                                i18n::t("plugins.float")
+                            };
+                            if ui.small_button(label).clicked() {
+                                if self_is_floating(*hwnd) {
+                                    want_dock = Some(*hwnd);
+                                } else {
+                                    want_float = Some(*hwnd);
+                                }
+                                ctx.request_repaint();
                             }
                         }
                     });
@@ -9539,6 +9580,19 @@ impl MacPadApp {
                     }
                     crate::docking::Side::Float => {}
                 }
+            }
+            // The docking calls take the editor window; it is an `Option`, and
+            // a panel cannot float out of a window the app does not have.
+            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
+            if let Some(h) = want_float {
+                if !self.docking.float_panel(h, owner) {
+                    // A float the OS refused. The panel stays docked and the tab
+                    // keeps saying "Float", which is the truth.
+                    self.status = i18n::t("plugins.float_failed");
+                }
+            }
+            if let Some(h) = want_dock {
+                self.docking.dock_back(h, owner);
             }
             if let Some(h) = chosen {
                 // One panel visible per edge, the way Notepad++'s tab bar works:
