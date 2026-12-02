@@ -49,15 +49,36 @@
 Name "${APP_NAME} ${MACPAD_VERSION}"
 OutFile "${MACPAD_OUT}\MacPad-${MACPAD_VERSION}-win64-Setup.exe"
 
-; The file's version resource. makensis puts no VERSIONINFO in its output by
-; default, so Properties on this installer showed a blank version - including on
-; the published 0.1.7 build, checked by downloading the asset and reading it
-; back. The numbers come from MACPAD_VERSION, the same value the release is
-; packaged with, so nothing is typed here that can fall behind.
+; The file's version resource. makensis writes no VERSIONINFO unless the script
+; asks for one, so its Properties sheet was blank on a published release while
+; the program inside it carried a version. Every value comes from
+; MACPAD_VERSION, the value the release is packaged with, so there is nothing
+; typed here that can fall behind.
 ;
-; VIProductVersion wants the four-part form; the three-part version the project
-; uses gets its fourth part appended, which is what Windows expects to see.
-VIProductVersion "${MACPAD_VERSION}.0"
+; VIProductVersion is the one field that cannot take the version string as it
+; stands: it demands X.X.X.X, and the installer smoke test builds with a
+; suffixed version ("0.1.7-smoke") so its output cannot be mistaken for the real
+; artifact. That string reached this line verbatim and makensis refused the
+; whole build - "invalid VIProductVersion format, should be X.X.X.X" - on the
+; release job, because the suffixed version was invented by the caller and this
+; file had no idea a suffix existed.
+;
+; So the caller passes the numeric form alongside the string: the packager cuts
+; the suffix off, and the smoke test passes the release's number with its own
+; suffix in the string fields only. NUMERIC_VERSION is the version resource's
+; number; MACPAD_VERSION stays the name of the file.
+;
+; The default below is the version string, which is right for every call that
+; passes a plain X.Y.Z - the normal case, including every release build. A
+; developer who invokes makensis by hand with a decorated version will get
+; makensis's own clear complaint, which names the field and the required format.
+!ifndef NUMERIC_VERSION
+  !define NUMERIC_VERSION "${MACPAD_VERSION}"
+!endif
+
+; VIProductVersion wants four parts; the project numbers releases with three, so
+; the fourth is 0 - which is what Windows reads in the Properties sheet.
+VIProductVersion "${NUMERIC_VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${MACPAD_VERSION}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} installer"

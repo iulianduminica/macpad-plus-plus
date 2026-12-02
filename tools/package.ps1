@@ -65,6 +65,11 @@ if (-not $makensis) {
     exit 0
 }
 
-& $makensis "/DMACPAD_VERSION=$Version" "/DMACPAD_EXE=$exe" "/DMACPAD_ROOT=$root" "/DMACPAD_OUT=$OutDir" (Join-Path $root "installer\macpad.nsi")
+# The resource file wants a numeric version, and $Version may carry a suffix
+# (CI builds the smoke installer as "<ver>-smoke" so its output cannot be
+# mistaken for the release's). Cut the suffix here, at the place that knows the
+# string is a decoration, and hand the number to the script.
+$numeric = ($Version -split '-')[0]
+& $makensis "/DMACPAD_VERSION=$Version" "/DNUMERIC_VERSION=$numeric" "/DMACPAD_EXE=$exe" "/DMACPAD_ROOT=$root" "/DMACPAD_OUT=$OutDir" (Join-Path $root "installer\macpad.nsi")
 if ($LASTEXITCODE -ne 0) { throw "makensis failed with $LASTEXITCODE" }
 Write-Output "installer: $OutDir\MacPad-$Version-win64-Setup.exe"

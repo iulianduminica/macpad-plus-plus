@@ -252,7 +252,10 @@ jobs:
           # prints "Can't open output file" and aborts. dist\smoke is not
           # produced by the packaging step, so it has to exist first.
           New-Item -ItemType Directory -Force -Path "$PWD\dist\smoke" | Out-Null
-          & $nsis "/DMACPAD_VERSION=$ver-smoke" "/DMACPAD_EXE=$PWD\target\release\macpad.exe" `
+          # The suffix is a filename decoration, so the version resource gets the
+          # release's own number; the string fields keep the "-smoke" so the file
+          # says what it is.
+          & $nsis "/DMACPAD_VERSION=$ver-smoke" "/DNUMERIC_VERSION=$ver" "/DMACPAD_EXE=$PWD\target\release\macpad.exe" `
               "/DMACPAD_ROOT=$PWD" "/DMACPAD_OUT=$PWD\dist\smoke" "/DMACPAD_PERUSER" "installer\macpad.nsi"
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
           $dir = Join-Path $env:TEMP "MacPadSmoke"
