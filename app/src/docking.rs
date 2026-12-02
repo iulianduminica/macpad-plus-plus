@@ -876,9 +876,10 @@ mod win32 {
     use std::ffi::c_void;
     use winapi::shared::windef::HWND;
     use winapi::um::winuser::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, MoveWindow, RDW_INVALIDATE, RDW_UPDATENOW,
-        RedrawWindow, SW_HIDE, SW_SHOW, SetParent, SetWindowLongW, ShowWindow, WS_BORDER,
-        WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_POPUP, WS_THICKFRAME,
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, MoveWindow, RDW_INVALIDATE,
+        RDW_UPDATENOW, RedrawWindow, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetParent, SetWindowLongW, SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD,
+        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_POPUP, WS_THICKFRAME,
     };
 
     fn h(hwnd: isize) -> HWND {
@@ -926,6 +927,23 @@ mod win32 {
     pub fn show(hwnd: isize, on: bool) -> bool {
         unsafe {
             ShowWindow(h(hwnd), if on { SW_SHOW } else { SW_HIDE });
+            if on {
+                // Raise it. eframe renders through a GPU surface onto the parent
+                // window, so a native child below that surface in the z-order is
+                // positioned correctly, reported visible by every window
+                // inspector, and painted over - a panel that is there and cannot
+                // be seen. Showing a panel is the moment that has to put it above
+                // the surface, and a click on a tab means exactly that.
+                SetWindowPos(
+                    h(hwnd),
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
             if on {
                 RedrawWindow(
                     h(hwnd),
