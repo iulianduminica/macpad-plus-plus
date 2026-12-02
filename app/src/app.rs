@@ -9447,41 +9447,15 @@ impl MacPadApp {
             });
         self.search_engine_dialog = open;
     }
-    fn doc_list_panel(&mut self, ctx: &egui::Context) {
-        if !self.show_doc_list {
-            return;
-        }
-        let mut pick: Option<usize> = None;
-        let mut close: Option<usize> = None;
-        let rows: Vec<(String, String, bool)> = self
-            .docs
-            .iter()
-            .map(|d| {
-                (
-                    d.display_name(),
-                    d.path
-                        .as_ref()
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| i18n::t("file.untitled")),
-                    d.is_modified(),
-                )
-            })
-            .collect();
-        // The panels plugins have docked. One column, tabbed: MacPad++ adopts
-        // the plugin's own window and lays it out in the rectangle this pass
-        // computes, so the panel appears where the tab says it is. Notepad++
-        // lets a user drag a panel to any edge and float it; that is the
-        // docking manager's mouse UI, not part of any message a plugin calls,
-        // and it is the one piece not reproduced.
-        // A float closed from its own title bar. The window procedure reparented
-        // the plugin back to this window; the state and the docked style are the
-        // program's job, so they are repaired here, on the frame after.
-        for h in crate::docking::Docking::take_closed() {
-            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
-            if self.docking.note_closed(h, owner) {
-                ctx.request_repaint();
-            }
-        }
+    /// The plugin panel strips: one per occupied edge, the tabs that raise,
+    /// move and float a panel, and the layout that puts the adopted windows in
+    /// the columns those strips reserve.
+    ///
+    /// This is its own pass. It used to sit inside `doc_list_panel`, which made
+    /// a plugin's panel depend on the Document List being open - two features
+    /// with nothing to do with each other, and the reason the strips were absent
+    /// from the first screenshot of a real plugin registering a panel.
+    fn plugin_panel_strips(&mut self, ctx: &egui::Context) {
         if !self.docking.panels().is_empty() {
             // One strip per edge that has a visible panel on it, and the tab is
             // the thing you grab: drag it to an edge and the panel moves there,
@@ -9706,6 +9680,13 @@ impl MacPadApp {
             }
             // The rectangles of the occupied edges, in screen coordinates, are
             // where the adopted windows go. Read after the panels are laid out.
+            // egui lays out in points; `MoveWindow` works in physical pixels
+            // relative to the parent's client area, so the rect is scaled here.
+            let ppp = ctx.pixels_per_point();
+            // The tabs sit at the top of the strip, and a native window laid over
+            // them makes them unclickable - the panel would be raised, moved and
+            // floated by its own client area. So the panel starts below the tabs.
+            let tabs = 26.0f32;
             let mut regions: Vec<(crate::docking::Side, (i32, i32, i32, i32))> = Vec::new();
             for side in crate::docking::Side::edges() {
                 let key = egui::Id::new(("plugin_dock_rect", side.container()));
@@ -9714,18 +9695,60 @@ impl MacPadApp {
                         regions.push((
                             side,
                             (
-                                r.min.x as i32,
-                                r.min.y as i32,
-                                r.max.x as i32,
-                                r.max.y as i32,
+                                (r.min.x * ppp) as i32,
+                                ((r.min.y + tabs.min((r.height() - 8.0).max(0.0))) * ppp) as i32,
+                                (r.max.x * ppp) as i32,
+                                (r.max.y * ppp) as i32,
                             ),
                         ));
                     }
                 }
             }
             self.docking.set_regions(&regions);
+            // The columns moved this frame - a strip appeared, the window was
+            // resized, a panel changed edges - so the adopted windows move with
+            // them. Placing a window only at registration left it wherever the
+            // plugin created it, because the regions were empty at that moment.
+            self.docking.apply_layout();
             if let Some(h) = grabbed {
                 self.dock_drag = Some(h);
+            }
+        }
+    }
+
+    fn doc_list_panel(&mut self, ctx: &egui::Context) {
+        if !self.show_doc_list {
+            return;
+        }
+        let mut pick: Option<usize> = None;
+        let mut close: Option<usize> = None;
+        let rows: Vec<(String, String, bool)> = self
+            .docs
+            .iter()
+            .map(|d| {
+                (
+                    d.display_name(),
+                    d.path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| i18n::t("file.untitled")),
+                    d.is_modified(),
+                )
+            })
+            .collect();
+        // The panels plugins have docked. One column, tabbed: MacPad++ adopts
+        // the plugin's own window and lays it out in the rectangle this pass
+        // computes, so the panel appears where the tab says it is. Notepad++
+        // lets a user drag a panel to any edge and float it; that is the
+        // docking manager's mouse UI, not part of any message a plugin calls,
+        // and it is the one piece not reproduced.
+        // A float closed from its own title bar. The window procedure reparented
+        // the plugin back to this window; the state and the docked style are the
+        // program's job, so they are repaired here, on the frame after.
+        for h in crate::docking::Docking::take_closed() {
+            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
+            if self.docking.note_closed(h, owner) {
+                ctx.request_repaint();
             }
         }
         egui::SidePanel::right("doc_list")
@@ -12465,6 +12488,7 @@ impl eframe::App for MacPadApp {
         self.datetime_window(ctx);
         self.context_menu_window(ctx);
         self.search_engine_window(ctx);
+        self.plugin_panel_strips(ctx);
         self.doc_list_panel(ctx);
         self.rename_window(ctx);
         self.window_dialog(ctx);

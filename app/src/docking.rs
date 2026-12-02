@@ -527,6 +527,27 @@ impl Docking {
             .map(|(_, r)| *r)
     }
 
+    /// Move every docked window into the region its edge occupies **this frame**.
+    ///
+    /// The regions are read from egui's layout, so they change whenever the window
+    /// is resized, a strip appears at an edge, or a panel is dragged to another
+    /// side. A window placed once at registration follows none of that - and at
+    /// registration the regions are empty, because the strip has not been laid out
+    /// yet. That is the whole of the bug: a plugin's panel kept the size and
+    /// position its own `CreateWindowExW` asked for and sat over the toolbar while
+    /// its strip sat at the edge.
+    pub fn apply_layout(&mut self) {
+        let todo: Vec<(isize, Option<Region>, i32)> = self
+            .panels
+            .iter()
+            .filter(|p| p.visible && p.float_host == 0)
+            .map(|p| (p.hwnd, self.rect_for_hwnd(p.hwnd), p.default_cont))
+            .collect();
+        for (hwnd, rect, cont) in todo {
+            place(hwnd, rect, cont);
+        }
+    }
+
     fn set_visible(&mut self, hwnd: isize, on: bool) -> bool {
         match self.panels.iter_mut().find(|p| p.hwnd == hwnd) {
             Some(p) => {
@@ -887,14 +908,18 @@ mod win32 {
 
     pub fn place(hwnd: isize, rect: Option<(i32, i32, i32, i32)>, cont: i32) -> bool {
         unsafe {
+            // The region arrives in the parent's client coordinates, in physical
+            // pixels - the app scales egui's points before handing it over. There
+            // is no column window in an egui app: the strip reserves space in the
+            // UI and the adopted window is laid on top of that space as a child of
+            // the top-level. So x and y are the column's offset, not 0. Passing
+            // 0,0 is what put a docked panel over the toolbar.
             let (x, y, w, hh) = match rect {
-                Some((l, t, r, b)) => (0, 0, (r - l).max(80), (b - t).max(60)),
+                Some((l, t, r, b)) => (l, t, (r - l).max(80), (b - t).max(60)),
                 None => (0, 0, 320, 240),
             };
-            // The panel is a child of the host, so the coordinates are client
-            // coordinates of the reserved column; x and y are 0 within it.
-            let _ = (x, y, cont);
-            MoveWindow(h(hwnd), 0, 0, w, hh, 1) != 0
+            let _ = cont;
+            MoveWindow(h(hwnd), x, y, w, hh, 1) != 0
         }
     }
 
