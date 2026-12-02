@@ -132,8 +132,32 @@ impl PluginHost {
         }
         // Safety: loading arbitrary native code is exactly the feature. A
         // plugin can crash the process; that is the same trade Notepad++ makes.
-        let lib =
-            unsafe { Library::new(path) }.map_err(|e| PluginError::LoadFailed(e.to_string()))?;
+        // Windows: load the plugin with its own directory in the search path.
+        //
+        // Notepad++ plugins routinely ship private dependency DLLs beside
+        // themselves - LuaScript.dll links Lua.dll - and LoadLibraryExW with
+        // flags 0 searches the process directory, the system directories and
+        // PATH, not the directory of the file being loaded. A plugin that works
+        // in Notepad++ therefore fails here, and all the user sees is
+        // "LoadLibraryExW failed", which names nothing.
+        //
+        // LOAD_WITH_ALTERED_SEARCH_PATH, given a fully qualified path, searches
+        // the loaded DLL's own directory for its dependencies, which is the
+        // behaviour the plugin folder is laid out for. Paths here come from
+        // `scan`, which is handed an absolute directory; the flag is only
+        // honoured for an absolute path, so a relative one falls back to the old
+        // behaviour rather than failing.
+        #[cfg(windows)]
+        let loaded = {
+            use libloading::os::windows::Library as WindowsLibrary;
+            // The flag's type is a private alias for DWORD in libloading 0.8.
+            // DWORD is u32, which is what the constant has.
+            const ALTERED: u32 = libloading::os::windows::LOAD_WITH_ALTERED_SEARCH_PATH;
+            unsafe { WindowsLibrary::load_with_flags(path, ALTERED) }.map(libloading::Library::from)
+        };
+        #[cfg(not(windows))]
+        let loaded = unsafe { Library::new(path) };
+        let lib = loaded.map_err(|e| PluginError::LoadFailed(e.to_string()))?;
 
         // Decorated MSVC names first, plain C names as a fallback.
         let set_info: Symbol<SetInfoCallback> =
