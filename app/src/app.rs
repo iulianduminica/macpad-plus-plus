@@ -9511,8 +9511,17 @@ impl MacPadApp {
                             // one, so the drag is asked for explicitly over the
                             // same rectangle. There is no `Label::draggable`; the
                             // first attempt at this code invented one.
-                            let lab = ui
-                                .add(egui::Label::new(egui::RichText::new(name)).selectable(false));
+                            // One label per panel, and it carries the visible
+                            // state: bold when the panel is up, weak when it is
+                            // hidden behind a neighbour on the same edge. An
+                            // earlier version drew the name again in bold beside
+                            // the tab, so a single panel read as two tabs.
+                            let text = if *visible {
+                                egui::RichText::new(name).strong()
+                            } else {
+                                egui::RichText::new(name).weak()
+                            };
+                            let lab = ui.add(egui::Label::new(text).selectable(false));
                             let drag = ui.interact(
                                 lab.rect,
                                 ui.id().with(("docktab", *hwnd)),
@@ -9527,9 +9536,6 @@ impl MacPadApp {
                             }
                             if drag.drag_stopped() {
                                 released = true;
-                            }
-                            if *visible {
-                                ui.label(egui::RichText::new(name).strong());
                             }
                             // The float button, on the tab. Notepad++ floats a
                             // panel by dragging it out; this asks for it in words,
@@ -9558,7 +9564,19 @@ impl MacPadApp {
                         ui.label(a);
                     }
                     ui.label(egui::RichText::new(note.clone()).small().weak());
-                    ui.ctx().data_mut(|d| d.insert_temp(key, ui.max_rect()));
+                    // The pane belongs **under the whole header** - the tabs, the
+                    // add-info line, the note - not under a fixed tab-row height.
+                    // A plugin that supplies add-info, or a note that wraps to
+                    // another line, pushes the pane down with it, and the tab and
+                    // the Float button stay clickable: a native window laid over
+                    // them swallows the click that raises, moves and floats a
+                    // panel, which is the one thing the strip exists for.
+                    let below = ui.cursor().min.y;
+                    let area = egui::Rect::from_min_max(
+                        egui::pos2(ui.max_rect().min.x, below),
+                        ui.max_rect().max,
+                    );
+                    ui.ctx().data_mut(|d| d.insert_temp(key, area));
                 };
                 match side {
                     crate::docking::Side::Left => {
@@ -9678,26 +9696,15 @@ impl MacPadApp {
                     }
                 }
             }
-            // The rectangles of the occupied edges, in screen coordinates, are
-            // where the adopted windows go. Read after the panels are laid out.
-            // egui reports points and `MoveWindow` wants physical pixels, and
-            // eframe anchors egui's `screen_rect` at the window's position on the
-            // screen - not at its client origin, which is a frame in from that.
-            // Measured on 0.1.8's builds: a panel placed by treating the rect as
-            // client-relative lands the width of the frame and the title bar too
-            // far right and down, and lands further off as the window moves,
-            // because the rect carries the window's screen position. So: take the
-            // offset from the window's own rect, scale that by the DPI, and add it
-            // back to the window's position in pixels. At 100% that is the rect
-            // unchanged; at 150% it is the rect, scaled about the window's corner.
+            // egui lays out in points and Win32 positions windows in physical
+            // pixels, so the strip's rect is scaled here. It is the editor's
+            // **client** rectangle - proved by probing the published regions
+            // against a window at (130,130) with its client origin at (138,161):
+            // the strip asked for (828, 88), which is the column measured from
+            // the client. The step from client to screen belongs in
+            // `docking::place`, where the window manager answers it.
             let ppp = ctx.pixels_per_point();
-            let win = ctx.screen_rect().min;
-            let to_px =
-                |v: f32, base: f32| -> i32 { (base * ppp) as i32 + ((v - base) * ppp) as i32 };
-            // The tabs sit at the top of the strip, and a native window laid over
-            // them makes them unclickable - the panel would be raised, moved and
-            // floated by its own client area. So the panel starts below the tabs.
-            let tabs = 26.0f32;
+            let to_px = |v: f32| -> i32 { (v * ppp) as i32 };
             let mut regions: Vec<(crate::docking::Side, (i32, i32, i32, i32))> = Vec::new();
             for side in crate::docking::Side::edges() {
                 let key = egui::Id::new(("plugin_dock_rect", side.container()));
@@ -9706,10 +9713,10 @@ impl MacPadApp {
                         regions.push((
                             side,
                             (
-                                to_px(r.min.x, win.x),
-                                to_px(r.min.y + tabs.min((r.height() - 8.0).max(0.0)), win.y),
-                                to_px(r.max.x, win.x),
-                                to_px(r.max.y, win.y),
+                                to_px(r.min.x),
+                                to_px(r.min.y),
+                                to_px(r.max.x),
+                                to_px(r.max.y),
                             ),
                         ));
                     }
