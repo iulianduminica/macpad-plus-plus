@@ -41,6 +41,40 @@ Each binary carries the licence of the project it comes from. LuaScript
 is recorded as GPL-2.0 by its own repository, and the Lua runtime is MIT.
 Nothing here is a claim about code nobody in this project wrote.
 
+They are pinned by hash, because a repository that distributes a binary
+should be able to say which bytes it distributes, and a test fixture that
+changes silently measures something else. The lint job recomputes all three
+and refuses a change.
+
+| File | Bytes | SHA-256 |
+| --- | --- | --- |
+| `parity/plugins/LuaScript/LuaScript.dll` | 495,104 | `588ef8512df4b56c60807d2cad8d3c40554089e011154a7d0f8d2b9e33a7c1d2` |
+| `parity/plugins/LuaScript/Lua.dll` | 374,272 | `f5cf11b42063d1546a351de859070704d99577f16ee1583d8e766b9672ad38e6` |
+| `parity/plugins/Config/startup.lua` | 244 | `fab9b2d352e0a0589866983fdcc10d88576b2e1f2189dac8b2325f1d1f416d16` |
+
+To verify a checkout, on Windows:
+
+```
+Get-FileHash parity\plugins\LuaScript\LuaScript.dll -Algorithm SHA256
+```
+
+and on anything with sha256sum:
+
+```
+sha256sum parity/plugins/LuaScript/LuaScript.dll
+```
+
+The byte counts are the bytes in the repository, not the bytes a
+particular working copy happens to show. `.gitattributes` marks `parity/**` as
+`-text`, so no line-ending normalisation is applied there and a checkout
+reproduces them exactly; the first draft of this table was taken from a working
+copy that predated that rule and was 6 bytes longer, with six CRLFs in it, and
+the hash check below would have failed CI on a clean checkout.
+
+**They are not shipped.** No portable zip, installer, dmg or tarball carries a
+plugin DLL: a person who wants LuaScript installs it into their own plugins
+folder, where the app loads it. CI asserts that against the zip it builds.
+
 
 ## Crates in this workspace
 

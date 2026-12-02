@@ -63,6 +63,28 @@ jobs:
           rustup target add i686-pc-windows-msvc
           cargo check -p macpad-app --target i686-pc-windows-msvc
 
+      - name: The vendored plugin binaries are the ones we tested
+        shell: pwsh
+        run: |
+          # Three binaries are tracked in this repository as the fixture for the
+          # plugin compatibility matrix, and they are redistributed under their
+          # own licences. A fixture that changes silently is a measurement of
+          # something else, and a binary the project distributes should be
+          # nameable by hash. The hashes are in THIRD-PARTY-NOTICES.md.
+          $want = [ordered]@{
+            "parity/plugins/LuaScript/LuaScript.dll" = "588ef8512df4b56c60807d2cad8d3c40554089e011154a7d0f8d2b9e33a7c1d2"
+            "parity/plugins/LuaScript/Lua.dll"       = "f5cf11b42063d1546a351de859070704d99577f16ee1583d8e766b9672ad38e6"
+            "parity/plugins/Config/startup.lua"      = "fab9b2d352e0a0589866983fdcc10d88576b2e1f2189dac8b2325f1d1f416d16"
+          }
+          foreach ($k in $want.Keys) {
+            if (-not (Test-Path $k)) { Write-Error "the fixture $k is missing from the checkout" }
+            $h = (Get-FileHash $k -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne $want[$k]) {
+              Write-Error "$k is not the pinned binary: got $h, pinned $($want[$k]). Update THIRD-PARTY-NOTICES.md in the same commit, with a note on where the new bytes come from."
+            }
+            Write-Output "pinned: $k"
+          }
+
       - name: Tests
         # The workspace runs with the default parallel harness, which is what a
         # developer sees. macpad-scintilla is run separately and single-threaded:
@@ -137,6 +159,29 @@ jobs:
           if (-not $ico) { throw "Setup carries no icon resource" }
           $ver = (Get-Item $exe).VersionInfo
           "Setup: $((Get-Item $exe).Length) B, elevation=$level, icon=$($ico.Width)x$($ico.Height), desc=$($ver.FileDescription)"
+      - name: The test fixtures stay out of the shipped files
+        shell: pwsh
+        run: |
+          # LuaScript.dll and Lua.dll are GPL/MIT binaries that exist here as a
+          # test fixture. Shipping them would change what this program is - a
+          # bundle that includes a GPL plugin - and nobody asked for that. The
+          # packaging scripts do not copy them; this proves it against the zip
+          # the release publishes, so the claim is about the artifact, not about
+          # the script's intent.
+          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
+          if (-not $zip) { throw "no portable zip in dist/" }
+          $to = Join-Path $env:RUNNER_TEMP "zipcheck"
+          Expand-Archive -Path $zip.FullName -DestinationPath $to -Force
+          $dlls = @(Get-ChildItem $to -Recurse -Filter *.dll)
+          "dll files in the shipped zip: $($dlls.Count)"
+          $dlls | ForEach-Object { "  $($_.Name)" }
+          if ($dlls.Count -gt 0) {
+            throw "the portable zip carries plugin binaries: the test fixtures are leaking into what we ship"
+          }
+          foreach ($n in @("LICENSE", "COPYING.md", "README.md")) {
+            if (-not (Get-ChildItem $to -Recurse -Filter $n)) { throw "the shipped zip has no $n" }
+          }
+
       - name: The installer must speak for this project
         shell: pwsh
         run: |
