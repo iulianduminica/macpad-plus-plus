@@ -23,18 +23,17 @@ v3, the same licence Notepad++ uses.
 | [`MacPad-0.1.8-universal.dmg`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.8/MacPad-0.1.8-universal.dmg) (13.1 MB) | macOS, Apple Silicon and Intel in one binary. Drag the app onto Applications. |
 | [`MacPad-0.1.8-linux-x86_64.tar.gz`](https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.1.8/MacPad-0.1.8-linux-x86_64.tar.gz) (7.0 MB) | Linux. Unpack and run `macpad`. Built and linked on Ubuntu; no `.deb`, no `.rpm`, no Flatpak. |
 
-Settings live in `%APPDATA%\MacPad++`, and the uninstaller leaves them alone, so
-a reinstall brings your tabs, sessions and shortcuts back.
+Settings live in `%APPDATA%\MacPad++`: tabs, sessions, shortcuts, plugins. The
+wizard's uninstaller asks before it removes that folder, and the default is to
+leave it, so a reinstall brings them back. Setup's uninstaller leaves it: that
+folder is yours to delete. Both are one click from Add/Remove Programs.
 
 The macOS build is signed ad-hoc, not with a Developer ID, and it is not
 notarized. Gatekeeper will warn on first launch; right-click the app and choose
 Open to get past it.
 
 CI checks the bundle for structure, both architectures, the localisation, the
-icon and the signature, and mounts the dmg to inspect it. It is also **run on
-real Macs** by the people who make it: the volume's unreadable labels, the
-drag-and-drop arrow and the Windows-shaped shortcut keys in the menus were all
-found by running it and are fixed. Say what breaks.
+icon and the signature, and mounts the dmg to inspect it.
 
 ## What you get
 
@@ -158,8 +157,7 @@ start clean, close the program and delete it.
 
 CI builds a universal `.dmg` for Apple Silicon and Intel: the bundle is
 checked for structure, both architectures, the localisation, the icon and the
-signature, and the dmg is mounted and inspected. It is run on real Macs during
-development, and what that finds gets fixed. It is signed ad-hoc and not
+signature, and the dmg is mounted and inspected. It is signed ad-hoc and not
 notarized, so right-click and choose Open on first launch. If something breaks,
 tell me.
 

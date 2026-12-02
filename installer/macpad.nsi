@@ -156,5 +156,14 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
   DeleteRegKey ${REG_ROOT} "${UNINST_KEY}"
-  ; Settings live in %APPDATA%\MacPad++ and are left alone, as Notepad++ does.
+  ; Settings live in %APPDATA%\MacPad++: tabs, sessions, the keymap, and any
+  ; plugin the user installed. Leaving them is the default, so a reinstall brings
+  ; them back - the bargain Notepad++ makes. Leaving them *silently* is the other
+  ; half of that bargain, and it is the part a person cannot undo: the folder stays
+  ; for years, in a place they were never told about. So the uninstaller asks.
+  ; The path is in the question, because an offer to delete a folder the user
+  ; cannot see is not a decision they can make.
+  MessageBox MB_YESNO|MB_ICONQUESTION "Remove the settings folder too? It holds your tabs, sessions, shortcuts and plugins, and every future install reads it.\r\n\r\n$APPDATA\${APP_NAME}" IDNO keep_settings
+    RMDir /r "$APPDATA\${APP_NAME}"
+  keep_settings:
 SectionEnd
