@@ -1196,6 +1196,195 @@ mod tests {
         assert!(r.3 <= 1080, "and stays above the bottom edge: {r:?}");
     }
 
+    /// The float against real windows. The geometry is arithmetic and tested
+    /// above; this is the part only the OS can answer: a host window is made, the
+    /// panel's window is adopted by it, and closing the host gives the window
+    /// back - because `DestroyWindow` destroys children, and a floating panel
+    /// that takes a plugin's dialog down with it is a crash the plugin author
+    /// cannot debug.
+    ///
+    /// `STATIC` is a system window class, so the fixture registers nothing of its
+    /// own: it stands in for the plugin's dialog window, a window this program
+    /// does not draw and does not own.
+    #[cfg(windows)]
+    #[test]
+    fn a_float_window_adopts_the_panel_and_gives_it_back() {
+        use winapi::shared::windef::HWND;
+        use winapi::um::winuser::{
+            CreateWindowExW, DestroyWindow, GetParent, GetWindowTextW, SendMessageW, WM_CLOSE,
+            WS_OVERLAPPED,
+        };
+
+        // Off-screen and unstyled: the test asks about parenthood, not pixels.
+        fn mk(class: &str, title: &str, parent: isize) -> isize {
+            let cls: Vec<u16> = class.encode_utf16().chain(std::iter::once(0)).collect();
+            let nam: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                let h = CreateWindowExW(
+                    0,
+                    cls.as_ptr(),
+                    nam.as_ptr(),
+                    WS_OVERLAPPED,
+                    -32000,
+                    -32000,
+                    400,
+                    300,
+                    parent as HWND,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+                assert!(!h.is_null(), "the OS refused to make a {class} window");
+                h as isize
+            }
+        }
+
+        let owner = mk("STATIC", "TestEditor", 0);
+        let plugin = mk("STATIC", "PluginPanel", owner);
+
+        let mut d = Docking::default();
+        d.panels.push(DockPanel {
+            name: "Test Panel".into(),
+            module: "test_plugin.dll".into(),
+            dlg_id: 1,
+            hwnd: plugin,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 0,
+            float_host: 0,
+        });
+
+        assert_eq!(
+            d.side_of_panel(&d.panels[0]),
+            Side::Left,
+            "the panel starts docked"
+        );
+        assert!(
+            d.float_panel(plugin, owner),
+            "a real window and a real owner: the float must be granted"
+        );
+        let host = d.host_of(plugin);
+        assert_ne!(host, 0, "the panel now has a host window");
+        assert_eq!(
+            unsafe { GetParent(plugin as HWND) } as isize,
+            host,
+            "the plugin's window was adopted by the host"
+        );
+        assert_eq!(
+            d.side_of_panel(&d.panels[0]),
+            Side::Float,
+            "and the state says so"
+        );
+
+        // The caption names the panel: with several plugins, an untitled
+        // floating window is a puzzle.
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetWindowTextW(host as HWND, buf.as_mut_ptr(), buf.len() as i32) };
+        let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        assert_eq!(title, "Test Panel", "the float is titled by its panel");
+
+        // The close button. WM_CLOSE is what the `X` sends, and the procedure
+        // has to move the plugin out before destroying the host.
+        unsafe { SendMessageW(host as HWND, WM_CLOSE, 0, 0) };
+        assert_eq!(
+            unsafe { GetParent(plugin as HWND) } as isize,
+            owner,
+            "closing the float returned the panel to the editor, so DestroyWindow did              not take the plugin's window with it"
+        );
+        assert_eq!(
+            Docking::take_closed(),
+            vec![plugin],
+            "the close was reported, so the app repairs the panel on the next frame"
+        );
+        assert!(
+            d.note_closed(plugin, owner),
+            "and the state knows the window"
+        );
+        assert_eq!(d.host_of(plugin), 0, "the panel is docked again");
+        assert_eq!(
+            d.side_of_panel(&d.panels[0]),
+            Side::Left,
+            "back on the edge its plugin asked for"
+        );
+
+        unsafe {
+            DestroyWindow(plugin as HWND);
+            DestroyWindow(owner as HWND);
+        }
+    }
+
+    /// The same path when the person chooses Dock back rather than closing the
+    /// float: the host is destroyed by the call, and the panel is reparented by
+    /// the call, not by the window procedure.
+    #[cfg(windows)]
+    #[test]
+    fn docking_back_leaves_no_host_window_behind() {
+        use winapi::shared::windef::HWND;
+        use winapi::um::winuser::{CreateWindowExW, DestroyWindow, GetParent, WS_OVERLAPPED};
+
+        fn mk(class: &str, title: &str, parent: isize) -> isize {
+            let cls: Vec<u16> = class.encode_utf16().chain(std::iter::once(0)).collect();
+            let nam: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                CreateWindowExW(
+                    0,
+                    cls.as_ptr(),
+                    nam.as_ptr(),
+                    WS_OVERLAPPED,
+                    -32000,
+                    -32000,
+                    400,
+                    300,
+                    parent as HWND,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                ) as isize
+            }
+        }
+
+        let owner = mk("STATIC", "TestEditor2", 0);
+        let plugin = mk("STATIC", "PluginPanel2", owner);
+        let mut d = Docking::default();
+        d.panels.push(DockPanel {
+            name: "Second".into(),
+            module: "b.dll".into(),
+            dlg_id: 2,
+            hwnd: plugin,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: 1,
+            float_host: 0,
+        });
+        assert!(d.float_panel(plugin, owner), "the float is granted");
+        let host = d.host_of(plugin);
+        assert_ne!(host, 0, "a host window exists");
+        assert!(d.dock_back(plugin, owner), "Dock back is honoured");
+        assert_eq!(d.host_of(plugin), 0, "the panel has no host any more");
+        assert_eq!(
+            unsafe { GetParent(plugin as HWND) } as isize,
+            owner,
+            "the plugin's window is the editor's child again"
+        );
+        assert_eq!(
+            d.side_of_panel(&d.panels[0]),
+            Side::Right,
+            "the edge its plugin asked for, not the float"
+        );
+        assert!(
+            Docking::take_closed().is_empty(),
+            "docking back is not a close, so nothing is queued"
+        );
+        unsafe {
+            DestroyWindow(plugin as HWND);
+            DestroyWindow(owner as HWND);
+        }
+    }
+
     #[test]
     fn a_panel_starts_docked() {
         let mut d = Docking::default();
