@@ -184,7 +184,19 @@ jobs:
           if (-not $app.FileDescription) {
             throw "macpad.exe has no FileDescription, so its resources are not the generated ones"
           }
-          "versions: Setup $($ver.FileVersion), macpad.exe $($app.FileVersion), release $env:MACPAD_VERSION"
+          # The conventional wizard is held to the same rule. makensis writes no
+          # VERSIONINFO unless the script asks, so its Properties sheet was blank
+          # on a published release; the app inside it reported a version.
+          $nsisExe = Get-ChildItem dist/MacPad-*-win64-Setup.exe |
+                      Where-Object { $_.Name -ne "MacPad-Setup.exe" } |
+                      Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $nsisExe) { throw "no NSIS Setup in dist/ to check the version of" }
+          $nver = (Get-Item $nsisExe.FullName).VersionInfo
+          if ($nver.FileVersion -notlike "$env:MACPAD_VERSION*") {
+            throw "the NSIS installer reports FileVersion '$($nver.FileVersion)'; the release is $env:MACPAD_VERSION"
+          }
+
+          "versions: Setup $($ver.FileVersion), NSIS $($nver.FileVersion), macpad.exe $($app.FileVersion), release $env:MACPAD_VERSION"
       - name: The test fixtures stay out of the shipped files
         shell: pwsh
         run: |

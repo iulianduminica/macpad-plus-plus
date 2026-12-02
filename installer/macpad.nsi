@@ -48,6 +48,23 @@
 
 Name "${APP_NAME} ${MACPAD_VERSION}"
 OutFile "${MACPAD_OUT}\MacPad-${MACPAD_VERSION}-win64-Setup.exe"
+
+; The file's version resource. makensis puts no VERSIONINFO in its output by
+; default, so Properties on this installer showed a blank version - including on
+; the published 0.1.7 build, checked by downloading the asset and reading it
+; back. The numbers come from MACPAD_VERSION, the same value the release is
+; packaged with, so nothing is typed here that can fall behind.
+;
+; VIProductVersion wants the four-part form; the three-part version the project
+; uses gets its fourth part appended, which is what Windows expects to see.
+VIProductVersion "${MACPAD_VERSION}.0"
+VIAddVersionKey /LANG=1033 "ProductName" "${APP_NAME}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${MACPAD_VERSION}"
+VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} installer"
+VIAddVersionKey /LANG=1033 "FileVersion" "${MACPAD_VERSION}"
+VIAddVersionKey /LANG=1033 "CompanyName" "Iulian Duminica"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (C) 2026 Iulian Duminica. Released under the GNU GPL v3."
+VIAddVersionKey /LANG=1033 "OriginalFilename" "MacPad-${MACPAD_VERSION}-win64-Setup.exe"
 InstallDir "${INST_DIR_DEFAULT}"
 InstallDirRegKey ${REG_ROOT} "${UNINST_KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
