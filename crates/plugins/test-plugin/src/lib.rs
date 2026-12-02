@@ -22,6 +22,11 @@ use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
 use macpad_plugins::abi::{FuncItem, NbFuncItem, NppData, set_array_str};
 
+/// The fixture's docking panel, Windows only: a real window, registered with
+/// the host the way a plugin's `run_dlgCmd` does it.
+#[cfg(windows)]
+mod panel;
+
 /// Bit 0: `setInfoCallback` ran. Bit 1: `getInfoCallback` ran.
 static STATE: AtomicI32 = AtomicI32::new(0);
 static NPP_HANDLE: AtomicUsize = AtomicUsize::new(0);
@@ -30,6 +35,12 @@ static INVOCATIONS: AtomicI32 = AtomicI32::new(0);
 
 extern "C" fn hello() {
     INVOCATIONS.fetch_add(1, Ordering::SeqCst);
+    // The command that opens the panel. A plugin does this from its own command
+    // function, on the host's thread, so the fixture does too: that is the path
+    // the docking code is reached by, and a panel created anywhere else proves
+    // something the feature does not do.
+    #[cfg(windows)]
+    panel::register(NPP_HANDLE.load(Ordering::SeqCst));
 }
 
 extern "C" fn also_hello() {
@@ -126,4 +137,13 @@ pub extern "C" fn macpad_test_plugin_sci_handle() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn macpad_test_plugin_invocations() -> c_int {
     INVOCATIONS.load(Ordering::SeqCst)
+}
+
+/// The panel's window: 0 before the command runs, the `HWND` after. The test
+/// checks the registration by reading the message the plugin sent, and this is
+/// the handle it expects to find inside the struct.
+#[cfg(windows)]
+#[unsafe(no_mangle)]
+pub extern "C" fn macpad_test_plugin_panel_hwnd() -> usize {
+    panel::hwnd()
 }
