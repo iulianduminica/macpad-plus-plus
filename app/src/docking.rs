@@ -174,6 +174,11 @@ pub struct Docking {
     /// The rectangles of the occupied edges, in screen coordinates, refreshed
     /// every frame from the egui layout.
     regions: Vec<(Side, Region)>,
+
+    /// The editor's window, remembered from the first adoption. A top-level panel
+    /// is placed in screen coordinates, so the strip's client rect has to be
+    /// converted every frame, not only at registration.
+    owner: isize,
 }
 
 impl Docking {
@@ -260,7 +265,7 @@ impl Docking {
             })
             .collect();
         for (hwnd, rect, cont) in plan {
-            win32::place(hwnd, Some(rect), cont);
+            win32::place(hwnd, Some(rect), cont, self.owner);
         }
     }
 
@@ -425,6 +430,11 @@ impl Docking {
         parent: Option<*mut std::ffi::c_void>,
     ) -> Option<usize> {
         let hwnd = r.client;
+        // Remember who owns the panel: the layout pass places it every frame, and
+        // a top-level is placed in screen coordinates.
+        if let Some(p) = parent {
+            self.owner = p as isize;
+        }
         if r.name.is_empty() {
             // A panel with no name cannot be shown in a tab or found by
             // NPPM_DMMVIEWOTHERTAB. Refusing the registration is the honest
@@ -448,7 +458,7 @@ impl Docking {
             apply_style(hwnd, parent);
             let cont = self.panels[at].default_cont;
             let rect = self.rect_for_hwnd(hwnd);
-            place(hwnd, rect, cont);
+            place(hwnd, rect, cont, self.owner);
             show(hwnd, true);
             return Some(at);
         }
@@ -467,7 +477,7 @@ impl Docking {
         apply_style(hwnd, parent);
         let cont = panel.default_cont;
         let rect = self.rect_for_hwnd(hwnd);
-        place(hwnd, rect, cont);
+        place(hwnd, rect, cont, self.owner);
         show(hwnd, true);
         self.panels.push(panel);
         Some(self.panels.len() - 1)
@@ -490,7 +500,7 @@ impl Docking {
             .map(|p| p.default_cont)
             .unwrap_or(1);
         let rect = self.rect_for_hwnd(hwnd);
-        place(hwnd, rect, cont)
+        place(hwnd, rect, cont, self.owner)
     }
 
     /// The panel with this name, as `NPPM_DMMVIEWOTHERTAB` asks for it.
@@ -507,7 +517,7 @@ impl Docking {
                 self.panels[i].visible = true;
                 show(hwnd, true);
                 let rect = self.rect_for_hwnd(hwnd);
-                place(hwnd, rect, cont);
+                place(hwnd, rect, cont, self.owner);
                 true
             }
             None => false,
@@ -544,7 +554,7 @@ impl Docking {
             .map(|p| (p.hwnd, self.rect_for_hwnd(p.hwnd), p.default_cont))
             .collect();
         for (hwnd, rect, cont) in todo {
-            place(hwnd, rect, cont);
+            place(hwnd, rect, cont, self.owner);
         }
     }
 
@@ -725,13 +735,18 @@ mod float_host {
                     0
                 }
                 WM_CLOSE => {
-                    // Out of the firing line first: DestroyWindow takes its
-                    // children with it, and this window is not the plugin's owner
-                    // in the sense that matters.
+                    // Out of the firing line: DestroyWindow takes its children with
+                    // it, and this window is not the plugin's owner in the sense
+                    // that matters. Handing it back through `apply_style` is the
+                    // whole story - detach from the host, drop the child style the
+                    // host gave it, become a frameless window owned by the editor.
+                    // Handed back as a child of the editor it would sit under the
+                    // GPU surface: handed back invisible.
                     if !site.is_null() {
                         let plugin = (*site).plugin;
                         let owner = (*site).owner;
-                        SetParent(plugin as HWND, owner as HWND);
+                        SetParent(plugin as HWND, std::ptr::null_mut());
+                        super::win32::apply_style(plugin, Some(owner as *mut std::ffi::c_void));
                         if let Ok(mut q) = CLOSED.lock() {
                             q.push(plugin);
                         }
@@ -876,64 +891,137 @@ mod win32 {
     use std::ffi::c_void;
     use winapi::shared::windef::HWND;
     use winapi::um::winuser::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, MoveWindow, RDW_INVALIDATE,
-        RDW_UPDATENOW, RedrawWindow, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetParent, SetWindowLongW, SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD,
-        WS_DLGFRAME, WS_EX_CLIENTEDGE, WS_POPUP, WS_THICKFRAME,
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, RDW_INVALIDATE, RDW_UPDATENOW,
+        RedrawWindow, SW_HIDE, SW_SHOWNA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongW, SetWindowPos,
+        ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_APPWINDOW,
+        WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME,
     };
+    // The owner slot is spelled per pointer width, and SetWindowLongPtrW does not
+    // exist on 32-bit at all - the split `user_data` and `set_user_data` use.
+    #[cfg(target_pointer_width = "32")]
+    use winapi::um::winuser::GWL_HWNDPARENT;
+    #[cfg(target_pointer_width = "64")]
+    use winapi::um::winuser::{GWLP_HWNDPARENT, SetWindowLongPtrW};
 
     fn h(hwnd: isize) -> HWND {
         hwnd as HWND
     }
 
-    /// Strip the frame a docked panel must not draw, and mark it a child.
-    /// Notepad++ does the same: a docked window that keeps its own caption
-    /// draws a title bar inside the tab's client area.
+    /// Strip the frame a docked panel must not draw, and make it a window
+    /// **owned** by the editor.
+    ///
+    /// Notepad++ makes a docked panel its window's child, and can, because
+    /// Notepad++ draws with GDI. MacPad++ renders through a GPU surface onto its
+    /// own window, and a native child sits under that surface: positioned
+    /// correctly, reported visible by every inspector, painted over - a panel that
+    /// is there and cannot be seen. A frameless window owned by the editor stays a
+    /// top-level, and top-levels composite above the surface. That is why the float
+    /// host shows, and why a tooltip shows. Ownership buys the rest: Windows hides
+    /// owned windows while the owner is minimized, and destroying the owner takes
+    /// the panel with it, so the pane cannot outlive the window it belongs to.
+    ///
+    /// `WS_CHILD` is cleared, not set: the two styles conflict, and the child style
+    /// is exactly what the float host leaves behind when it hands the plugin back.
     pub fn apply_style(hwnd: isize, parent: Option<*mut c_void>) {
         unsafe {
-            let Some(parent) = parent else { return };
+            let Some(owner) = parent else { return };
             // The style constants are u32 and GetWindowLongW returns i32, so
             // the mask arithmetic is done in u32 and cast once, at the ends.
             // Doing it in i32 makes `!` flip the sign bit and the mask clears
             // every style the window has, including WS_VISIBLE.
             let style = GetWindowLongW(h(hwnd), GWL_STYLE) as u32;
             let clean = (style
-                & !(WS_CAPTION | WS_BORDER | WS_THICKFRAME | WS_DLGFRAME | WS_POPUP))
-                | WS_CHILD;
+                & !(WS_CAPTION | WS_BORDER | WS_THICKFRAME | WS_DLGFRAME | WS_CHILD))
+                | WS_POPUP;
             SetWindowLongW(h(hwnd), GWL_STYLE, clean as i32);
             let ex = GetWindowLongW(h(hwnd), GWL_EXSTYLE) as u32;
-            SetWindowLongW(h(hwnd), GWL_EXSTYLE, (ex & !WS_EX_CLIENTEDGE) as i32);
-            SetParent(h(hwnd), h(parent as isize));
+            // A tool window: not in the taskbar, not in Alt+Tab. The plugin asked
+            // to be a pane in someone else's window, not an application.
+            SetWindowLongW(
+                h(hwnd),
+                GWL_EXSTYLE,
+                ((ex & !(WS_EX_CLIENTEDGE | WS_EX_APPWINDOW)) | WS_EX_TOOLWINDOW) as i32,
+            );
+            set_owner(h(hwnd), owner as isize);
+            // A style change is not applied until the frame is recalculated:
+            // Windows keeps the old non-client geometry until `SetWindowPos` is
+            // called with `SWP_FRAMECHANGED`. Skip that and a window turned from a
+            // child into a frameless popup stays **invisible** - reported visible
+            // by the OS, positioned exactly right by the layout pass, painting
+            // nothing. That is what the docked pane did on screen, and it is the
+            // reason this line carries a comment.
+            SetWindowPos(
+                h(hwnd),
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
         }
     }
 
-    pub fn place(hwnd: isize, rect: Option<(i32, i32, i32, i32)>, cont: i32) -> bool {
+    /// Set the window that owns this one. 32-bit and 64-bit Windows spell the slot
+    /// differently and the 32-bit one is 32 bits wide - the same split as
+    /// `user_data` and `set_user_data`, and the same build failure if it is missed.
+    #[cfg(target_pointer_width = "64")]
+    pub fn set_owner(hwnd: HWND, owner: isize) {
         unsafe {
-            // The region arrives in the parent's client coordinates, in physical
-            // pixels - the app scales egui's points before handing it over. There
-            // is no column window in an egui app: the strip reserves space in the
-            // UI and the adopted window is laid on top of that space as a child of
-            // the top-level. So x and y are the column's offset, not 0. Passing
-            // 0,0 is what put a docked panel over the toolbar.
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner);
+        }
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    pub fn set_owner(hwnd: HWND, owner: isize) {
+        unsafe {
+            SetWindowLongW(hwnd, GWL_HWNDPARENT, owner as i32);
+        }
+    }
+
+    /// Put the panel over the rectangle its edge reserves.
+    ///
+    /// `rect` is in **screen** coordinates, in physical pixels. The panel is a
+    /// window the editor owns, and a top-level is positioned on the screen; the
+    /// app converts egui's points into those pixels, about the window's corner,
+    /// because egui's `screen_rect` is anchored at the window's position and not
+    /// at its client origin. Measured: treating the rect as client-relative lands
+    /// the panel a frame and a title bar off, and further off as the window moves.
+    ///
+    /// `owner` is the editor's window, carried for the callers that all know it;
+    /// a screen-space move needs no conversion, so it is not read here.
+    pub fn place(
+        hwnd: isize,
+        rect: Option<(i32, i32, i32, i32)>,
+        cont: i32,
+        _owner: isize,
+    ) -> bool {
+        unsafe {
             let (x, y, w, hh) = match rect {
                 Some((l, t, r, b)) => (l, t, (r - l).max(80), (b - t).max(60)),
                 None => (0, 0, 320, 240),
             };
             let _ = cont;
-            MoveWindow(h(hwnd), x, y, w, hh, 1) != 0
+            SetWindowPos(
+                h(hwnd),
+                HWND_TOP,
+                x,
+                y,
+                w,
+                hh,
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            ) != 0
         }
     }
 
     pub fn show(hwnd: isize, on: bool) -> bool {
         unsafe {
-            ShowWindow(h(hwnd), if on { SW_SHOW } else { SW_HIDE });
             if on {
-                // Raise it. eframe renders through a GPU surface onto the parent
-                // window, so a native child below that surface in the z-order is
-                // positioned correctly, reported visible by every window
-                // inspector, and painted over - a panel that is there and cannot
-                // be seen. Showing a panel is the moment that has to put it above
-                // the surface, and a click on a tab means exactly that.
+                // Show, without activating. The layout pass runs every frame, and a
+                // panel that takes the focus every time it is laid out is a panel
+                // that steals the caret from the text.
+                ShowWindow(h(hwnd), SW_SHOWNA);
                 SetWindowPos(
                     h(hwnd),
                     HWND_TOP,
@@ -943,23 +1031,24 @@ mod win32 {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                 );
-            }
-            if on {
                 RedrawWindow(
                     h(hwnd),
                     std::ptr::null(),
                     std::ptr::null_mut(),
                     RDW_INVALIDATE | RDW_UPDATENOW,
                 );
+            } else {
+                ShowWindow(h(hwnd), SW_HIDE);
             }
             true
         }
     }
 
-    /// Hand the window back to the desktop.
+    /// Hand the window back to the desktop: no parent, no owner.
     pub fn reparent_out(hwnd: isize) {
         unsafe {
             SetParent(h(hwnd), std::ptr::null_mut());
+            set_owner(h(hwnd), 0);
         }
     }
 }
@@ -969,7 +1058,12 @@ mod win32 {
     use std::ffi::c_void;
 
     pub fn apply_style(_hwnd: isize, _parent: Option<*mut c_void>) {}
-    pub fn place(_hwnd: isize, _rect: Option<(i32, i32, i32, i32)>, _cont: i32) -> bool {
+    pub fn place(
+        _hwnd: isize,
+        _rect: Option<(i32, i32, i32, i32)>,
+        _cont: i32,
+        _owner: isize,
+    ) -> bool {
         false
     }
     pub fn show(_hwnd: isize, _on: bool) -> bool {

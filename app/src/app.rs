@@ -9680,9 +9680,20 @@ impl MacPadApp {
             }
             // The rectangles of the occupied edges, in screen coordinates, are
             // where the adopted windows go. Read after the panels are laid out.
-            // egui lays out in points; `MoveWindow` works in physical pixels
-            // relative to the parent's client area, so the rect is scaled here.
+            // egui reports points and `MoveWindow` wants physical pixels, and
+            // eframe anchors egui's `screen_rect` at the window's position on the
+            // screen - not at its client origin, which is a frame in from that.
+            // Measured on 0.1.8's builds: a panel placed by treating the rect as
+            // client-relative lands the width of the frame and the title bar too
+            // far right and down, and lands further off as the window moves,
+            // because the rect carries the window's screen position. So: take the
+            // offset from the window's own rect, scale that by the DPI, and add it
+            // back to the window's position in pixels. At 100% that is the rect
+            // unchanged; at 150% it is the rect, scaled about the window's corner.
             let ppp = ctx.pixels_per_point();
+            let win = ctx.screen_rect().min;
+            let to_px =
+                |v: f32, base: f32| -> i32 { (base * ppp) as i32 + ((v - base) * ppp) as i32 };
             // The tabs sit at the top of the strip, and a native window laid over
             // them makes them unclickable - the panel would be raised, moved and
             // floated by its own client area. So the panel starts below the tabs.
@@ -9695,10 +9706,10 @@ impl MacPadApp {
                         regions.push((
                             side,
                             (
-                                (r.min.x * ppp) as i32,
-                                ((r.min.y + tabs.min((r.height() - 8.0).max(0.0))) * ppp) as i32,
-                                (r.max.x * ppp) as i32,
-                                (r.max.y * ppp) as i32,
+                                to_px(r.min.x, win.x),
+                                to_px(r.min.y + tabs.min((r.height() - 8.0).max(0.0)), win.y),
+                                to_px(r.max.x, win.x),
+                                to_px(r.max.y, win.y),
                             ),
                         ));
                     }
