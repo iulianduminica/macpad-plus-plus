@@ -3,6 +3,21 @@
 MacPad++ is GPL-3.0-or-later; see [LICENSE](LICENSE) and the notice in [COPYING.md](COPYING.md). By sending a pull request
 you agree your contribution is under that licence.
 
+## Win32 code has to build for 32-bit too
+
+MacPad++ ships an `i686-pc-windows-msvc` binary, and the docking manager, the
+floating panels and the tray talk to Win32 directly. `winapi` spells the
+pointer-sized calls differently per ABI: `SetWindowLongPtrW` and
+`GetWindowLongPtrW` exist only in the 64-bit interface, where the value is a
+`LONG_PTR`; on x86 the calls are `SetWindowLongW` and `GetWindowLongW`, taking
+an `i32`, and the slot is `GWL_USERDATA` rather than `GWLP_USERDATA`. A call that
+compiles on `x86_64` can be a type error on `i686`, and no amount of 64-bit
+testing reveals it. Where the code touches a pointer-sized window slot, put the
+access behind two thin `#[cfg(target_pointer_width = "...")]` functions - see
+`user_data` and `set_user_data` in `app/src/docking.rs` - so the rest of the
+module reads one way. The lint job runs `cargo check --target
+i686-pc-windows-msvc`, so this is caught in the first minutes of a run.
+
 ## Setting up
 
 Install Rust 1.85 or newer from <https://www.rust-lang.org/tools/install>. On

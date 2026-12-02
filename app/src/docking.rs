@@ -533,12 +533,22 @@ mod float_host {
     use winapi::um::libloaderapi::GetModuleHandleW;
     use winapi::um::winuser::{
         COLOR_WINDOW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
-        GWL_STYLE, GWLP_USERDATA, GetSysColorBrush, GetSystemMetrics, GetWindowLongPtrW,
-        GetWindowLongW, IDC_ARROW, LoadCursorW, MoveWindow, RegisterClassW, SM_CXSCREEN,
-        SM_CYSCREEN, SW_SHOW, SetForegroundWindow, SetParent, SetWindowLongPtrW, SetWindowLongW,
-        ShowWindow, WM_CLOSE, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW,
-        WS_VISIBLE,
+        GWL_STYLE, GetSysColorBrush, GetSystemMetrics, GetWindowLongW, IDC_ARROW, LoadCursorW,
+        MoveWindow, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SetForegroundWindow,
+        SetParent, SetWindowLongW, ShowWindow, WM_CLOSE, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_CHILD,
+        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
+    // The user-data slot of a window is 64 bits on x64 and 32 on x86, and winapi
+    // spells the accessors differently on each: SetWindowLongPtrW belongs to the
+    // 64-bit ABI and takes a LONG_PTR, while x86 has SetWindowLongW with
+    // GWL_USERDATA and an i32. A 32-bit process has 32-bit pointers, so the
+    // pointer fits the slot on both. The 32-bit CI job caught this: the module
+    // compiled for x64, clippy was clean, 900 tests passed, and the i686 target
+    // said "expected i32, found isize".
+    #[cfg(target_pointer_width = "32")]
+    use winapi::um::winuser::GWL_USERDATA;
+    #[cfg(target_pointer_width = "64")]
+    use winapi::um::winuser::{GWLP_USERDATA, GetWindowLongPtrW, SetWindowLongPtrW};
 
     /// Named so a person inspecting a floating panel with a spy tool can see
     /// whose window it is.
@@ -547,6 +557,33 @@ mod float_host {
     struct Site {
         plugin: isize,
         owner: isize,
+    }
+
+    /// Read the pair out of a host window, or null when it has none - the state
+    /// between creation and the line that stores it.
+    #[cfg(target_pointer_width = "64")]
+    unsafe fn user_data(hwnd: HWND) -> *mut Site {
+        unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Site }
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    unsafe fn user_data(hwnd: HWND) -> *mut Site {
+        unsafe { GetWindowLongW(hwnd, GWL_USERDATA) as *mut Site }
+    }
+
+    /// Store the pair. A null pointer clears the slot.
+    #[cfg(target_pointer_width = "64")]
+    unsafe fn set_user_data(hwnd: HWND, site: *mut Site) {
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, site as isize);
+        }
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    unsafe fn set_user_data(hwnd: HWND, site: *mut Site) {
+        unsafe {
+            SetWindowLongW(hwnd, GWL_USERDATA, site as i32);
+        }
     }
 
     static CLASS: Once = Once::new();
@@ -576,7 +613,7 @@ mod float_host {
         lp: LPARAM,
     ) -> winapi::shared::minwindef::LRESULT {
         unsafe {
-            let site = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Site;
+            let site = user_data(hwnd);
             match msg {
                 WM_SIZE => {
                     // The client width and height arrive packed in the low and
@@ -607,7 +644,7 @@ mod float_host {
                 WM_DESTROY => {
                     if !site.is_null() {
                         drop(Box::from_raw(site));
-                        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                        set_user_data(hwnd, std::ptr::null_mut());
                     }
                     DefWindowProcW(hwnd, msg, wp, lp)
                 }
@@ -693,7 +730,7 @@ mod float_host {
                 return 0;
             }
             let site = Box::into_raw(Box::new(Site { plugin, owner }));
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, site as isize);
+            set_user_data(hwnd, site);
             // The plugin stays a child window - only its parent changes - so the
             // style keeps WS_CHILD and its coordinates stay client-relative.
             let cur = GetWindowLongW(plugin as HWND, GWL_STYLE) as u32;

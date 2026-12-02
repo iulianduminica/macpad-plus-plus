@@ -48,6 +48,21 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: The 32-bit target must build
+        shell: pwsh
+        run: |
+          # This program reparents Win32 windows, and winapi spells the
+          # pointer-sized accessors per ABI: SetWindowLongPtrW belongs to x64,
+          # GWLP_USERDATA names a 64-bit slot, and x86 has SetWindowLongW with
+          # GWL_USERDATA and an i32. Nothing in a 64-bit fmt, clippy or test run
+          # sees the difference. The floating-panel window proved it: the module
+          # compiled, clippy was clean, 900 tests passed, and the 32-bit job
+          # failed on "expected `i32`, found `isize`". Checking i686 here reports
+          # that next to the other gates, in the first minutes, instead of 12
+          # minutes later in a job of its own.
+          rustup target add i686-pc-windows-msvc
+          cargo check -p macpad-app --target i686-pc-windows-msvc
+
       - name: Tests
         # The workspace runs with the default parallel harness, which is what a
         # developer sees. macpad-scintilla is run separately and single-threaded:
