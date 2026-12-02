@@ -163,7 +163,16 @@ Section "Uninstall"
   ; for years, in a place they were never told about. So the uninstaller asks.
   ; The path is in the question, because an offer to delete a folder the user
   ; cannot see is not a decision they can make.
-  MessageBox MB_YESNO|MB_ICONQUESTION "Remove the settings folder too? It holds your tabs, sessions, shortcuts and plugins, and every future install reads it.\r\n\r\n$APPDATA\${APP_NAME}" IDNO keep_settings
-    RMDir /r "$APPDATA\${APP_NAME}"
-  keep_settings:
+  ; Ask only in an interactive uninstall. NSIS does not show a MessageBox in silent
+  ; mode: it answers IDOK, which in the code below means "yes, delete" - so a
+  ; silent uninstall, the kind Control Panel's QuietUninstallString and a
+  ; deployment script run, would destroy a person's tabs, sessions and plugins
+  ; with nobody present to agree to it. A silent uninstall leaves the folder, the
+  ; same as every previous version. And a modal dialog is a hung installer on a
+  ; machine with no one to dismiss it, which is how this step timed out on CI.
+  ${IfNot} ${Silent}
+    MessageBox MB_YESNO|MB_ICONQUESTION "Remove the settings folder too? It holds your tabs, sessions, shortcuts and plugins, and every future install reads it.\r\n\r\n$APPDATA\${APP_NAME}" IDNO keep_settings
+      RMDir /r "$APPDATA\${APP_NAME}"
+    keep_settings:
+  ${EndIf}
 SectionEnd
