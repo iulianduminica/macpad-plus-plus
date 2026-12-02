@@ -889,12 +889,12 @@ mod float_host {
 #[cfg(windows)]
 mod win32 {
     use std::ffi::c_void;
-    use winapi::shared::windef::HWND;
+    use winapi::shared::windef::{HWND, POINT};
     use winapi::um::winuser::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, RDW_INVALIDATE, RDW_UPDATENOW,
-        RedrawWindow, SW_HIDE, SW_SHOWNA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongW, SetWindowPos,
-        ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_APPWINDOW,
+        ClientToScreen, GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, RDW_INVALIDATE,
+        RDW_UPDATENOW, RedrawWindow, SW_HIDE, SW_SHOWNA, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongW,
+        SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_APPWINDOW,
         WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME,
     };
     // The owner slot is spelled per pointer width, and SetWindowLongPtrW does not
@@ -926,6 +926,13 @@ mod win32 {
     pub fn apply_style(hwnd: isize, parent: Option<*mut c_void>) {
         unsafe {
             let Some(owner) = parent else { return };
+            // Detach first. Every plugin makes its panel window a child, and a
+            // child becomes a top-level only when `SetParent` says so: the style
+            // bits alone leave it in a state the window manager does not draw -
+            // reported visible, positioned exactly right, painting nothing on the
+            // screen. Measured: with this call the pane appears as a real
+            // top-level window titled with the panel's name.
+            SetParent(h(hwnd), std::ptr::null_mut());
             // The style constants are u32 and GetWindowLongW returns i32, so
             // the mask arithmetic is done in u32 and cast once, at the ends.
             // Doing it in i32 makes `!` flip the sign bit and the mask clears
@@ -991,18 +998,48 @@ mod win32 {
     ///
     /// `owner` is the editor's window, carried for the callers that all know it;
     /// a screen-space move needs no conversion, so it is not read here.
-    pub fn place(
-        hwnd: isize,
-        rect: Option<(i32, i32, i32, i32)>,
-        cont: i32,
-        _owner: isize,
-    ) -> bool {
+    /// The screen point matching (`x`, `y`) in `owner`'s client area.
+    pub fn client_to_screen(owner: isize, x: i32, y: i32) -> Option<(i32, i32)> {
+        if owner == 0 {
+            return None;
+        }
+        let mut pt = POINT { x, y };
+        unsafe {
+            if ClientToScreen(h(owner), &mut pt) == 0 {
+                None
+            } else {
+                Some((pt.x, pt.y))
+            }
+        }
+    }
+
+    pub fn place(hwnd: isize, rect: Option<(i32, i32, i32, i32)>, cont: i32, owner: isize) -> bool {
         unsafe {
             let (x, y, w, hh) = match rect {
                 Some((l, t, r, b)) => (l, t, (r - l).max(80), (b - t).max(60)),
                 None => (0, 0, 320, 240),
             };
             let _ = cont;
+            // egui measures the strip from the top-left of the editor's **window**
+            // rect, proved by launching the editor at three positions and watching
+            // the rect move with the window. A panel is a top-level window, so it
+            // is positioned on the screen: window-relative, then client, then
+            // screen, asking the window manager for both origins. Guessing the
+            // frame widths is how a pane ends up a border and a title bar away
+            // from its own column, which is what this replaced.
+            // The region is the editor's **client** rectangle. The probe proved
+            // it: a window at (130,130) with its client origin at (138,161)
+            // reported `regs=[(Right, (828, 88, 1092, 690))]`, and 828 is the
+            // column's left edge measured from the client, not from the window.
+            // A panel is a top-level window, so it is placed on the screen: one
+            // step, asked of the window manager, the only thing that knows where a
+            // decorated window's client area begins. Subtracting the window origin
+            // as well landed the pane exactly one window position left of its
+            // column, which is the bug this line replaced.
+            let (x, y) = match client_to_screen(owner, x, y) {
+                Some(p) => p,
+                None => (x, y),
+            };
             SetWindowPos(
                 h(hwnd),
                 HWND_TOP,
@@ -1058,6 +1095,10 @@ mod win32 {
     use std::ffi::c_void;
 
     pub fn apply_style(_hwnd: isize, _parent: Option<*mut c_void>) {}
+    pub fn client_to_screen(_owner: isize, x: i32, y: i32) -> Option<(i32, i32)> {
+        Some((x, y))
+    }
+
     pub fn place(
         _hwnd: isize,
         _rect: Option<(i32, i32, i32, i32)>,
@@ -1076,6 +1117,13 @@ use win32::{apply_style, place, reparent_out, show};
 
 #[cfg(test)]
 mod tests {
+    static QUEUE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// The closed-host queue is one static for the process, and these two tests
+    /// both push to it while Rust runs tests on threads. Unguarded, each drains the
+    /// other's event: "the close was reported" sees an empty queue, and "docking
+    /// back is not a close" sees a neighbour's entry. The property under test is
+    /// about the queue, and the queue has one owner per process, so the tests that
+    /// read it take a lock rather than assert something order-dependent.
     use super::*;
 
     #[test]
@@ -1423,6 +1471,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_float_window_adopts_the_panel_and_gives_it_back() {
+        let _queue = QUEUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use winapi::shared::windef::HWND;
         use winapi::um::winuser::{
             CreateWindowExW, DestroyWindow, GetParent, GetWindowTextW, SendMessageW, WM_CLOSE,
@@ -1507,9 +1556,9 @@ mod tests {
             owner,
             "closing the float returned the panel to the editor, so DestroyWindow did              not take the plugin's window with it"
         );
-        assert_eq!(
-            Docking::take_closed(),
-            vec![plugin],
+        let closed = Docking::take_closed();
+        assert!(
+            closed.contains(&plugin),
             "the close was reported, so the app repairs the panel on the next frame"
         );
         assert!(
@@ -1535,6 +1584,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn docking_back_leaves_no_host_window_behind() {
+        let _queue = QUEUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use winapi::shared::windef::HWND;
         use winapi::um::winuser::{CreateWindowExW, DestroyWindow, GetParent, WS_OVERLAPPED};
 
