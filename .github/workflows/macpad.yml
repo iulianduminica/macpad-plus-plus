@@ -11,7 +11,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  MACPAD_VERSION: 0.1.6
+  MACPAD_VERSION: 0.1.7
 
 jobs:
   test:
@@ -159,6 +159,32 @@ jobs:
           if (-not $ico) { throw "Setup carries no icon resource" }
           $ver = (Get-Item $exe).VersionInfo
           "Setup: $((Get-Item $exe).Length) B, elevation=$level, icon=$($ico.Width)x$($ico.Height), desc=$($ver.FileDescription)"
+          # The version has to be the release's, in the file's own resources.
+          #
+          # Setup's version used to be typed into setup.rc by hand, where a
+          # 0.1.3.0 sat through releases 0.1.4, 0.1.5 and 0.1.6: every user who
+          # opened Properties on the recommended download read a version the
+          # project had left behind. This step read that number out of the built
+          # exe on every one of those builds and printed it, and compared it to
+          # nothing. Printing a number is not a check.
+          #
+          # macpad.exe is held to the same rule, and it is a newer one: the app
+          # carried no version resource at all, and the first fix produced an
+          # RT_VERSION under the name "VS_VERSION_INFO" - rc.exe accepts the bare
+          # word, VerQueryValue needs the integer 1 - so the version read blank
+          # from a binary that had a version resource in it. Enumerating the
+          # resource table is what showed that; asking for the version did not.
+          if ($ver.FileVersion -notlike "$env:MACPAD_VERSION*") {
+            throw "Setup reports FileVersion '$($ver.FileVersion)'; the release is $env:MACPAD_VERSION"
+          }
+          $app = (Get-Item "target\release\macpad.exe").VersionInfo
+          if ($app.FileVersion -notlike "$env:MACPAD_VERSION*") {
+            throw "macpad.exe reports FileVersion '$($app.FileVersion)'; the release is $env:MACPAD_VERSION"
+          }
+          if (-not $app.FileDescription) {
+            throw "macpad.exe has no FileDescription, so its resources are not the generated ones"
+          }
+          "versions: Setup $($ver.FileVersion), macpad.exe $($app.FileVersion), release $env:MACPAD_VERSION"
       - name: The test fixtures stay out of the shipped files
         shell: pwsh
         run: |

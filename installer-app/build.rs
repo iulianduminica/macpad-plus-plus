@@ -164,6 +164,27 @@ fn compile_resources(manifest_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
         return None;
     }
     let res = out_dir.join("setup.res");
+    // Fill the template in. rc.exe's VERSIONINFO wants integer literals, so
+    // doing it with /D macros is unreliable, and the icon path has to be
+    // absolute now that the file being compiled lives in the build directory.
+    let generated = out_dir.join("setup.generated.rc");
+    let template = std::fs::read_to_string(&rc_script).ok()?;
+    let icon = manifest_dir
+        .join("..")
+        .join("app")
+        .join("images")
+        .join("macpad.ico");
+    let icon = icon.canonicalize().unwrap_or(icon).display().to_string();
+    // rc reads a string literal, so each backslash has to be escaped.
+    let icon = icon.replace('\\', "\\\\");
+    let (vernum, verstr) = version_pieces();
+    let filled = template
+        .replace("@ICON@", &icon)
+        .replace("@VERNUM@", &vernum)
+        .replace("@VERSTR@", &verstr);
+    if std::fs::write(&generated, filled).is_err() {
+        return None;
+    }
     // rc.exe needs the SDK's include directories. setup.rc includes winver.h
     // for the version block, and without the path rc fails with
     // "fatal error RC1015: cannot open include file 'winver.h'".
@@ -176,7 +197,7 @@ fn compile_resources(manifest_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
         args.push("/I".to_owned());
         args.push(inc.display().to_string());
     }
-    args.push(rc_script.display().to_string());
+    args.push(generated.display().to_string());
     let status = Command::new(&rc).args(&args).status().ok()?;
     if !status.success() || !res.is_file() {
         println!(
@@ -186,6 +207,24 @@ fn compile_resources(manifest_dir: &Path, out_dir: &Path) -> Option<PathBuf> {
         return None;
     }
     Some(res)
+}
+
+/// The version this build embeds in its file resources: the four numbers
+/// VERSIONINFO wants, and the string Properties shows.
+///
+/// Derived from the package version on purpose. The numbers used to be typed
+/// into `setup.rc`, where a hand-written `0.1.3.0` sat through three releases
+/// while the crate said 0.1.6. The drift is invisible in a build log that
+/// prints the number and compares it to nothing.
+fn version_pieces() -> (String, String) {
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".to_owned());
+    let mut parts: Vec<&str> = version.split('.').collect();
+    while parts.len() < 3 {
+        parts.push("0");
+    }
+    // VERSIONINFO takes major, minor, build, private; the crate carries three
+    // numbers, so the fourth is 0.
+    (format!("{},{},{},0", parts[0], parts[1], parts[2]), version)
 }
 
 /// The include directories rc.exe needs, derived from where it was found.

@@ -4,15 +4,29 @@
 // and Add/Remove Programs all show the generic application tile, because the
 // exe contains no icon resource at all. The .ico is the app's own: 16, 24, 32,
 // 48, 64, 128 and 256 as PNG payloads, so it stays sharp at every size.
-1 ICON "..\\app\\images\\macpad.ico"
+// The icon path, the version numbers and the version string below are filled
+// in by build.rs, from the crate version and this file's own location: rc's
+// VERSIONINFO statement wants integer literals, so macros there are
+// unreliable, and the icon path has to be absolute once this file is expanded
+// into the build directory.
+1 ICON "@ICON@"
 
 // The version info. This is what the file's Properties sheet shows, and what
 // Windows Search and the installer databases read.
+//
+// The numbers are not typed here. They lived in this file as a hand-written
+// 0.1.3.0 and stayed there through releases 0.1.4, 0.1.5 and 0.1.6, so the file
+// every user downloads reported a version the project had moved past - in
+// Properties, in Windows Search and in the installer databases. CI read the
+// number out of the built exe and printed it in the log on every build, and
+// compared it to nothing. build.rs substitutes @VERNUM@ and @VERSTR@ from
+// CARGO_PKG_VERSION, and a CI step refuses a shipped Setup whose version is not
+// the version of the release.
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,0,0
- PRODUCTVERSION 0,1,0,0
+ FILEVERSION @VERNUM@
+ PRODUCTVERSION @VERNUM@
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -25,12 +39,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Iulian Duminica\0"
             VALUE "FileDescription",  "MacPad++ Setup\0"
-            VALUE "FileVersion",      "0.1.3.0\0"
+            VALUE "FileVersion",      "@VERSTR@\0"
             VALUE "InternalName",     "MacPad-Setup\0"
             VALUE "LegalCopyright",   "Copyright (C) 2026 Iulian Duminica. Released under the GNU GPL v3.\0"
             VALUE "OriginalFilename", "MacPad-Setup.exe\0"
             VALUE "ProductName",      "MacPad++\0"
-            VALUE "ProductVersion",   "0.1.3.0\0"
+            VALUE "ProductVersion",   "@VERSTR@\0"
         END
     END
     BLOCK "VarFileInfo"
