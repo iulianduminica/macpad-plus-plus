@@ -43,6 +43,12 @@ macpad-updater = { path = "../crates/updater" }
 # The pure parts of the module are tested offline, so nothing in the suite
 # reaches the network.
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
+# ureq's `native-tls` feature is only an adapter: with rustls compiled out, the
+# agent has no connector at all and every HTTPS request fails with "no TLS backend
+# is configured" (measured: the update check in 0.2.0 fails exactly this way). The
+# app therefore builds the connector itself and hands it over - schannel on
+# Windows, and no second TLS stack in the binary.
+native-tls = "0.2"
 rfd = "0.17.2"
 serde = "1.0.229"
 serde_json = "1.0.154"

@@ -2225,6 +2225,7 @@ dependencies = [
  "macpad-search",
  "macpad-syntax",
  "macpad-updater",
+ "native-tls",
  "raw-window-handle",
  "regex",
  "rfd",

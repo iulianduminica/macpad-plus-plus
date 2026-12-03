@@ -131,10 +131,17 @@ pub fn parse_release(body: &str) -> Result<Release, String> {
 pub fn proxy_for(setting: &str) -> Option<String> {
     let s = setting.trim();
     if s.is_empty() {
-        None
-    } else {
-        Some(s.to_string())
+        return None;
     }
+    // The settings field is free text, and the sentence that means "no proxy" is
+    // not an address: a value with a space in it produced a DNS lookup for a host
+    // called `use`, and the update check died with an error no person could act
+    // on. A space is not legal in a proxy address, so the sentence is read as the
+    // intention it is.
+    if s.contains(' ') {
+        return None;
+    }
+    Some(s.to_string())
 }
 
 /// Fetch the files of a verified manifest into a staging folder, and build the
@@ -155,7 +162,7 @@ pub fn stage_all(
     let dir =
         macpad_updater::staging_dir(&std::env::temp_dir(), &manifest.version, std::process::id());
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let agent = agent_for(proxy);
+    let agent = agent_for(proxy, std::time::Duration::from_secs(120))?;
     for a in &manifest.assets {
         let path = dir.join(&a.name);
         let bytes = agent
@@ -202,18 +209,28 @@ pub fn stage_all(
     Ok((dir, plan))
 }
 
-/// The HTTP agent for the updater: short connect, generous read (a 9 MB download
-/// on a slow link), and the person's proxy setting honoured.
-fn agent_for(proxy: &str) -> ureq::Agent {
+/// The HTTP agent for the updater, with the connect and read timeouts the two
+/// callers want: the version check answers in milliseconds or not at all, a
+/// 9 MB download needs minutes.
+///
+/// The TLS connector is passed explicitly. ureq's `native-tls` feature is an
+/// adapter, not a default: with rustls compiled out, an agent built without a
+/// connector fails every HTTPS request with "cannot make HTTPS request because no
+/// TLS backend is configured". That is what the shipped update check did, and the
+/// live test in this file is what found it.
+fn agent_for(proxy: &str, read: std::time::Duration) -> Result<ureq::Agent, String> {
+    let tls = native_tls::TlsConnector::builder()
+        .build()
+        .map_err(|e| format!("the system's TLS could not be started: {e}"))?;
     let mut agent = ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(5))
-        .timeout_read(std::time::Duration::from_secs(120));
+        .timeout_read(read)
+        .tls_connector(std::sync::Arc::new(tls));
     if let Some(p) = proxy_for(proxy) {
-        if let Ok(p) = ureq::Proxy::new(&p) {
-            agent = agent.proxy(p);
-        }
+        let p = ureq::Proxy::new(&p).map_err(|e| format!("bad proxy: {e}"))?;
+        agent = agent.proxy(p);
     }
-    agent.build()
+    Ok(agent.build())
 }
 
 /// A byte count in the words a person reads: 8.9 MB, not 8913920.
@@ -238,14 +255,7 @@ pub fn human_size(bytes: u64) -> String {
 pub fn fetch(current: &str, proxy: &str) -> Result<Outcome, String> {
     const URL: &str =
         "https://api.github.com/repos/iulianduminica/macpad-plus-plus/releases/latest";
-    let mut agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(5))
-        .timeout_read(std::time::Duration::from_secs(10));
-    if let Some(p) = proxy_for(proxy) {
-        let p = ureq::Proxy::new(&p).map_err(|e| format!("bad proxy: {e}"))?;
-        agent = agent.proxy(p);
-    }
-    let agent = agent.build();
+    let agent = agent_for(proxy, std::time::Duration::from_secs(10))?;
     let body = agent
         .get(URL)
         .set("User-Agent", "macpad-plus-plus")
@@ -512,6 +522,67 @@ mod tests {
             macpad_updater::PlanError::HashMismatch("macpad.exe".into())
         );
         let _ = std::fs::remove_dir_all(&staged);
+    }
+
+    /// The live endpoint, by hand: `cargo test -p macpad-app --bin macpad
+    /// -- --ignored --nocapture the_real_endpoint`. It is `#[ignore]`d because a
+    /// test suite that depends on a release page is a suite that fails when
+    /// somebody publishes, and because GitHub's API limit is shared per IP.
+    ///
+    /// Run on 2026-12-03 against the published 0.2.0 release, which has no
+    /// manifest asset: it printed `Untrusted` with "the newest release publishes
+    /// no signed manifest", which is the intended behaviour for a release whose
+    /// files are not described by a signed list.
+    #[test]
+    #[ignore]
+    fn the_real_endpoint_answers() {
+        // The empty setting is the app's "use the system's".
+        let out = fetch("0.0.1", "");
+        match out {
+            Ok(Outcome::Trusted { manifest, .. }) => {
+                println!(
+                    "TRUSTED {} with {} asset(s)",
+                    manifest.version,
+                    manifest.assets.len()
+                );
+                for a in &manifest.assets {
+                    println!("  {}  {} bytes", a.name, a.size);
+                }
+            }
+            Ok(Outcome::Untrusted { release, why }) => {
+                println!("UNTRUSTED for {}: {why}", release.tag);
+            }
+            Ok(other) => println!("{other:?}"),
+            Err(e) => println!("ERROR: {e}"),
+        }
+    }
+
+    #[test]
+    fn a_proxy_setting_is_an_address_or_it_is_the_system_s() {
+        assert_eq!(proxy_for(""), None, "the empty setting means the system's");
+        assert_eq!(
+            proxy_for("   "),
+            None,
+            "spaces around nothing are still nothing"
+        );
+        assert_eq!(
+            proxy_for("use the system's"),
+            None,
+            "a sentence in a free-text field is the intention, not a host named `use`"
+        );
+        assert_eq!(
+            proxy_for("127.0.0.1:8080").as_deref(),
+            Some("127.0.0.1:8080")
+        );
+        assert_eq!(
+            proxy_for("http://proxy.corp:3128").as_deref(),
+            Some("http://proxy.corp:3128")
+        );
+        assert_eq!(
+            proxy_for(" socks5://10.0.0.1:1080 ").as_deref(),
+            Some("socks5://10.0.0.1:1080"),
+            "trimmed, not rejected"
+        );
     }
 
     #[test]
