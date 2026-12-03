@@ -324,6 +324,48 @@ jobs:
           Start-Sleep -Seconds 2
           if (Test-Path $dir) { throw "the uninstaller left $dir behind" }
           Remove-Item "dist\smoke" -Recurse -Force
+      - name: The release manifest, signed
+        shell: pwsh
+        env:
+          MACPAD_SIGNING_KEY: ${{ secrets.MACPAD_SIGNING_KEY }}
+        run: |
+          # Every field the updater will be told - name, URL, exact size, SHA-256 -
+          # is measured from the bytes this job just built, and the manifest is
+          # then run through the updater's own parser: a manifest the installed
+          # program would refuse fails this job, not a person's machine.
+          cargo run --release -p macpad-updater --bin macpad-manifest -- `
+            --dir dist --version "$env:MACPAD_VERSION" `
+            --base-url "https://github.com/iulianduminica/macpad-plus-plus/releases/download/v$env:MACPAD_VERSION" `
+            --notes-url "https://github.com/iulianduminica/macpad-plus-plus/releases/latest"
+          if ($LASTEXITCODE -ne 0) { throw "macpad-manifest refused the files in dist/" }
+          if ([string]::IsNullOrWhiteSpace($env:MACPAD_SIGNING_KEY)) {
+            # A repository with no signing key secret gets an honest result, not a
+            # green one that lies: the manifest ships unsigned, and every installed
+            # MacPad++ will decline to read it. Say so in the run summary.
+            Write-Warning "MACPAD_SIGNING_KEY is not set: this release ships an UNSIGNED manifest"
+            "manifest: **unsigned** - no signing key in this repository's secrets; the updater will refuse it" |
+              Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+            exit 0
+          }
+          Set-Content -Path signing.key -Value $env:MACPAD_SIGNING_KEY -Encoding ascii
+          cargo run --release -p macpad-updater --bin macpad-sign -- --manifest dist/macpad-manifest.json --key signing.key
+          if ($LASTEXITCODE -ne 0) { throw "macpad-sign failed" }
+          Remove-Item signing.key -Force
+          # The compiled-in key in keys/macpad-minisign.pub has to accept what the
+          # secret produced, or the release is signed by a key nobody trusts.
+          cargo run --release -p macpad-updater --bin macpad-check -- `
+            --manifest dist/macpad-manifest.json --signature dist/macpad-manifest.json.minisign
+          if ($LASTEXITCODE -ne 0) { throw "the manifest this run signed does not verify against keys/macpad-minisign.pub" }
+          "manifest: signed and verified against `keys/macpad-minisign.pub`" |
+            Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macpad-manifest
+          path: dist/macpad-manifest*
+          if-no-files-found: error
+          retention-days: 90
+
       - uses: actions/upload-artifact@v4
         with:
           name: macpad-windows
