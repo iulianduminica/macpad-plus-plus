@@ -309,6 +309,9 @@ impl Docking {
         self.sides
             .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
         win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
+        // The panel is on screen at the edge again, so it goes where the edge is.
+        self.panels[idx].visible = true;
+        self.place_now(hwnd);
         true
     }
 
@@ -325,6 +328,9 @@ impl Docking {
         self.sides
             .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
         win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
+        // The panel is on screen at the edge again, so it goes where the edge is.
+        self.panels[idx].visible = true;
+        self.place_now(hwnd);
         true
     }
 
@@ -528,6 +534,26 @@ impl Docking {
     /// currently on. `None` means the layout has not produced that edge yet, and
     /// the window keeps the size it was created with, which is why a plugin that
     /// registers on the first frame is not placed at zero.
+    /// Move one panel into the region its edge occupies, this frame.
+    ///
+    /// The layout pass does this every frame, and that is enough for a panel that
+    /// opens at an edge. It is not enough for the trip back from a float: the
+    /// plugin's window leaves the float host at the host's size, sitting in the
+    /// top corner of the editor's client, and the pane has to go back into its
+    /// column in the same breath. Measured without this: closing a float left the
+    /// pane at (0,0) sized 1400x960, under a tab and a Dock button promising a
+    /// place it was not in.
+    fn place_now(&mut self, hwnd: isize) {
+        let cont = self
+            .panels
+            .iter()
+            .find(|p| p.hwnd == hwnd)
+            .map(|p| p.default_cont)
+            .unwrap_or(1);
+        let rect = self.rect_for_hwnd(hwnd);
+        place(hwnd, rect, cont, self.owner);
+    }
+
     pub fn rect_for_hwnd(&self, hwnd: isize) -> Option<Region> {
         let p = self.panels.iter().find(|p| p.hwnd == hwnd)?;
         let side = self.side_of_panel(p);

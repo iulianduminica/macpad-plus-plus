@@ -122,6 +122,26 @@ unsafe fn register_class() -> bool {
 /// Registering is a `SendMessageW` to it, exactly as a plugin's `run_dlgCmd`
 /// does, and the host reads the struct during that call - which is why the
 /// strings can live on this stack.
+/// The container index to ask for: 0 left, 1 right (the default), 2 top,
+/// 3 bottom, read from `MACPAD_TEST_PANEL_EDGE`.
+///
+/// Read at registration, not at load, so one DLL serves every edge: run the
+/// editor with the variable set to `top` and the panel arrives at the top. The
+/// top and bottom paths of the host - the strip, the column it reserves, the
+/// drag zones - had only ever been met by a panel asking for a side edge, and a
+/// fixture that can ask for only one of four cannot cover them.
+fn requested_edge() -> u32 {
+    let v = std::env::var("MACPAD_TEST_PANEL_EDGE")
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    match v.as_str() {
+        "left" => 0,
+        "top" => 2,
+        "bottom" => 3,
+        _ => 1,
+    }
+}
+
 pub fn register(npp: usize) -> usize {
     if npp == 0 {
         return 0;
@@ -172,7 +192,7 @@ pub fn register(npp: usize) -> usize {
         let mut data = DockedWidgetData {
             h_client: hwnd as *mut c_void,
             dlg_id: 1,
-            u_mask: 1 << 28,
+            u_mask: requested_edge() << 28,
             ..Default::default()
         };
         let name = wide("Test Panel");
