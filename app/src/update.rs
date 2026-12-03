@@ -58,10 +58,16 @@ pub enum Outcome {
     },
     /// The staged download did not finish.
     StageFailed(String),
+    /// The replacement finished, or stopped with the previous files restored.
+    Applied,
+    ApplyFailed(String),
     /// Something newer exists, and its manifest did not verify. The dialog says
     /// so, and nothing in the list is quoted as fact: an unverified manifest is
     /// a text file from the network.
-    Untrusted { release: Release, why: String },
+    Untrusted {
+        release: Release,
+        why: String,
+    },
 }
 
 /// The three numbers of a `vX.Y.Z` tag, ignoring any `v` prefix and any
@@ -693,6 +699,14 @@ pub enum State {
     },
     /// The download did not complete, with the reason.
     StageFailed(String),
+    /// The replacement is in flight.
+    Applying,
+    /// Every file in the plan was replaced and the `.old` entries removed. The
+    /// running program is the old one until it restarts.
+    Applied,
+    /// The replacement stopped. The message says whether the previous files were
+    /// put back, in as many words.
+    ApplyFailed(String),
     /// A newer release whose file list did not verify, with the reason.
     Untrusted { release: Release, why: String },
     /// The check did not complete, with the reason in a person's words.
@@ -761,6 +775,40 @@ impl Check {
         });
     }
 
+    /// Replace the staged files, on a worker: the renames and copies touch the
+    /// folder this program is running from, and a step that blocks must not block
+    /// the UI. The plan is the one that was measured and shown, passed in as it
+    /// stands - the updater does not re-scan the folder and "discover" a plan the
+    /// person did not agree to.
+    pub fn start_apply(&mut self, plan: Vec<macpad_updater::Replace>) {
+        if self.rx_stage.is_some() {
+            return;
+        }
+        self.state = State::Applying;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx_stage = Some(rx);
+        std::thread::spawn(move || {
+            let out = match macpad_updater::apply(&plan) {
+                macpad_updater::ApplyOutcome::Applied => Outcome::Applied,
+                macpad_updater::ApplyOutcome::RolledBack { index, error } => {
+                    Outcome::ApplyFailed(format!(
+                        "step {} of {} failed and the previous files were put back: {error:?}",
+                        index + 1,
+                        plan.len()
+                    ))
+                }
+                macpad_updater::ApplyOutcome::Mixed { index, error } => {
+                    Outcome::ApplyFailed(format!(
+                        "step {} of {} failed and the rollback itself failed: {error:?}. Some files are new and some are old; reinstall from the download page before opening documents.",
+                        index + 1,
+                        plan.len()
+                    ))
+                }
+            };
+            let _ = tx.send(Ok(out));
+        });
+    }
+
     pub fn start(&mut self, current: &str, proxy: String) {
         if self.state == State::Checking {
             return;
@@ -811,6 +859,16 @@ impl Check {
             }
             Ok(Ok(Outcome::StageFailed(why))) => {
                 self.state = State::StageFailed(why);
+                self.rx_stage = None;
+                true
+            }
+            Ok(Ok(Outcome::Applied)) => {
+                self.state = State::Applied;
+                self.rx_stage = None;
+                true
+            }
+            Ok(Ok(Outcome::ApplyFailed(why))) => {
+                self.state = State::ApplyFailed(why);
                 self.rx_stage = None;
                 true
             }

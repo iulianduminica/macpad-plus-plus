@@ -2575,11 +2575,45 @@ impl MacPadApp {
                             .weak()
                             .small(),
                         );
+                        // The plan is installed only where this program may
+                        // write. A `Program Files` install gets the installer,
+                        // which knows how to ask Windows once; an updater that
+                        // replaces files it cannot write to is a crash report.
+                        if !elevated {
+                            let plan_for_install = plan.clone();
+                            if ui.button(i18n::t("update.install_now")).clicked() {
+                                self.update.start_apply(plan_for_install);
+                            }
+                        } else {
+                            ui.label(
+                                egui::RichText::new(i18n::t("update.elevated_note"))
+                                    .weak()
+                                    .small(),
+                            );
+                        }
                         ui.label(
                             egui::RichText::new(i18n::t("update.no_install_yet"))
                                 .weak()
                                 .small(),
                         );
+                    }
+                    State::Applying => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(i18n::t("update.applying"));
+                        });
+                    }
+                    State::Applied => {
+                        ui.label(i18n::t("update.applied"));
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.restart_note"))
+                                .weak()
+                                .small(),
+                        );
+                    }
+                    State::ApplyFailed(why) => {
+                        ui.label(i18n::t("update.apply_failed"));
+                        ui.label(egui::RichText::new(why.as_str()).weak().small());
                     }
                     State::StageFailed(why) => {
                         ui.label(i18n::t("update.stage_failed"));

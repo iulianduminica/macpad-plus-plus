@@ -1610,6 +1610,21 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("update.stage_failed", "The download did not complete:"),
     (
+        "update.install_now",
+        "Replace the files now (the program must restart)",
+    ),
+    ("update.applying", "Replacing the files..."),
+    ("update.applied", "The files are replaced."),
+    (
+        "update.restart_note",
+        "The version running now is the old one. Close and open MacPad++ to start the new one.",
+    ),
+    ("update.apply_failed", "The update was not installed:"),
+    (
+        "update.elevated_note",
+        "This install lives in a folder that needs Administrator rights. Run MacPad-Setup.exe from the download page to update it; the updater does not replace files it may not write to.",
+    ),
+    (
         "update.plan_replace",
         "{name} would be replaced (the current file is kept as {backup})",
     ),
