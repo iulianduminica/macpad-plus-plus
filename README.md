@@ -78,7 +78,7 @@ This is the question people ask first, so it is answered plainly.
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
 | Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, tab several panels on one edge, drag a tab between edges, float a panel in its own window, drag the divider to resize the column. The edge, the float, the visibility and the column width come back on the next start. What it does not do is split a panel against the text |
-| Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
+| Built in updater | Yes | `Help > Check for Updates` reads the release manifest and checks its signature against a key compiled into the program, then says what it found, in as many words. Files are fetched only when the person presses the button that says so, into a temp folder, accepted by size and SHA-256. Replacing files is a second, separate press, in a folder the program may write to, keeping `.old` backups and needing a restart the person performs; where the install belongs to Windows it hands off to the installer. See [docs/UPDATES.md](docs/UPDATES.md) |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,603,405 conventional, 9,062,400 recommended |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
@@ -93,9 +93,13 @@ Add/Remove Programs - is 9,062,400 bytes, 129% of Notepad++'s.
 The bigger file is the headline because of what it does on your machine, not
 because of its size, and the smaller one sits beside it on the same page. Say
 which of the two you would prefer to be the default and it will move. It has no
-installer that talks to a server. The update check is the only outbound request in the program, it reads
-one GitHub endpoint, and it writes nothing: no download, no install, no
-restart. That is a deliberate limit, stated in the dialog as well as here.
+installer that talks to a server. The update check is the only outbound request in the program: it
+reads one GitHub endpoint and writes nothing at that point. A download happens only
+when the person presses the button that says so, into a temp folder, and the bytes
+are accepted by size and SHA-256 against the signed manifest; replacing files
+happens on a second press, in a folder the program is allowed to write to, with
+`.old` backups and a restart the person performs. That is a deliberate limit, stated
+in the dialog as well as here.
 
 ## Plugins
 
@@ -234,8 +238,10 @@ found bugs. Read it before you trust a number here.
 
 ## A note on safety
 
-MacPad++ opens no network port and sends nothing anywhere. There is no updater,
-no telemetry, and no licence check. Files go to disk and nowhere else.
+MacPad++ opens no network port. The one request it makes is the update check: an
+HTTPS read of one GitHub endpoint, started by the person, which never acts by
+itself. There is no telemetry and no licence check. Files go to disk and nowhere
+else.
 
 The one thing that can act on your behalf is a plugin. A plugin is native code
 loaded into your editor. It runs with your permissions and can read, write and
