@@ -39,6 +39,11 @@ fn main() {
             exit(1);
         })
         .filter_map(|e| e.ok())
+        // Only files. `dist` also holds the unpacked portable folder, and CI
+        // learned that the hard way: `std::fs::read` on a directory answers
+        // "Access is denied" on Windows, which is a fine error for a program
+        // that meant to open a file and a useless one for a release build.
+        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| !n.starts_with('.') && !n.ends_with(".minisign") && n != "macpad-manifest.json")
         .collect();
