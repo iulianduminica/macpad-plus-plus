@@ -9592,7 +9592,14 @@ impl MacPadApp {
                             .show(ctx, &mut body);
                     }
                     crate::docking::Side::Top => {
+                        // A top strip sized to its content is only as tall as its
+                        // header, so the region under the header is zero tall:
+                        // `is_positive` rejects it, no region is published, and a
+                        // panel that asked for the top edge has nowhere to go -
+                        // measured as no panel window at all. The strip asks for
+                        // room to hold a pane.
                         egui::TopBottomPanel::top(egui::Id::new(("plugin_dock", side.container())))
+                            .height_range(240.0..=f32::INFINITY)
                             .show(ctx, &mut body);
                     }
                     crate::docking::Side::Bottom => {
@@ -9600,6 +9607,7 @@ impl MacPadApp {
                             "plugin_dock",
                             side.container(),
                         )))
+                        .height_range(240.0..=f32::INFINITY)
                         .show(ctx, &mut body);
                     }
                     crate::docking::Side::Float => {}
