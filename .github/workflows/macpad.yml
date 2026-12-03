@@ -343,8 +343,8 @@ jobs:
             # green one that lies: the manifest ships unsigned, and every installed
             # MacPad++ will decline to read it. Say so in the run summary.
             Write-Warning "MACPAD_SIGNING_KEY is not set: this release ships an UNSIGNED manifest"
-            "manifest: **unsigned** - no signing key in this repository's secrets; the updater will refuse it" |
-              Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+            'manifest: **unsigned** - no signing key in this repository' + "'" + 's secrets; the updater will refuse it' |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
             exit 0
           }
           Set-Content -Path signing.key -Value $env:MACPAD_SIGNING_KEY -Encoding ascii
@@ -356,8 +356,11 @@ jobs:
           cargo run --release -p macpad-updater --bin macpad-check -- `
             --manifest dist/macpad-manifest.json --signature dist/macpad-manifest.json.minisign
           if ($LASTEXITCODE -ne 0) { throw "the manifest this run signed does not verify against keys/macpad-minisign.pub" }
-          "manifest: signed and verified against `keys/macpad-minisign.pub`" |
-            Out-File -FilePath "$env:GITHUB_STEP_SUMMARY" -Append
+          # Single quotes, no backticks: in a PowerShell double-quoted string the
+          # backtick is the escape character, and a `k` after a space ate the
+          # closing quote. The step failed to parse, so nothing in it ran.
+          'manifest: signed and verified against keys/macpad-minisign.pub' |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - uses: actions/upload-artifact@v4
         with:
