@@ -36,19 +36,19 @@ can act on, and they are the designed outcomes, not error paths.
 ## Replacing files, and the undo
 
 `apply` renames the current file to `<name>.old`, copies the staged bytes into the
-real name, and deletes the `.old` entries only after every copy succeeded — until
-that moment they are the way back. If a copy fails, the earlier entries are restored
-in reverse order, and the answer is `RolledBack` (nothing installed) or, if a
-restoration itself failed, `Mixed`, whose message says plainly that some files are
-new and some are old and that the program should be reinstalled from the download
-page. A half-installed update is a program whose version number describes files it
-no longer contains.
+real name, and deletes the `.old` entries only after every copy succeeded; until
+that moment they are the way back. If a copy fails, the earlier entries are
+restored in reverse order, and the answer is `RolledBack` (nothing installed) or,
+if a restoration itself failed, `Mixed`, whose message says that some files are new
+and some are old and that the program should be reinstalled from the download page.
+A half-installed update is a program whose version number describes files it no
+longer contains.
 
-A running executable is renamed, not deleted, because Windows lets a directory
-entry of a mapped image be renamed and not deleted. The consequence is documented in
-the code and in a test: after updating a running program, one `.old` file stays
-until the program exits, and the next update replaces it — `std::fs::rename` on
-Windows is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`.
+A running executable is renamed, not deleted: Windows keeps the directory entry of
+a mapped image, so the entry can move and the file cannot be removed. After
+updating a running program, one `.old` file stays until the program exits, and the
+next update replaces it, because `std::fs::rename` on Windows is `MoveFileExW` with
+`MOVEFILE_REPLACE_EXISTING`.
 
 The installer handoff is `MacPad-Setup.exe`, whose manifest declares
 `level="requireAdministrator"`; the build reads that resource back out with `mt.exe`,
