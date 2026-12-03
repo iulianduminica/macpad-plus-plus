@@ -1727,8 +1727,9 @@ impl MacPadApp {
             // The panel records are read first: a plugin's window handle is new every
             // run, so a panel is matched by module and command id as it
             // registers, and the records must be in place before it does.
-            self.docking
-                .set_saved(&crate::session::Session::load().panels);
+            let saved = crate::session::Session::load();
+            self.docking.set_saved(&saved.panels);
+            self.docking.set_strip_sizes(&saved.strips);
             self.load_plugins();
         }
         #[cfg(not(windows))]
@@ -1741,8 +1742,9 @@ impl MacPadApp {
             // The panel records are read first: a plugin's window handle is new every
             // run, so a panel is matched by module and command id as it
             // registers, and the records must be in place before it does.
-            self.docking
-                .set_saved(&crate::session::Session::load().panels);
+            let saved = crate::session::Session::load();
+            self.docking.set_saved(&saved.panels);
+            self.docking.set_strip_sizes(&saved.strips);
             self.load_plugins();
         }
     }
@@ -5722,7 +5724,7 @@ impl MacPadApp {
             window: self.settings.window,
             split: self.split.clone(),
             panels: self.docking.snapshot(),
-            strips: Vec::new(),
+            strips: self.docking.strip_sizes(),
         }
     }
 
@@ -9486,6 +9488,9 @@ impl MacPadApp {
             // doing it, so the float requests are collected and applied after.
             let mut want_float: Option<isize> = None;
             let mut want_dock: Option<isize> = None;
+            // The strip body cannot reach `self.docking` while it draws, so
+            // the sizes are collected and applied after.
+            let mut sizes: Vec<(i32, f32)> = Vec::new();
             for side in sides {
                 let key = egui::Id::new(("plugin_dock_rect", side.container()));
                 let tabs: Vec<(isize, String, bool)> = self
@@ -9589,17 +9594,32 @@ impl MacPadApp {
                         ui.max_rect().max,
                     );
                     ui.ctx().data_mut(|d| d.insert_temp(key, area));
+                    let sz = if side == crate::docking::Side::Left
+                        || side == crate::docking::Side::Right
+                    {
+                        ui.max_rect().width()
+                    } else {
+                        ui.max_rect().height()
+                    };
+                    sizes.push((side.container(), sz));
                 };
+                // Notepad++'s dock splitter: the strip is resizable, and the
+                // size it was left at is the size it opens at next time.
+                // egui consults a default only on the first layout of this id,
+                // so a drag wins for the rest of the session.
+                let want = self.docking.strip_size(side.container()).unwrap_or(280.0);
                 match side {
                     crate::docking::Side::Left => {
                         egui::SidePanel::left(egui::Id::new(("plugin_dock", side.container())))
-                            .default_width(280.0)
+                            .default_width(want)
+                            .resizable(true)
                             .min_width(120.0)
                             .show(ctx, &mut body);
                     }
                     crate::docking::Side::Right => {
                         egui::SidePanel::right(egui::Id::new(("plugin_dock", side.container())))
-                            .default_width(280.0)
+                            .default_width(want)
+                            .resizable(true)
                             .min_width(120.0)
                             .show(ctx, &mut body);
                     }
@@ -9611,7 +9631,13 @@ impl MacPadApp {
                         // measured as no panel window at all. The strip asks for
                         // room to hold a pane.
                         egui::TopBottomPanel::top(egui::Id::new(("plugin_dock", side.container())))
-                            .height_range(240.0..=f32::INFINITY)
+                            .height_range(
+                                self.docking
+                                    .strip_size(side.container())
+                                    .unwrap_or(240.0)
+                                    .max(240.0)..=f32::INFINITY,
+                            )
+                            .resizable(true)
                             .show(ctx, &mut body);
                     }
                     crate::docking::Side::Bottom => {
@@ -9624,6 +9650,11 @@ impl MacPadApp {
                     }
                     crate::docking::Side::Float => {}
                 }
+            }
+            // Remember what each strip measured this frame, for the next start:
+            // a column the person dragged wider opens wider.
+            for (cont, size) in sizes {
+                self.docking.note_strip_size(cont, size);
             }
             // The docking calls take the editor window; it is an `Option`, and
             // a panel cannot float out of a window the app does not have.

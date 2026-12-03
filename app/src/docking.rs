@@ -185,6 +185,10 @@ pub struct Docking {
     /// command id are not.
     saved: Vec<crate::session::PanelState>,
 
+    /// The width (side edges) or height (top and bottom edges) a person dragged
+    /// each strip to, in points, read from the session and written back to it.
+    strips: std::collections::HashMap<i32, f32>,
+
     /// The panels, remembered after the windows have been handed back.
     ///
     /// On exit the editor reparents every plugin window to the desktop and
@@ -589,8 +593,58 @@ impl Docking {
     }
 
     /// The records read from the session, applied as panels register.
+    /// Merged for the same reason as the strip sizes: a later plugin load must
+    /// not throw away the records a running session is still using.
     pub fn set_saved(&mut self, saved: &[crate::session::PanelState]) {
-        self.saved = saved.to_vec();
+        for rec in saved {
+            let k = rec.key();
+            if !self.saved.iter().any(|r| r.key() == k) {
+                self.saved.push(rec.clone());
+            }
+        }
+    }
+
+    /// The strip sizes read from the session.
+    ///
+    /// Merged, not assigned: the plugins are loaded more than once in a run (the
+    /// editor surface is rebuilt), and each load re-reads the session. Assigning
+    /// here wipes the width a person dragged that same session, so the column
+    /// snaps back mid-session and the drag is undone by the next load.
+    pub fn set_strip_sizes(&mut self, strips: &[crate::session::StripSize]) {
+        for s in strips {
+            self.strips.insert(s.cont, clamp_strip_size(s.cont, s.size));
+        }
+    }
+
+    /// The size a strip at this edge should open at, after the clamp. `None`
+    /// means the session has no opinion.
+    pub fn strip_size(&self, cont: i32) -> Option<f32> {
+        self.strips.get(&cont).copied()
+    }
+
+    /// Record what a strip measures this frame, so the session can save it.
+    pub fn note_strip_size(&mut self, cont: i32, size: f32) {
+        let clamped = clamp_strip_size(cont, size);
+        if self
+            .strips
+            .get(&cont)
+            .copied()
+            .map(|s| (s - clamped).abs() > 0.5)
+            .unwrap_or(true)
+        {
+            self.strips.insert(cont, clamped);
+        }
+    }
+
+    /// Every strip size, for the session file.
+    pub fn strip_sizes(&self) -> Vec<crate::session::StripSize> {
+        let mut v: Vec<_> = self
+            .strips
+            .iter()
+            .map(|(c, s)| crate::session::StripSize { cont: *c, size: *s })
+            .collect();
+        v.sort_by_key(|s| s.cont);
+        v
     }
 
     /// Apply the session's record for this panel, if there is one.
@@ -692,6 +746,22 @@ impl Docking {
             reparent_out(p.hwnd);
         }
         self.panels.clear();
+    }
+}
+
+/// The size a strip at a container index may be, in points.
+///
+/// Notepad++ drags its dock splitter (`SPLITTER_WIDTH`, 4 pixels) and the panel
+/// follows. The same gesture has to end somewhere sane: a column dragged to
+/// 20 points has no tab in it, and one dragged to 900 leaves the editor a
+/// sliver, so the requested size is clamped to a band where both the strip and
+/// the text stay usable. The floor is the strip's own minimum width (120) and
+/// its minimum height (240, enough to hold a pane), and the ceiling keeps the
+/// editor on screen at the smallest window the shell allows.
+pub fn clamp_strip_size(cont: i32, want: f32) -> f32 {
+    match cont & 0b11 {
+        0 | 1 => want.clamp(120.0, 640.0),
+        _ => want.clamp(240.0, 520.0),
     }
 }
 
@@ -2005,6 +2075,57 @@ mod tests {
             clamp_rect([10, 10, 410, 410], [0, 0, 0, 0]),
             [10, 10, 410, 410],
             "no work area reported: nothing is invented, the asked rect stands"
+        );
+    }
+
+    #[test]
+    fn a_dragged_strip_size_stays_in_the_band_where_both_panels_work() {
+        // The side edges: 120 is the strip's own minimum width, 640 keeps the
+        // text usable at the smallest window.
+        assert_eq!(
+            clamp_strip_size(0, 40.0),
+            120.0,
+            "a column cannot be dragged out of existence"
+        );
+        assert_eq!(clamp_strip_size(1, 5000.0), 640.0, "nor out of the editor");
+        assert_eq!(
+            clamp_strip_size(1, 320.0),
+            320.0,
+            "a size in the band is kept exactly"
+        );
+        // The top and bottom edges: 240 is what it takes to hold a pane.
+        assert_eq!(
+            clamp_strip_size(2, 10.0),
+            240.0,
+            "a row cannot be squeezed under the pane floor"
+        );
+        assert_eq!(
+            clamp_strip_size(3, 4000.0),
+            520.0,
+            "nor taller than the text can bear"
+        );
+        assert_eq!(clamp_strip_size(3, 300.0), 300.0);
+    }
+
+    #[test]
+    fn strip_sizes_round_trip_through_the_session() {
+        let mut d = Docking::default();
+        d.note_strip_size(1, 400.0);
+        d.note_strip_size(2, 900.0); // clamped to the top edge's ceiling
+        let saved = d.strip_sizes();
+        assert_eq!(saved.len(), 2);
+        let mut e = Docking::default();
+        e.set_strip_sizes(&saved);
+        assert_eq!(e.strip_size(1), Some(400.0));
+        assert_eq!(
+            e.strip_size(2),
+            Some(520.0),
+            "the clamp is applied on the way in too"
+        );
+        assert_eq!(
+            e.strip_size(0),
+            None,
+            "an edge nobody dragged has no opinion"
         );
     }
 
