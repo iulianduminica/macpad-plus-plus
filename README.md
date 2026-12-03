@@ -187,7 +187,7 @@ library the C++ Scintilla editor uses, vendored into this repository and
 compiled in. The interface is drawn by egui, which is why the window looks the
 same on every machine and why the menus are drawn rather than native. Plugins
 talk to the editor over a message interface, and their windows are real Win32
-windows that MacPad++ re-parents into a strip on any of the four edges. Drag a tab to an edge and the panel moves there; the plugin's own window follows, not just the tab.
+windows that MacPad++ **adopts**: it takes the child window the plugin made, turns it into a top-level window owned by the editor, and places it over the strip column at the edge the plugin asked for. Being a top-level is the whole trick - a child window is painted over by the editor GPU surface, and a top-level composites above it. Drag a tab to an edge and the panel moves there; the plugin's own window follows, not just the tab.
 
 **Float** a panel and it opens in a real window of its own — a Win32 window, because the content is a window this program does not draw — and you can drag it to a second monitor. Closing that window docks the panel back to the edge it came from: a panel's close button is on its tab, not on the window's title bar, and a tool window that destroys a plugin's dialog when you click `X` is a crash the plugin author cannot debug. Notepad++ also splits a panel against the text; MacPad++ does not do that yet, and says so.
 
