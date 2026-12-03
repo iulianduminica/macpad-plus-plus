@@ -80,12 +80,12 @@ This is the question people ask first, so it is answered plainly.
 | Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, tab several panels on one edge, drag a tab between edges, float a panel in its own window, drag the divider to resize the column. The edge, the float, the visibility and the column width come back on the next start. What it does not do is split a panel against the text |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
-| Installer size | 7,048,536 bytes | 4,603,179 conventional, 9,062,400 recommended |
+| Installer size | 7,048,536 bytes | 4,603,405 conventional, 9,062,400 recommended |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
 MacPad++ is not a port, and it is not a skin over Notepad++. It is a
 reimplementation, and on size the honest answer depends on which installer you
-count. The conventional one is 4,603,179 bytes, 65% of Notepad++'s 7,048,536.
+count. The conventional one is 4,603,405 bytes, 65% of Notepad++'s 7,048,536.
 The recommended one — `MacPad-Setup.exe`, the custom installer, with its own
 wizard, the default-editor question, and an uninstaller that appears in
 Add/Remove Programs - is 9,062,400 bytes, 129% of Notepad++'s.
@@ -126,7 +126,7 @@ These steps assume you have never opened a terminal.
 ### On Windows, the normal way
 
 1. Open a browser and go to this repository's Releases page.
-2. Download `MacPad-0.2.1-win64-Setup.exe`. It is 4,603,179 bytes, so about
+2. Download `MacPad-0.2.1-win64-Setup.exe`. It is 4,603,405 bytes, so about
    4.4 MB.
 3. Double click the file. Windows may show a "protected your PC" screen because
    the build is not signed. Choose More info, then Run anyway.
