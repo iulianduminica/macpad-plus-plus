@@ -1531,7 +1531,10 @@ mod tests {
         let owner = mk("STATIC", "TestEditor", 0);
         let plugin = mk("STATIC", "PluginPanel", owner);
 
-        let mut d = Docking::default();
+        let mut d = Docking {
+            owner,
+            ..Default::default()
+        };
         d.panels.push(DockPanel {
             name: "Test Panel".into(),
             module: "test_plugin.dll".into(),
@@ -1576,12 +1579,34 @@ mod tests {
 
         // The close button. WM_CLOSE is what the `X` sends, and the procedure
         // has to move the plugin out before destroying the host.
+        // The edge the panel belongs to has a region published for it, so the
+        // close has somewhere to put the pane back into.
+        d.set_regions(&[(Side::Left, (100, 40, 340, 640))]);
         unsafe { SendMessageW(host as HWND, WM_CLOSE, 0, 0) };
         assert_eq!(
             unsafe { GetParent(plugin as HWND) } as isize,
             owner,
             "closing the float returned the panel to the editor, so DestroyWindow did              not take the plugin's window with it"
         );
+        // The pane goes back where its edge is. Closing a float used to leave
+        // the plugin's window at the host's size in the top corner - measured on
+        // a real screen as 1400x960 at (0,0), under a tab promising a column it
+        // was not in.
+        assert!(
+            d.note_closed(plugin, owner),
+            "the app repairs the state on the frame after the close"
+        );
+        let mut rc = unsafe { std::mem::zeroed::<winapi::shared::windef::RECT>() };
+        unsafe {
+            winapi::um::winuser::GetWindowRect(plugin as HWND, &mut rc);
+        }
+        let want = win32::client_to_screen(owner, 100, 40).expect("the owner has a client origin");
+        assert_eq!(
+            (rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top),
+            (want.0, want.1, 240, 600),
+            "the pane is back in the column its edge reserves, not at the float's geometry"
+        );
+
         let closed = Docking::take_closed();
         assert!(
             closed.contains(&plugin),
