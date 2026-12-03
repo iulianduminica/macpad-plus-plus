@@ -53,6 +53,7 @@ pub enum Stage {
 
 pub struct Setup {
     mode: Mode,
+    remove_settings: bool,
     stage: Stage,
     logo: Option<egui::TextureHandle>,
     /// The one question Setup asks: make MacPad++ the default text editor.
@@ -89,6 +90,7 @@ impl Setup {
 
         Self {
             mode,
+            remove_settings: false,
             stage: Stage::Welcome,
             logo,
             default_editor: true,
@@ -267,11 +269,26 @@ impl Setup {
             Self::text(ui, "Uninstall MacPad++", 26.0, INK);
             ui.add_space(GAP_M);
             ui.label(
-                egui::RichText::new(
-                    "Removes MacPad++ from this PC.\n\
-                     Your settings are kept.",
-                )
-                .font(FontId::proportional(14.5))
+                egui::RichText::new("Removes MacPad++ from this PC.")
+                    .font(FontId::proportional(14.5))
+                    .color(DIM),
+            );
+            ui.add_space(GAP_M - 4.0);
+            // The settings are the person's own: tabs, sessions, shortcuts,
+            // plugins. A Windows uninstall leaves them by convention, so the
+            // box is off, the path is shown in full, and the answer travels
+            // through the elevation hand-off to the copy in %TEMP% that can
+            // actually delete the folder. Control Panel's quiet uninstall
+            // ignores it - there is nobody at that screen.
+            ui.checkbox(
+                &mut self.remove_settings,
+                egui::RichText::new(format!(
+                    "Also delete the settings folder, with your tabs and sessions\n({})",
+                    install::settings_dir()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "%APPDATA%\\MacPad++".to_owned())
+                ))
+                .font(FontId::proportional(13.0))
                 .color(DIM),
             );
             ui.add_space(GAP_XL + 8.0);
@@ -414,7 +431,7 @@ impl Setup {
         self.progress = 0.0;
         self.status = "Preparing".to_owned();
         if self.mode == Mode::Uninstall {
-            install::start_uninstall();
+            install::start_uninstall(self.remove_settings);
         } else {
             install::start(self.default_editor);
         }
@@ -575,6 +592,10 @@ fn main() -> eframe::Result {
         Mode::Install
     };
     let silent = args.iter().any(|a| a == "--silent");
+    // A window asks; the command line answers. Read it before any path can
+    // reach the removal, so the %TEMP% copy and the quiet uninstall start from
+    // the same rule.
+    install::apply_command_line(&args);
 
     // The copy %TEMP% launched is the second half of an uninstall the user
     // already confirmed. It asks nothing and shows nothing: it removes the

@@ -31,6 +31,7 @@ static DONE: AtomicUsize = AtomicUsize::new(0);
 static TOTAL: AtomicUsize = AtomicUsize::new(1);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static WANT_DEFAULT: AtomicBool = AtomicBool::new(false);
+static REMOVE_SETTINGS: AtomicBool = AtomicBool::new(false);
 static STATUS: OnceLock<Mutex<String>> = OnceLock::new();
 static RESULT: OnceLock<Mutex<Option<Result<(), String>>>> = OnceLock::new();
 static INSTALLED_INTO: OnceLock<Mutex<String>> = OnceLock::new();
@@ -406,12 +407,42 @@ fn dir_size(dir: &Path) -> u64 {
 /// The second matters: Add/Remove Programs launches the uninstaller with an
 /// unspecified working directory, and a user who moved the folder needs told
 /// where it looked, not silently pointed at Program Files.
-pub fn start_uninstall() {
+/// The editor's own settings folder, `%APPDATA%\MacPad++`.
+pub fn settings_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("APPDATA").map(|a| std::path::Path::new(&a).join("MacPad++"))
+}
+
+/// May this uninstall delete the settings folder?
+///
+/// Three paths reach an uninstall: the confirm screen, the copy in %TEMP% that
+/// carries the screen's answer across the elevation hand-off, and Control
+/// Panel's QuietUninstallString. The last has nobody to ask, so it never
+/// removes anything: tabs, sessions, shortcuts and plugins are a person's work,
+/// and a scripted removal that destroys them on a default is not a feature.
+pub fn removes_settings(ticked: bool, quiet: bool) -> bool {
+    ticked && !quiet
+}
+
+/// Record what the command line asked for, before any path reaches the removal.
+///
+/// `--remove-settings` is the answer a window collected, forwarded to the copy
+/// in %TEMP% that is the process able to delete the folder. `--silent` is the
+/// QuietUninstallString switch, and it wins: a flag that arrives beside a
+/// silent removal did not come from a person looking at a screen.
+pub fn apply_command_line(args: &[String]) {
+    let asked = args.iter().any(|a| a == "--remove-settings");
+    let quiet = args.iter().any(|a| a == "--silent");
+    REMOVE_SETTINGS.store(removes_settings(asked, quiet), Ordering::SeqCst);
+}
+
+/// Remove the install. `remove_settings` is the tick on the uninstall screen.
+pub fn start_uninstall(remove_settings: bool) {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
     DONE.store(0, Ordering::Relaxed);
     TOTAL.store(3, Ordering::Relaxed);
+    REMOVE_SETTINGS.store(removes_settings(remove_settings, false), Ordering::SeqCst);
     if let Ok(mut g) = result().lock() {
         *g = None;
     }
@@ -486,13 +517,43 @@ fn remove_all() -> Result<(), String> {
     registry::unregister();
     bump();
 
-    // Settings live in %APPDATA%\MacPad++ and are left alone, as Notepad++
-    // does: a user who reinstalls expects their tabs, sessions and shortcuts
-    // back. Deleting them is not this program's call to make.
-    set_summary(&format!(
-        "Removed from {}.\nYour settings are kept.",
-        dir.display()
-    ));
+    // The settings folder is the person's, not the program's: tabs, sessions,
+    // shortcuts, plugins. Notepad++ leaves it, and so does an uninstall that
+    // nobody asked about. When the screen ticked the box, it goes, and the
+    // summary says which of the two happened - a program that deletes a
+    // person's work and reports the file count is a program nobody trusts twice.
+    if REMOVE_SETTINGS.swap(false, Ordering::SeqCst) {
+        set_status("Removing the settings");
+        match settings_dir() {
+            Some(p) if p.is_dir() => {
+                if let Err(e) = std::fs::remove_dir_all(&p) {
+                    return Err(format!(
+                        "MacPad++ was removed, but {} is still there.\n{e}",
+                        p.display()
+                    ));
+                }
+                set_summary(&format!(
+                    "Removed from {}.\nSettings in {} were deleted.",
+                    dir.display(),
+                    p.display()
+                ));
+            }
+            Some(p) => set_summary(&format!(
+                "Removed from {}.\nNo settings folder at {} was found.",
+                dir.display(),
+                p.display()
+            )),
+            None => set_summary(&format!(
+                "Removed from {}.\nNo settings folder was found.",
+                dir.display()
+            )),
+        }
+    } else {
+        set_summary(&format!(
+            "Removed from {}.\nYour settings are kept.",
+            dir.display()
+        ));
+    }
     Ok(())
 }
 
@@ -656,12 +717,17 @@ pub fn relocate_if_standing_in_the_target() -> bool {
         // uninstaller itself gets removed, and the caller reports the residue.
         return false;
     }
-    std::process::Command::new(&tmp)
-        .arg("--uninstall")
+    let mut cmd = std::process::Command::new(&tmp);
+    cmd.arg("--uninstall")
         .arg("--from-temp")
-        .arg(format!("--target={}", dir.display()))
-        .spawn()
-        .is_ok()
+        .arg(format!("--target={}", dir.display()));
+    if REMOVE_SETTINGS.load(Ordering::SeqCst) {
+        // The answer was given in a window. The copy in %TEMP% is the process
+        // that can delete the folder, so the answer travels with it - dropped
+        // here, the box would be a lie on every machine that needs elevation.
+        cmd.arg("--remove-settings");
+    }
+    cmd.spawn().is_ok()
 }
 
 /// Open the Windows page where a default app is chosen.
@@ -692,4 +758,56 @@ pub fn launch_app() {
     }
     let exe = Path::new(&dir).join("macpad.exe");
     let _ = std::process::Command::new(&exe).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_screen_can_agree_to_delete_the_settings() {
+        assert!(
+            removes_settings(true, false),
+            "a ticked box, in front of a person"
+        );
+        assert!(
+            !removes_settings(false, false),
+            "unticked: the Windows convention, leave the settings alone"
+        );
+        assert!(
+            !removes_settings(true, true),
+            "a flag beside a silent removal did not come from a person, so it deletes nothing"
+        );
+        assert!(
+            !removes_settings(false, true),
+            "and Control Panel's quiet uninstall never does"
+        );
+    }
+
+    #[test]
+    fn the_quiet_switch_outranks_the_settings_flag_on_the_command_line() {
+        apply_command_line(&[
+            "--uninstall".into(),
+            "--remove-settings".into(),
+            "--silent".into(),
+        ]);
+        assert!(
+            !REMOVE_SETTINGS.load(Ordering::SeqCst),
+            "QuietUninstallString keeps a person's tabs, sessions and plugins"
+        );
+        apply_command_line(&[
+            "--uninstall".into(),
+            "--from-temp".into(),
+            "--remove-settings".into(),
+        ]);
+        assert!(
+            REMOVE_SETTINGS.load(Ordering::SeqCst),
+            "the copy in %TEMP% carries the answer a window collected"
+        );
+        apply_command_line(&["--uninstall".into(), "--from-temp".into()]);
+        assert!(
+            !REMOVE_SETTINGS.load(Ordering::SeqCst),
+            "no answer, nothing deleted"
+        );
+    }
 }
