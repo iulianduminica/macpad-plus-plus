@@ -9,6 +9,7 @@ members = [
     "crates/scintilla",
     "crates/plugins/test-plugin",
     "installer-app",
+    "crates/updater",
 ]
 
 [workspace.package]

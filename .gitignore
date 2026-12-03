@@ -37,3 +37,7 @@ credentials*
 # Intermediate locale dictionaries: regenerated from the JSON each round.
 /tools/*_base.tsv
 /tools/*_v[0-9]*.tsv
+
+# The updater's signing key never goes in the repository.
+*secret.key
+macpad-keys/
