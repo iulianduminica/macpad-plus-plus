@@ -539,6 +539,60 @@ mod tests {
     /// manifest asset: it printed `Untrusted` with "the newest release publishes
     /// no signed manifest", which is the intended behaviour for a release whose
     /// files are not described by a signed list.
+    /// The download path, end to end, against GitHub's real bytes.
+    ///
+    /// `#[ignore]`d because it moves several megabytes and because a suite that
+    /// depends on a release page fails when somebody publishes. It is plumbing,
+    /// not a security proof: the manifest's hash is computed from bytes this test
+    /// downloaded, so what is proven is that `stage_all` fetches, measures
+    /// (`Content-Length`, then the size, then the SHA-256) and plans from the
+    /// files on disk - and that a manifest promising a different hash is refused.
+    #[test]
+    #[ignore]
+    fn the_download_stages_measures_and_plans_real_bytes() {
+        const URL: &str = "https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.2.0/MacPad-0.2.0-x86_64-win64.zip";
+        const NAME: &str = "MacPad-0.2.0-x86_64-win64.zip";
+        let agent = agent_for("", std::time::Duration::from_secs(300)).expect("the system's TLS");
+        let mut got = Vec::new();
+        {
+            let r = agent
+                .get(URL)
+                .set("User-Agent", "macpad-plus-plus")
+                .call()
+                .expect("the asset is published");
+            use std::io::Read;
+            r.into_reader()
+                .read_to_end(&mut got)
+                .expect("the download finishes");
+        }
+        let manifest = macpad_updater::Manifest {
+            schema: 1,
+            version: "0.2.0".into(),
+            date: "2026-12-01".into(),
+            notes_url: "https://github.com/iulianduminica/macpad-plus-plus/releases/latest".into(),
+            assets: vec![macpad_updater::Asset {
+                name: NAME.into(),
+                url: URL.into(),
+                size: got.len() as u64,
+                sha256: macpad_updater::asset_sha256(&got),
+            }],
+        };
+        let (dir, plan) = stage_all(&manifest, "").expect("the published asset stages");
+        assert_eq!(plan.len(), 1, "one asset in, one entry out");
+        assert_eq!(plan[0].name, NAME);
+        println!(
+            "staged {} bytes into {}; plan target {}",
+            got.len(),
+            dir.display(),
+            plan[0].target.display()
+        );
+        let mut bad = manifest.clone();
+        bad.assets[0].sha256 = "0".repeat(64);
+        let err = stage_all(&bad, "").expect_err("a hash that does not match is not a plan");
+        println!("refused as expected: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     #[ignore]
     fn the_real_endpoint_answers() {
