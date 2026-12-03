@@ -2499,6 +2499,14 @@ impl MacPadApp {
                                 crate::update::human_size(a.size)
                             ));
                         }
+                        // The person chooses to download. Verification is the
+                        // point of this step, so the button says what it does and
+                        // what it does not.
+                        let manifest_for_dl = manifest.clone();
+                        let proxy = self.settings.updater_proxy.clone();
+                        if ui.button(i18n::t("update.download_verify")).clicked() {
+                            self.update.start_stage(manifest_for_dl, proxy);
+                        }
                         ui.label(
                             egui::RichText::new(i18n::t("update.no_install_yet"))
                                 .weak()
@@ -2524,6 +2532,58 @@ impl MacPadApp {
                         if ui.button(i18n::t("update.open_page")).clicked() {
                             self.open_url(&url);
                         }
+                    }
+                    State::Staging => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(i18n::t("update.staging"));
+                        });
+                    }
+                    State::Staged {
+                        dir,
+                        plan,
+                        elevated,
+                    } => {
+                        ui.label(i18n::t("update.staged"));
+                        ui.label(
+                            egui::RichText::new(format!("{}", dir.display()))
+                                .weak()
+                                .small(),
+                        );
+                        for r in plan {
+                            let backup = r
+                                .backup
+                                .file_name()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let name = r.target.display().to_string();
+                            ui.label(
+                                egui::RichText::new(i18n::trf(
+                                    "update.plan_replace",
+                                    &[("name", &name), ("backup", &backup)],
+                                ))
+                                .weak()
+                                .small(),
+                            );
+                        }
+                        ui.label(
+                            egui::RichText::new(i18n::t(if *elevated {
+                                "update.plan_elevated"
+                            } else {
+                                "update.plan_local"
+                            }))
+                            .weak()
+                            .small(),
+                        );
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.no_install_yet"))
+                                .weak()
+                                .small(),
+                        );
+                    }
+                    State::StageFailed(why) => {
+                        ui.label(i18n::t("update.stage_failed"));
+                        ui.label(egui::RichText::new(why.as_str()).weak().small());
                     }
                     State::Failed(why) => {
                         ui.label(i18n::t("update.failed"));

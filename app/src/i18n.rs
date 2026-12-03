@@ -1600,6 +1600,28 @@ const ENGLISH: &[(&str, &str)] = &[
     ("update.available", "{name} is available."),
     ("update.open_page", "Open the download page"),
     (
+        "update.download_verify",
+        "Download the files and verify them (nothing is installed)",
+    ),
+    ("update.staging", "Downloading the signed files..."),
+    (
+        "update.staged",
+        "The files are downloaded, and their hashes match the signed manifest.",
+    ),
+    ("update.stage_failed", "The download did not complete:"),
+    (
+        "update.plan_replace",
+        "{name} would be replaced (the current file is kept as {backup})",
+    ),
+    (
+        "update.plan_elevated",
+        "Administrator permission would be asked for once.",
+    ),
+    (
+        "update.plan_local",
+        "No elevation is needed: the files are in a folder this program can write to.",
+    ),
+    (
         "update.signed_list",
         "The files below are listed in a manifest signed by this project's release key, and verified by this build:",
     ),

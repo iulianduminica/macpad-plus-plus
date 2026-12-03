@@ -50,6 +50,14 @@ pub enum Outcome {
         release: Release,
         manifest: Manifest,
     },
+    /// The staged download finished: the folder, the plan, Windows' answer.
+    Staged {
+        dir: std::path::PathBuf,
+        plan: Vec<macpad_updater::Replace>,
+        elevated: bool,
+    },
+    /// The staged download did not finish.
+    StageFailed(String),
     /// Something newer exists, and its manifest did not verify. The dialog says
     /// so, and nothing in the list is quoted as fact: an unverified manifest is
     /// a text file from the network.
@@ -127,6 +135,85 @@ pub fn proxy_for(setting: &str) -> Option<String> {
     } else {
         Some(s.to_string())
     }
+}
+
+/// Fetch the files of a verified manifest into a staging folder, and build the
+/// plan that says what installing them would replace.
+///
+/// The bytes go to the user's temp, never beside the running binary. Each file is
+/// measured as it arrives - the size first, then the SHA-256 - and the plan is
+/// built from the files on disk, so what is promised is what is present. A file
+/// that does not match the signed manifest refuses the whole set.
+///
+/// Nothing is replaced here. The plan is returned for the dialog to show, and the
+/// act of replacing a running program (the `.old` rename, and the elevation that
+/// `Program Files` asks for) is the step after this one.
+pub fn stage_all(
+    manifest: &Manifest,
+    proxy: &str,
+) -> Result<(std::path::PathBuf, Vec<macpad_updater::Replace>), String> {
+    let dir =
+        macpad_updater::staging_dir(&std::env::temp_dir(), &manifest.version, std::process::id());
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let agent = agent_for(proxy);
+    for a in &manifest.assets {
+        let path = dir.join(&a.name);
+        let bytes = agent
+            .get(&a.url)
+            .set("User-Agent", "macpad-plus-plus")
+            .call()
+            .map_err(|e| format!("{}: the request failed: {e}", a.name))?;
+        // The `Content-Length` is what a server claims; the manifest is what was
+        // signed. The claim is checked first because it is free, and a server
+        // that promises the wrong size is not worth downloading.
+        if let Some(len) = bytes
+            .header("content-length")
+            .and_then(|s| s.parse::<u64>().ok())
+        {
+            if len != a.size {
+                return Err(format!(
+                    "{}: the server offers {len} bytes; the signed manifest says {}",
+                    a.name, a.size
+                ));
+            }
+        }
+        use std::io::Read;
+        let mut buf = Vec::with_capacity(a.size as usize);
+        bytes
+            .into_reader()
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("{}: the download did not finish: {e}", a.name))?;
+        std::fs::write(&path, &buf)
+            .map_err(|e| format!("{}: cannot write {}: {e}", a.name, path.display()))?;
+        if !macpad_updater::Verifier::asset_matches(a, &buf) {
+            let _ = std::fs::remove_file(&path);
+            return Err(format!(
+                "{}: the bytes received are not the bytes the manifest describes",
+                a.name
+            ));
+        }
+    }
+    let install = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_default();
+    let plan = macpad_updater::plan(&manifest.assets, &dir, &install)
+        .map_err(|e| format!("the download is staged and the plan is refused: {e:?}"))?;
+    Ok((dir, plan))
+}
+
+/// The HTTP agent for the updater: short connect, generous read (a 9 MB download
+/// on a slow link), and the person's proxy setting honoured.
+fn agent_for(proxy: &str) -> ureq::Agent {
+    let mut agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(5))
+        .timeout_read(std::time::Duration::from_secs(120));
+    if let Some(p) = proxy_for(proxy) {
+        if let Ok(p) = ureq::Proxy::new(&p) {
+            agent = agent.proxy(p);
+        }
+    }
+    agent.build()
 }
 
 /// A byte count in the words a person reads: 8.9 MB, not 8913920.
@@ -375,6 +462,58 @@ mod tests {
         assert_eq!(manifest.assets.len(), 1);
     }
 
+    fn staged_asset(name: &str, bytes: &[u8]) -> macpad_updater::Asset {
+        macpad_updater::Asset {
+            name: name.into(),
+            url: format!(
+                "https://github.com/iulianduminica/macpad-plus-plus/releases/download/v0.2.1/{name}"
+            ),
+            size: bytes.len() as u64,
+            sha256: macpad_updater::asset_sha256(bytes),
+        }
+    }
+
+    #[test]
+    fn a_staged_file_lands_in_the_plan_targeting_the_folder_of_the_running_program() {
+        // The plan is the part that can be tested without a network: bytes on
+        // disk in a temp folder, and the folder the running binary lives in.
+        let mut staged = std::env::temp_dir();
+        staged.push(format!("macpad-stage-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&staged);
+        let bytes = b"a new binary".to_vec();
+        std::fs::write(staged.join("macpad.exe"), &bytes).unwrap();
+        let install = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let plan = macpad_updater::plan(&[staged_asset("macpad.exe", &bytes)], &staged, &install)
+            .expect("the staged bytes match the manifest");
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].target, install.join("macpad.exe"));
+        assert_eq!(plan[0].backup, install.join("macpad.exe.old"));
+        let _ = std::fs::remove_dir_all(&staged);
+    }
+
+    #[test]
+    fn a_staged_file_that_is_not_what_the_manifest_promises_never_enters_the_plan() {
+        let mut staged = std::env::temp_dir();
+        staged.push(format!("macpad-stage-bad-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&staged);
+        std::fs::write(staged.join("macpad.exe"), b"truncated").unwrap();
+        let err = macpad_updater::plan(
+            &[staged_asset("macpad.exe", b"the real binary")],
+            &staged,
+            std::path::Path::new("."),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            macpad_updater::PlanError::HashMismatch("macpad.exe".into())
+        );
+        let _ = std::fs::remove_dir_all(&staged);
+    }
+
     #[test]
     fn a_version_is_three_numbers_with_an_optional_v() {
         assert_eq!(version("v0.1.3"), Some((0, 1, 3)));
@@ -471,6 +610,18 @@ pub enum State {
         release: Release,
         manifest: Manifest,
     },
+    /// The download of a verified manifest is in flight.
+    Staging,
+    /// The files are in the staging folder and their hashes match the signed
+    /// manifest. `plan` names what installing would replace; `elevated` is
+    /// Windows' own answer about the folder those files live in.
+    Staged {
+        dir: std::path::PathBuf,
+        plan: Vec<macpad_updater::Replace>,
+        elevated: bool,
+    },
+    /// The download did not complete, with the reason.
+    StageFailed(String),
     /// A newer release whose file list did not verify, with the reason.
     Untrusted { release: Release, why: String },
     /// The check did not complete, with the reason in a person's words.
@@ -487,6 +638,10 @@ pub struct Check {
     pub state: State,
     /// Whether the result window is open.
     pub open: bool,
+    /// The staging worker's receiver, when a download is in flight. The same
+    /// payload shape as the check: the worker reports an `Outcome`, and the poll
+    /// turns it into a `State`.
+    rx_stage: Option<std::sync::mpsc::Receiver<Result<Outcome, String>>>,
 }
 
 impl Default for Check {
@@ -494,6 +649,7 @@ impl Default for Check {
         Self {
             rx: None,
             state: State::Idle,
+            rx_stage: None,
             open: false,
         }
     }
@@ -502,6 +658,38 @@ impl Default for Check {
 impl Check {
     /// Start a check. A second request while one is in flight is ignored: two
     /// answers arriving out of order would show the older one last.
+    /// Ask for the files of a manifest that has already verified, on a worker of
+    /// its own. A 9 MB download must not freeze the editor, and it is a separate
+    /// decision from asking which release is newest: the person chose to download.
+    pub fn start_stage(&mut self, manifest: Manifest, proxy: String) {
+        if self.rx_stage.is_some() {
+            return;
+        }
+        self.state = State::Staging;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.rx_stage = Some(rx);
+        std::thread::spawn(move || {
+            let out = match stage_all(&manifest, &proxy) {
+                Ok((dir, plan)) => {
+                    // The elevation question is Windows' answer about the real
+                    // folder, asked once, off the UI thread.
+                    let elevated = plan
+                        .first()
+                        .and_then(|r| r.target.parent())
+                        .map(macpad_updater::needs_elevation)
+                        .unwrap_or(false);
+                    Ok(Outcome::Staged {
+                        dir,
+                        plan,
+                        elevated,
+                    })
+                }
+                Err(why) => Ok(Outcome::StageFailed(why)),
+            };
+            let _ = tx.send(out);
+        });
+    }
+
     pub fn start(&mut self, current: &str, proxy: String) {
         if self.state == State::Checking {
             return;
@@ -535,6 +723,24 @@ impl Check {
                     latest: cur,
                 };
                 self.rx = None;
+                true
+            }
+            Ok(Ok(Outcome::Staged {
+                dir,
+                plan,
+                elevated,
+            })) => {
+                self.state = State::Staged {
+                    dir,
+                    plan,
+                    elevated,
+                };
+                self.rx_stage = None;
+                true
+            }
+            Ok(Ok(Outcome::StageFailed(why))) => {
+                self.state = State::StageFailed(why);
+                self.rx_stage = None;
                 true
             }
             Ok(Ok(Outcome::Trusted { release, manifest })) => {
