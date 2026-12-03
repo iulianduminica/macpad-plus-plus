@@ -1622,7 +1622,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("update.apply_failed", "The update was not installed:"),
     (
         "update.elevated_note",
-        "This install lives in a folder that needs Administrator rights. Run MacPad-Setup.exe from the download page to update it; the updater does not replace files it may not write to.",
+        "This install is in a folder that needs Administrator rights. Run MacPad-Setup.exe from the download page: the updater does not write where it may not.",
     ),
     (
         "update.run_installer",
@@ -1638,7 +1638,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "update.plan_elevated",
-        "Administrator permission would be asked for once.",
+        "Windows will ask for Administrator permission once.",
     ),
     (
         "update.plan_local",
@@ -1646,15 +1646,15 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     (
         "update.signed_list",
-        "The files below are listed in a manifest signed by this project's release key, and verified by this build:",
+        "Files signed by this project's release key, checked on this machine:",
     ),
     (
         "update.no_install_yet",
-        "This version does not download or install anything. Open the download page to get the release.",
+        "This check downloads nothing and installs nothing. Open the download page to get the release.",
     ),
     (
         "update.untrusted_note",
-        "The newest release publishes a list of files this build could not verify, so nothing from that list is shown:",
+        "The newest release's file list failed the signature check, so nothing from it is shown:",
     ),
     ("update.failed", "The update check did not finish."),
     (

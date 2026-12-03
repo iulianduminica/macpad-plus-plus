@@ -3,10 +3,10 @@
 A text editor for Windows and macOS, written in Rust, that behaves like
 Notepad++. It opens big files fast, highlights syntax for 94 languages, searches
 with regular expressions, and keeps the key bindings people already have in
-their fingers. It is a native binary — `.exe` on Windows, a universal `.app` in
-a `.dmg` on macOS — not an app that drags a runtime in behind it. It
-shares no source file with Notepad++: it was written from Notepad++'s
-behaviour, menus and file formats. MacPad++ is free software under the GNU GPL
+their fingers. It is a native binary: `.exe` on Windows, a universal `.app` in
+a `.dmg` on macOS, with no runtime bundled behind it. It shares no source file
+with Notepad++: it was written from Notepad++'s behaviour, menus and file
+formats. MacPad++ is free software under the GNU GPL
 v3, the same licence Notepad++ uses.
 
 ![The editor with a Rust file open](docs/screenshots/editor.png)
@@ -65,8 +65,6 @@ already know keep working.
 
 ## How it compares to Notepad++
 
-This is the question people ask first, so it is answered plainly.
-
 | Area | Notepad++ | MacPad++ |
 | --- | --- | --- |
 | Written in | C++, Win32 and GDI | Rust, egui on winit |
@@ -77,29 +75,24 @@ This is the question people ask first, so it is answered plainly.
 | Syntax languages | The Language menu | All 94 items on that menu |
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
-| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, tab several panels on one edge, drag a tab between edges, float a panel in its own window, drag the divider to resize the column. The edge, the float, the visibility and the column width come back on the next start. What it does not do is split a panel against the text |
-| Built in updater | Yes | `Help > Check for Updates` reads the release manifest and checks its signature against a key compiled into the program, then says what it found, in as many words. Files are fetched only when the person presses the button that says so, into a temp folder, accepted by size and SHA-256. Replacing files is a second, separate press, in a folder the program may write to, keeping `.old` backups and needing a restart the person performs; where the install belongs to Windows it hands off to the installer, and on macOS and Linux the replace path says plainly that the platform's package does the installing, rather than pretending to have done it. See [docs/UPDATES.md](docs/UPDATES.md) |
+| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, tab several panels on one edge, drag a tab between edges, float a panel in its own window, drag the divider to resize the column. The edge, the float, the visibility and the column width come back on the next start, read from `session.toml` when the plugin registers the panel again. It does not split a panel against the text |
+| Built in updater | Yes | `Help > Check for Updates` reads the release manifest, checks its signature against a key compiled into the program, and reports what it found. Files are downloaded only on a button press, into a temp folder, checked by size and SHA-256. Replacing files is a second press, in a folder the program can write to, with `.old` backups and a restart you do yourself. An install owned by Windows is handed to `MacPad-Setup.exe`; on macOS and Linux the program says the package installs the update. See [docs/UPDATES.md](docs/UPDATES.md) |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,603,405 conventional, 9,062,400 recommended |
 | Licence | GPL v3 with its own clarifications | GPL v3 with its own clarifications |
 
-MacPad++ is not a port, and it is not a skin over Notepad++. It is a
-reimplementation, and on size the honest answer depends on which installer you
-count. The conventional one is 4,603,405 bytes, 65% of Notepad++'s 7,048,536.
-The recommended one — `MacPad-Setup.exe`, the custom installer, with its own
-wizard, the default-editor question, and an uninstaller that appears in
-Add/Remove Programs - is 9,062,400 bytes, 129% of Notepad++'s.
+MacPad++ is a reimplementation, with no code shared with Notepad++. On
+size, which installer you count matters. The conventional one is 4,603,405
+bytes, 65% of Notepad++'s 7,048,536. The recommended one, `MacPad-Setup.exe`,
+is 9,062,400 bytes, 129% of Notepad++'s: it has its own wizard, asks the
+default-editor question, and puts an uninstaller in Add/Remove Programs.
 
-The bigger file is the headline because of what it does on your machine, not
-because of its size, and the smaller one sits beside it on the same page. Say
-which of the two you would prefer to be the default and it will move. It has no
-installer that talks to a server. The update check is the only outbound request in the program: it
-reads one GitHub endpoint and writes nothing at that point. A download happens only
-when the person presses the button that says so, into a temp folder, and the bytes
-are accepted by size and SHA-256 against the signed manifest; replacing files
-happens on a second press, in a folder the program is allowed to write to, with
-`.old` backups and a restart the person performs. That is a deliberate limit, stated
-in the dialog as well as here.
+Neither installer talks to a server. The update check is the program's only
+outbound request: it reads one GitHub endpoint and writes nothing. A download
+starts on a button press, into a temp folder, and the bytes are accepted by size
+and SHA-256 against the signed manifest. Replacing files takes a second press,
+in a folder the program is allowed to write to, keeps `.old` backups, and needs
+a restart you perform. The dialog states each of these as it happens.
 
 ## Plugins
 
@@ -118,10 +111,10 @@ What that means in practice:
   deprecated, will not behave.
 - Compatibility is not guaranteed plugin by plugin. There is no catalogue of
   tested plugins, and 100 percent compatibility is not claimed.
-- On macOS the picture is worse, and it is worth being blunt about it. Notepad++
-  plugins are Windows `.dll` files. A macOS build of MacPad++ has no Windows
-  loader, so a plugin has to be recompiled for macOS by its author, and the
-  docking panels rely on Win32 windows. Expect plugin support on Windows.
+- On macOS, Notepad++ plugins are Windows `.dll` files and a macOS build of
+  MacPad++ has no Windows loader, so a plugin has to be recompiled by its author,
+  and the docking panels rely on Win32 windows. Expect plugin support on
+  Windows.
 
 ## Installing it
 
@@ -174,12 +167,12 @@ CI builds a Linux binary and proves it links: the Scintilla and Oniguruma C
 sources compile, and every shared object resolves. It is packaged as a portable
 tarball on the release page.
 
-What is Linux-specific is honest about itself. `crates/core`, `crates/search`
-and `crates/syntax` run their full suites there; the app's own tests drive a
-live GUI, and a CI runner has no display, so they are not run there. The plugin
-host needs an `HWND`, so `.dll` plugins are a Windows feature — a Linux build
-answers the plugin docking messages with the truth, that the panel is not
-docked, rather than pretending. There is no `.deb`, no `.rpm` and no Flatpak.
+The Linux-specific parts say what they are. `crates/core`, `crates/search` and
+`crates/syntax` run their full suites there; the app's own tests drive a live
+GUI, and a CI runner has no display, so they are not run there. The plugin host
+needs an `HWND`, so `.dll` plugins are a Windows feature: a Linux build answers
+the plugin docking messages with the truth, that the panel is not docked. There
+is no `.deb`, no `.rpm` and no Flatpak.
 
 ![Preferences, with the Editor page open](docs/screenshots/preferences.png)
 
@@ -194,16 +187,28 @@ library the C++ Scintilla editor uses, vendored into this repository and
 compiled in. The interface is drawn by egui, which is why the window looks the
 same on every machine and why the menus are drawn rather than native. Plugins
 talk to the editor over a message interface, and their windows are real Win32
-windows that MacPad++ **adopts**: it takes the child window the plugin made, turns it into a top-level window owned by the editor, and places it over the strip column at the edge the plugin asked for. Being a top-level is the whole trick - a child window is painted over by the editor GPU surface, and a top-level composites above it. Drag a tab to an edge and the panel moves there; the plugin's own window follows, not just the tab.
+windows that MacPad++ adopts: it takes the child window the plugin made, turns
+it into a top-level window owned by the editor, and places it over the strip
+column at the edge the plugin asked for. Top-level is the point. A child window
+is painted over by the editor's GPU surface, and a top-level composites above
+it. Drag a tab to an edge and the panel moves there, with the plugin's own
+window following it.
 
-**Float** a panel and it opens in a real window of its own — a Win32 window, because the content is a window this program does not draw — and you can drag it to a second monitor. Closing that window docks the panel back to the edge it came from: a panel's close button is on its tab, not on the window's title bar, and a tool window that destroys a plugin's dialog when you click `X` is a crash the plugin author cannot debug. **Resize** the docked column by dragging the divider between it and the text, and
-what you leave is what you get next time: the width of the column, the edge a panel
-sits on, whether it was floating and where, and whether it was hidden - all of it
-read back from `session.toml` when the plugin registers the panel again, with a
-float whose monitor is gone moved back onto a screen that exists. Notepad++ also
-splits a panel against the text, so a panel and the editor share the window side by
-side; MacPad++ does not do that, and says so. The document split is there: View >
-Move to Other View, Clone to Other View, Close Other View, Focus Other Pane.
+Floating a panel opens a real window of its own, a Win32 window, because the
+content is a window this program does not draw, and you can drag it to a second
+monitor. Closing that window docks the panel back to the edge it came from. The
+close button for a panel is on its tab, not on the window's title bar: a tool
+window that destroys a plugin's dialog when you click `X` is a crash the plugin
+author cannot debug.
+
+Drag the divider between a docked column and the text to resize it, and what you
+leave is what you get next time. The width of the column, the edge a panel sits
+on, whether it was floating and where, and whether it was hidden are read from
+`session.toml` when the plugin registers the panel again, and a float whose
+monitor is gone is moved back onto a screen that exists. Notepad++ can split a
+panel against the text, so a panel and the editor share the window side by side;
+MacPad++ does not. The document split is there: View > Move to Other View, Clone
+to Other View, Close Other View, Focus Other Pane.
 
 ## For developers
 
@@ -219,7 +224,7 @@ workload.
     git clone https://github.com/iulianduminica/macpad-plus-plus.git
     cd macpad
     cargo run --release          # start the editor
-    cargo test --workspace       # 864 tests
+    cargo test --workspace       # 967 tests
     cargo clippy --workspace --all-targets -- -D warnings
     cargo fmt --all --check
     powershell -File tools/package.ps1   # builds dist\*.exe and *.zip
@@ -250,7 +255,7 @@ Plugins are loaded from `%APPDATA%\MacPad++\plugins` and from the folder you
 set in Preferences. Install a plugin the way you would install a program from a
 stranger: read its source first, because that is the only review it gets.
 
-Two more things worth knowing. The editor is not signed, so Windows SmartScreen
+Two more things. The editor is not signed, so Windows SmartScreen
 will warn on every download; that is expected, not a sign of tampering. And
 opening a file does not execute it, but the Run command (F5) does run a
 command you typed, so treat saved sessions the way you treat saved macros.
@@ -262,10 +267,9 @@ your option, any later version). The full text, including what you may do with
 the source, is in [LICENSE](LICENSE), verbatim.
 
 The project notice, and the clarifications about plugins in plain words, are in
-[COPYING.md](COPYING.md). They used to sit at the top of LICENSE, and that is
-why a machine reading the repository reported the licence as custom rather than
-as GPL-3.0: the notice is not part of the standard text, so the text stopped
-matching. Moving it changes no term. The notice says so itself, and the GPL
+[COPYING.md](COPYING.md). They used to sit at the top of [LICENSE](LICENSE), and
+that made tools report the licence as custom instead of GPL-3.0: the standard
+text no longer matched. Moving the notice changes no term, and the GPL text
 below it is untouched. The same sentence about the licence is in the program,
 under the `?` menu.
 

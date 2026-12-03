@@ -2163,7 +2163,14 @@ impl MacPadApp {
             return;
         }
         let dir = Settings::config_dir().join("plugins");
-        for path in macpad_plugins::PluginHost::scan(&dir) {
+        let (found, unreadable) = macpad_plugins::PluginHost::scan_with_status(&dir);
+        if let Some(e) = unreadable {
+            // The folder is what the person configured, so the message names it:
+            // "no plugins" and "the plugins folder cannot be read" look the same
+            // on screen and mean different things.
+            self.plugin_errors.push((dir.clone(), e.to_string()));
+        }
+        for path in found {
             if let Err(e) = self.plugins.load(&path) {
                 self.plugin_errors.push((path.clone(), e.to_string()));
             }

@@ -109,8 +109,19 @@ impl PluginHost {
 
     /// Every `*.dll` in `dir`, sorted by name. A missing directory is empty.
     pub fn scan(dir: &Path) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Vec::new();
+        Self::scan_with_status(dir).0
+    }
+
+    /// The plugins in `dir`, and the reason there are none to look at.
+    ///
+    /// The reason matters. An empty folder is a normal state and answers with
+    /// `None`; a folder that cannot be opened is a configuration the person set
+    /// up, and answering with an empty list hides it. The editor shows the second
+    /// case in its plugin diagnostics.
+    pub fn scan_with_status(dir: &Path) -> (Vec<PathBuf>, Option<std::io::Error>) {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(e) => e,
+            Err(e) => return (Vec::new(), Some(e)),
         };
         let mut out: Vec<PathBuf> = entries
             .flatten()
@@ -122,7 +133,7 @@ impl PluginHost {
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .cmp(&b.file_name().map(|n| n.to_string_lossy().to_lowercase()))
         });
-        out
+        (out, None)
     }
 
     /// Load one plugin and run the handshake.
@@ -317,5 +328,56 @@ mod tests {
             "not a Notepad++ plugin (no setInfoCallback/getInfoCallback)"
         );
         assert_eq!(PluginError::NotFound.to_string(), "plugin file not found");
+    }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::PluginHost;
+    use std::path::PathBuf;
+
+    fn temp(tag: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("macpad-scan-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_opened_reports_the_reason() {
+        // The case the editor used to hide: plugin loading is on, and the folder
+        // is not there. An empty list is not an answer a person can act on.
+        let missing = temp("missing");
+        let (found, err) = PluginHost::scan_with_status(&missing);
+        assert!(found.is_empty());
+        let e = err.expect("a folder that is not there is an error, not an empty list");
+        assert!(
+            e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error().is_some(),
+            "the OS message is carried through: {e}"
+        );
+    }
+
+    #[test]
+    fn an_empty_folder_is_not_an_error() {
+        // A person with plugins switched off, and nothing installed, should not
+        // be told anything is wrong.
+        let empty = temp("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let (found, err) = PluginHost::scan_with_status(&empty);
+        assert!(found.is_empty());
+        assert!(err.is_none(), "an empty folder is a normal state");
+        let _ = std::fs::remove_dir_all(&empty);
+    }
+
+    #[test]
+    fn a_file_where_the_folder_should_be_is_reported() {
+        let p = temp("file");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&p);
+        std::fs::write(&p, b"not a folder").unwrap();
+        let (found, err) = PluginHost::scan_with_status(&p);
+        assert!(found.is_empty());
+        assert!(err.is_some(), "a file is not a plugins folder");
+        let _ = std::fs::remove_file(&p);
     }
 }
