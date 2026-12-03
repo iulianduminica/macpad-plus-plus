@@ -17,6 +17,10 @@ jobs:
   test:
     name: Lint and test
     runs-on: windows-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -111,6 +115,10 @@ jobs:
   windows:
     name: Windows exe, installer, zip
     runs-on: windows-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 60
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -335,6 +343,10 @@ jobs:
   windows32:
     name: Windows 32-bit exe
     runs-on: windows-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 45
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -370,6 +382,10 @@ jobs:
   plugin_matrix:
     name: Plugin compatibility matrix
     runs-on: windows-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 30
     needs: windows
     steps:
       - uses: actions/checkout@v4
@@ -414,6 +430,10 @@ jobs:
     # not pinned to a version because GitHub migrates the -latest label and
     # retires the numbered ones; a pinned label is a date of expiry.
     runs-on: macos-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 45
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -511,6 +531,10 @@ jobs:
     # This job is a build and a link proof, not a shipped product: no package
     # manager, no icon theme, no distribution.
     runs-on: ubuntu-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 45
     needs: test
     env:
       # The bundled Oniguruma, the same choice the macOS job makes, so the regex
@@ -603,6 +627,10 @@ jobs:
     # whole set.
     needs: [windows, macos, linux]
     runs-on: windows-latest
+    # A GitHub-hosted macOS runner was cancelled at exactly 15:00 twice, and a step that
+    # hangs with no deadline burns the platform default of six hours. Every job states how
+    # long it is allowed to take, so a lost runner or a wedged test says so in minutes.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
