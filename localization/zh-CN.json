@@ -987,6 +987,8 @@
     "update.restart_note": "当前运行的是旧版本。请关闭并重新打开 MacPad++ 以启动新版本。",
     "update.apply_failed": "更新未安装：",
     "update.elevated_note": "此安装位于需要管理员权限的文件夹中。请从下载页面运行 MacPad-Setup.exe；更新程序不会替换其无权写入的文件。",
+    "update.run_installer": "运行安装程序（Windows 将请求一次权限）",
+    "update.handoff": "安装程序正在运行。请在那里完成安装，然后重启 MacPad++。",
     "update.plan_replace": "{name} 将被替换（当前文件保留为 {backup}）",
     "update.plan_elevated": "将请求一次管理员权限。",
     "update.plan_local": "无需提升权限：这些文件位于此程序可写入的文件夹中。",

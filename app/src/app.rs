@@ -2590,6 +2590,12 @@ impl MacPadApp {
                                     .weak()
                                     .small(),
                             );
+                            // The installer is in the verified set, so the
+                            // handoff has something to run. Its manifest asks
+                            // Windows; the updater does not.
+                            if ui.button(i18n::t("update.run_installer")).clicked() {
+                                self.update.handoff_to_installer(plan);
+                            }
                         }
                         ui.label(
                             egui::RichText::new(i18n::t("update.no_install_yet"))
@@ -2610,6 +2616,10 @@ impl MacPadApp {
                                 .weak()
                                 .small(),
                         );
+                    }
+                    State::Handoff(which) => {
+                        ui.label(i18n::t("update.handoff"));
+                        ui.label(egui::RichText::new(which.as_str()).weak().small());
                     }
                     State::ApplyFailed(why) => {
                         ui.label(i18n::t("update.apply_failed"));

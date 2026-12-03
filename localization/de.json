@@ -987,6 +987,8 @@
     "update.restart_note": "Die jetzt laufende Version ist die alte. Beenden und öffnen Sie MacPad++, um die neue zu starten.",
     "update.apply_failed": "Das Update wurde nicht installiert:",
     "update.elevated_note": "Diese Installation liegt in einem Ordner, der Administratorrechte benötigt. Führen Sie MacPad-Setup.exe von der Download-Seite aus; der Updater ersetzt keine Dateien, in die er nicht schreiben darf.",
+    "update.run_installer": "Installationsprogramm ausführen (Windows fragt einmal nach der Berechtigung)",
+    "update.handoff": "Das Installationsprogramm läuft. Schließen Sie es dort ab und starten Sie MacPad++ neu.",
     "update.plan_replace": "{name} würde ersetzt (die aktuelle Datei bleibt als {backup} erhalten)",
     "update.plan_elevated": "Administratorrechte würden einmalig angefragt.",
     "update.plan_local": "Keine Rechteerhöhung nötig: Die Dateien liegen in einem Ordner, in den dieses Programm schreiben darf.",

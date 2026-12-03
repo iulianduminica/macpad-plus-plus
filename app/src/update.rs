@@ -707,6 +707,9 @@ pub enum State {
     /// The replacement stopped. The message says whether the previous files were
     /// put back, in as many words.
     ApplyFailed(String),
+    /// The installer was started, and Windows will ask. The message names the
+    /// file that was launched, so a person can see what they are approving.
+    Handoff(String),
     /// A newer release whose file list did not verify, with the reason.
     Untrusted { release: Release, why: String },
     /// The check did not complete, with the reason in a person's words.
@@ -780,6 +783,26 @@ impl Check {
     /// the UI. The plan is the one that was measured and shown, passed in as it
     /// stands - the updater does not re-scan the folder and "discover" a plan the
     /// person did not agree to.
+    /// Hand the install to the program that knows how to do it: the staged
+    /// `MacPad-Setup.exe`, whose manifest asks Windows for elevation. The updater
+    /// does not elevate itself - that would be a second elevation path with a
+    /// second prompt and no installer behind it.
+    ///
+    /// Spawning is not blocking, so this runs on the UI thread and reports
+    /// straight back: the failure to launch is a message, not a job.
+    pub fn handoff_to_installer(&mut self, plan: &[macpad_updater::Replace]) {
+        let Some(installer) = macpad_updater::staged_installer(plan) else {
+            self.state = State::ApplyFailed(
+                "the verified files do not include an installer, so the install cannot be handed over".to_string(),
+            );
+            return;
+        };
+        match macpad_updater::launch_installer(&installer) {
+            Ok(()) => self.state = State::Handoff(installer.display().to_string()),
+            Err(why) => self.state = State::ApplyFailed(why),
+        }
+    }
+
     pub fn start_apply(&mut self, plan: Vec<macpad_updater::Replace>) {
         if self.rx_stage.is_some() {
             return;

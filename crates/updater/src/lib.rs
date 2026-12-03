@@ -27,12 +27,14 @@
 
 mod apply;
 mod base64;
+mod elevate;
 mod manifest;
 mod sign;
 mod stage;
 mod verify;
 
 pub use apply::{ApplyError, ApplyOutcome, apply, apply_keeping_backups};
+pub use elevate::{INSTALLER, launch_installer, staged_installer};
 pub use manifest::{Asset, Manifest, ManifestError, ParseOutcome, sha256_hex as asset_sha256};
 pub use sign::{KeyPair, Signature, Signed, SignedManifest, sign, verify_signature};
 pub use stage::{PlanError, Replace, backup_path, describe, needs_elevation, plan, staging_dir};

@@ -1625,6 +1625,14 @@ const ENGLISH: &[(&str, &str)] = &[
         "This install lives in a folder that needs Administrator rights. Run MacPad-Setup.exe from the download page to update it; the updater does not replace files it may not write to.",
     ),
     (
+        "update.run_installer",
+        "Run the installer (Windows will ask for permission once)",
+    ),
+    (
+        "update.handoff",
+        "The installer is running. Finish it there, then restart MacPad++.",
+    ),
+    (
         "update.plan_replace",
         "{name} would be replaced (the current file is kept as {backup})",
     ),
