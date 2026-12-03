@@ -42,6 +42,9 @@ icon and the signature, and mounts the dmg to inspect it.
 - Find and replace with regular expressions, whole word, wrap around, and a
   count of the matches.
 - Multiple documents in tabs, with a tab bar you can reorder.
+- Two documents side by side: View > Move to Other View puts the current document
+  in a second pane, Clone to Other View shows the same file in both, and Close
+  Other View / Focus Other Pane finish the set.
 - Column (block) selection, and a clipboard history.
 - Macros you record and replay, bound to keys.
 - A document map, a function list, and a project panel.
@@ -74,7 +77,7 @@ This is the question people ask first, so it is answered plainly.
 | Syntax languages | The Language menu | All 94 items on that menu |
 | Settings | `config.xml` | `settings.toml`, plus `shortcuts.toml` and `session.toml` |
 | Plugins | Loads `.dll` plugins | Loads the same `.dll` plugins on Windows, see below |
-| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, drag a tab between them, float a panel in its own window. No splitting |
+| Dockable plugin panels | Float, drag, dock, split | Dock to any of the four edges, tab several panels on one edge, drag a tab between edges, float a panel in its own window, drag the divider to resize the column. The edge, the float, the visibility and the column width come back on the next start. What it does not do is split a panel against the text |
 | Built in updater | Yes | No. `Help > Check for Updates` asks GitHub what is newest and opens the page; it downloads nothing and changes nothing |
 | Macros, search, column mode, session restore | Yes | Yes |
 | Installer size | 7,048,536 bytes | 4,487,091 conventional, 8,913,920 recommended |
@@ -189,7 +192,14 @@ same on every machine and why the menus are drawn rather than native. Plugins
 talk to the editor over a message interface, and their windows are real Win32
 windows that MacPad++ **adopts**: it takes the child window the plugin made, turns it into a top-level window owned by the editor, and places it over the strip column at the edge the plugin asked for. Being a top-level is the whole trick - a child window is painted over by the editor GPU surface, and a top-level composites above it. Drag a tab to an edge and the panel moves there; the plugin's own window follows, not just the tab.
 
-**Float** a panel and it opens in a real window of its own — a Win32 window, because the content is a window this program does not draw — and you can drag it to a second monitor. Closing that window docks the panel back to the edge it came from: a panel's close button is on its tab, not on the window's title bar, and a tool window that destroys a plugin's dialog when you click `X` is a crash the plugin author cannot debug. Notepad++ also splits a panel against the text; MacPad++ does not do that yet, and says so.
+**Float** a panel and it opens in a real window of its own — a Win32 window, because the content is a window this program does not draw — and you can drag it to a second monitor. Closing that window docks the panel back to the edge it came from: a panel's close button is on its tab, not on the window's title bar, and a tool window that destroys a plugin's dialog when you click `X` is a crash the plugin author cannot debug. **Resize** the docked column by dragging the divider between it and the text, and
+what you leave is what you get next time: the width of the column, the edge a panel
+sits on, whether it was floating and where, and whether it was hidden - all of it
+read back from `session.toml` when the plugin registers the panel again, with a
+float whose monitor is gone moved back onto a screen that exists. Notepad++ also
+splits a panel against the text, so a panel and the editor share the window side by
+side; MacPad++ does not do that, and says so. The document split is there: View >
+Move to Other View, Clone to Other View, Close Other View, Focus Other Pane.
 
 ## For developers
 
