@@ -30,3 +30,8 @@ path = "src/bin/manifest.rs"
 [[bin]]
 name = "macpad-check"
 path = "src/bin/check.rs"
+
+# Edition 2024 does not auto-discover `src/bin`, so every binary is declared.
+[[bin]]
+name = "macpad-apply"
+path = "src/bin/apply.rs"
