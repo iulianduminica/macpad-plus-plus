@@ -603,8 +603,6 @@ jobs:
     # whole set.
     needs: [windows, macos, linux]
     runs-on: windows-latest
-    env:
-      MACPAD_VERSION: ${{ env.MACPAD_VERSION }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -630,12 +628,21 @@ jobs:
           MACPAD_SIGNING_KEY: ${{ secrets.MACPAD_SIGNING_KEY }}
         run: |
           # Every field the updater will be told - name, URL, exact size, SHA-256 -
-          # is measured from the bytes this job just built, and the manifest is
-          # then run through the updater's own parser: a manifest the installed
-          # program would refuse fails this job, not a person's machine.
+          # is measured from the bytes the packaging jobs produced, and the
+          # manifest is then run through the updater's own parser: a manifest the
+          # installed program would refuse fails this job, not a person's machine.
+          #
+          # The version comes out of Cargo.toml, the file the lint job checks the
+          # workflow against. A job-level `env:` cannot reference the workflow's
+          # `env:` context - a workflow-compile error with no jobs to show for it,
+          # which is how this was found - and copying the number here would be a
+          # third place to keep in step.
+          $ver = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([0-9.]+)"')).Groups[1].Value
+          if (-not $ver) { throw "the workspace version could not be read from Cargo.toml" }
+          "release version: $ver"
           cargo run --release -p macpad-updater --bin macpad-manifest -- `
-            --dir dist --version "$env:MACPAD_VERSION" `
-            --base-url "https://github.com/iulianduminica/macpad-plus-plus/releases/download/v$env:MACPAD_VERSION" `
+            --dir dist --version "$ver" `
+            --base-url "https://github.com/iulianduminica/macpad-plus-plus/releases/download/v$ver" `
             --notes-url "https://github.com/iulianduminica/macpad-plus-plus/releases/latest"
           if ($LASTEXITCODE -ne 0) { throw "macpad-manifest refused the files in dist/" }
           if ([string]::IsNullOrWhiteSpace($env:MACPAD_SIGNING_KEY)) {
