@@ -1,37 +1,37 @@
 # Updates, and who is allowed to offer one
 
-MacPad++ checks for an update, says what it found, and stops there. It never installs
-anything without being asked, and it never acts on an answer it cannot verify. This
-file records how that works and how the release key is held, because the difference
-between an updater and a download endpoint is a piece of paper.
+MacPad++ checks for an update, says what it found, and stops there. It installs
+nothing without being asked, and it acts on no answer it cannot verify. This file
+records how that works and how the release key is held. What separates an updater
+from an open download endpoint is a key only the project has.
 
 ## What is checked, in order
 
-1. **The signature.** A release publishes `macpad-manifest.json` and
+1. The signature. A release publishes `macpad-manifest.json` and
    `macpad-manifest.json.minisign`. The signature is checked against the public key
    compiled into this program from `keys/macpad-minisign.pub`. Nothing in the
    manifest is read before that check passes: a version, a URL and a hash that
-   anyone can type are not information, they are input.
-2. **The manifest's own shape.** `schema` must be the version this program
+   anyone can type is input, and it is treated as untrusted until the check.
+2. The manifest's own shape. `schema` must be the version this program
    implements; asset names may not contain a path separator; every URL must be
    HTTPS; a size of zero and a hash that is not 64 lowercase hex characters are
    refused. A manifest the program would refuse is a build failure in CI, not a
    message on someone's screen.
-3. **That the manifest describes the release it came from.** The version in the
+3. That the manifest describes the release it came from. The version in the
    manifest must be the version the release page reports. A signed manifest for a
    different build is signed, well-formed, and a lie about this release.
-4. **The bytes, twice.** Each file is fetched into a staging folder under the temp
+4. The bytes, twice. Each file is fetched into a staging folder under the temp
    directory; `Content-Length` is compared to the manifest's size while downloading,
    and the SHA-256 of what landed on disk is compared to the manifest's hash. A set
    where one file fails is refused as a set.
-5. **That this process may write there.** The plan names each target and its
+5. That this process may write there. The plan names each target and its
    `.old` backup. If a write probe says the install folder belongs to the system,
    the program says so and hands off to the installer; it does not elevate itself.
 
-A refusal is a sentence, not a spinner. `the newest release publishes no signed
-manifest`, `the signed manifest lists 0.2.2, the release page reports 0.2.1` and
-`the bytes received are not the bytes the manifest describes` are answers a person
-can act on, and they are the designed outcomes, not error paths.
+A refusal is a sentence. `the newest release publishes no signed manifest`, `the
+signed manifest lists 0.2.2, the release page reports 0.2.1` and `the bytes received
+are not the bytes the manifest describes` name what happened and what to do next.
+Refusals like these are designed outcomes, and the dialog shows them in full.
 
 ## Replacing files, and the undo
 
@@ -85,12 +85,12 @@ cargo run --release -p macpad-updater --bin macpad-check -- \
 ```
 
 `macpad-check` prints `TRUSTED` and exits 0, or prints `UNTRUSTED` and exits 1.
-**With no secret set, the release ships an unsigned manifest and the run summary
-says so** — `manifest: **unsigned** - no signing key in this repository's secrets;
-the updater will refuse it`. That is the state of `v0.2.1`: the manifest lists all
-five assets and every published file's SHA-256 matches it, and installed programs
-refuse to offer the update, which is the correct answer to an inventory nobody
-signed.
+With no secret set, the release ships an unsigned manifest and the run summary says
+so: `manifest: **unsigned** - no signing key in this repository's secrets; the
+updater will refuse it`. That is the state of `v0.2.1` and `v0.2.2`: each manifest
+lists all five assets, every published file's SHA-256 matches it, and installed
+programs refuse to offer the update. An inventory nobody signed is not something
+the program can act on.
 
 `macpad-apply` runs the same chain on the command line, for a portable install:
 
@@ -103,26 +103,26 @@ cargo run --release -p macpad-updater --bin macpad-apply -- \
 Without `--apply` it prints the plan and changes nothing, which is what makes a
 rehearsal safe.
 
-## A format note, so nobody is surprised
+## Signature format and interop
 
-The signature envelope is minisign's format — the two base64 blocks, `untrusted`
-comment line included — and the Ed25519 signature is over `keynum || pubkey ||
-message`. That is a deliberate deviation from upstream minisign, which salts the
-message with Argon2id. The consequence: `minisign -V` will not verify what
+The signature envelope is minisign's format: the two base64 blocks, `untrusted`
+comment line included. The Ed25519 signature is over `keynum || pubkey || message`.
+That is a deliberate deviation from upstream minisign, which salts the message with
+Argon2id. The consequence: `minisign -V` will not verify what
 `macpad-sign` produces, and `macpad-check` will not verify what `minisign -S`
 produces. The signing tool, the verification tool, the key and the program that
 obeys the answer are all in this repository and covered by its tests. Anyone who
 needs interop with the `minisign` command should read `crates/updater/src/sign.rs`
 before deciding this is the right trade.
 
-## The manifest describes the release, not one job's folder
+## The manifest covers the whole release
 
 The manifest is produced by the `Release manifest, signed` job, which depends on the
 Windows, macOS and Linux jobs and downloads their artifacts. Measuring a job's own
 `dist` misses the files built elsewhere: `v0.2.1` first shipped a manifest of three
 assets for a release of five, and later acquired a five-asset manifest from a
-**different run**, whose rebuilt bytes differ by hundreds of bytes — so the files
-and the inventory disagreed, and the updater refused everything. It was fixed by
-republishing the files from the run whose manifest covers them. The rule is simple
-and it is the reason this section exists: **a release's manifest is generated by the
-run that built its files.**
+different run, whose rebuilt bytes differ by hundreds of bytes. The files and the
+inventory disagreed, and the updater refused everything; it was fixed by
+republishing the files from the run whose manifest covers them.
+
+The rule: a release's manifest is generated by the run that built its files.
