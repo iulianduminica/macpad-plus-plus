@@ -9762,21 +9762,6 @@ impl MacPadApp {
                 )
             })
             .collect();
-        // The panels plugins have docked. One column, tabbed: MacPad++ adopts
-        // the plugin's own window and lays it out in the rectangle this pass
-        // computes, so the panel appears where the tab says it is. Notepad++
-        // lets a user drag a panel to any edge and float it; that is the
-        // docking manager's mouse UI, not part of any message a plugin calls,
-        // and it is the one piece not reproduced.
-        // A float closed from its own title bar. The window procedure reparented
-        // the plugin back to this window; the state and the docked style are the
-        // program's job, so they are repaired here, on the frame after.
-        for h in crate::docking::Docking::take_closed() {
-            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
-            if self.docking.note_closed(h, owner) {
-                ctx.request_repaint();
-            }
-        }
         egui::SidePanel::right("doc_list")
             .default_width(240.0)
             .min_width(160.0)
@@ -12515,6 +12500,25 @@ impl eframe::App for MacPadApp {
         self.context_menu_window(ctx);
         self.search_engine_window(ctx);
         self.plugin_panel_strips(ctx);
+        // A float closed from its own title bar. The window procedure reparented
+        // the plugin back to this window; the state, the docked style and the
+        // pane's place in its column are this program's job, so they are repaired
+        // here, on the frame after.
+        //
+        // This drain used to sit in doc_list_panel, which returns early when the
+        // Document List is closed. In a normal session, then, a closed float was
+        // never repaired at all: the pane stayed at the float's 1400x960 in a
+        // corner, the panel kept its float host, and the tab offered Dock on a
+        // panel the state said was floating. The probe that found it printed the
+        // status line - and the status line never changed, because the code was
+        // not running. It sits here, beside the strips, where every frame
+        // reaches it.
+        for h in crate::docking::Docking::take_closed() {
+            let owner = self.raw_hwnd.map(|w| w as isize).unwrap_or(0);
+            if self.docking.note_closed(h, owner) {
+                ctx.request_repaint();
+            }
+        }
         self.doc_list_panel(ctx);
         self.rename_window(ctx);
         self.window_dialog(ctx);
