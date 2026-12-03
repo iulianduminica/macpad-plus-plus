@@ -1599,6 +1599,18 @@ const ENGLISH: &[(&str, &str)] = &[
     ),
     ("update.available", "{name} is available."),
     ("update.open_page", "Open the download page"),
+    (
+        "update.signed_list",
+        "The files below are listed in a manifest signed by this project's release key, and verified by this build:",
+    ),
+    (
+        "update.no_install_yet",
+        "This version does not download or install anything. Open the download page to get the release.",
+    ),
+    (
+        "update.untrusted_note",
+        "The newest release publishes a list of files this build could not verify, so nothing from that list is shown:",
+    ),
     ("update.failed", "The update check did not finish."),
     (
         "update.note",

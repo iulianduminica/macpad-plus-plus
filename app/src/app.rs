@@ -2483,9 +2483,44 @@ impl MacPadApp {
                                 .small(),
                         );
                     }
-                    State::Available(rel) => {
-                        ui.label(i18n::trf("update.available", &[("name", &rel.name)]));
-                        let url = rel.url.clone();
+                    State::Trusted { release, manifest } => {
+                        ui.label(i18n::trf("update.available", &[("name", &release.name)]));
+                        // The list is quoted only on this arm: it is the one the
+                        // signature vouches for.
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.signed_list"))
+                                .weak()
+                                .small(),
+                        );
+                        for a in &manifest.assets {
+                            ui.label(format!(
+                                "  {}  {}",
+                                a.name,
+                                crate::update::human_size(a.size)
+                            ));
+                        }
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.no_install_yet"))
+                                .weak()
+                                .small(),
+                        );
+                        let url = release.url.clone();
+                        if ui.button(i18n::t("update.open_page")).clicked() {
+                            self.open_url(&url);
+                        }
+                    }
+                    State::Untrusted { release, why } => {
+                        ui.label(i18n::trf("update.available", &[("name", &release.name)]));
+                        // The manifest exists and did not verify: say what is
+                        // known (a newer release is on the page) and what is not
+                        // trusted (its file list), and show nothing from the list.
+                        ui.label(
+                            egui::RichText::new(i18n::t("update.untrusted_note"))
+                                .weak()
+                                .small(),
+                        );
+                        ui.label(egui::RichText::new(why.as_str()).weak().small());
+                        let url = release.url.clone();
                         if ui.button(i18n::t("update.open_page")).clicked() {
                             self.open_url(&url);
                         }

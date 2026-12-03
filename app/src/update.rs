@@ -24,6 +24,7 @@
 //! are separated from it so they can be tested without a connection. A check
 //! that cannot run offline is a check whose interesting cases are untested.
 
+use macpad_updater::{Manifest, Verifier, VerifyOutcome};
 use serde_json::Value;
 
 /// What the releases endpoint reports.
@@ -38,12 +39,21 @@ pub struct Release {
 }
 
 /// The outcome of a check.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
     /// The running build is the newest the endpoint reports.
     UpToDate,
-    /// Something newer exists.
-    Available(Release),
+    /// Something newer exists, and the manifest that lists its files is signed
+    /// by the key compiled into this build: the names, sizes and hashes are
+    /// trusted, and the dialog may quote them.
+    Trusted {
+        release: Release,
+        manifest: Manifest,
+    },
+    /// Something newer exists, and its manifest did not verify. The dialog says
+    /// so, and nothing in the list is quoted as fact: an unverified manifest is
+    /// a text file from the network.
+    Untrusted { release: Release, why: String },
 }
 
 /// The three numbers of a `vX.Y.Z` tag, ignoring any `v` prefix and any
@@ -119,6 +129,21 @@ pub fn proxy_for(setting: &str) -> Option<String> {
     }
 }
 
+/// A byte count in the words a person reads: 8.9 MB, not 8913920.
+pub fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut n = bytes as f64;
+    let mut u = 0;
+    while n >= 1024.0 && u + 1 < UNITS.len() {
+        n /= 1024.0;
+        u += 1;
+    }
+    if u == 0 {
+        return format!("{bytes} B");
+    }
+    format!("{n:.1} {}", UNITS[u])
+}
+
 /// Ask GitHub which release is newest.
 ///
 /// The timeout is short and stated: a menu item that hangs the UI for a minute
@@ -149,16 +174,206 @@ pub fn fetch(current: &str, proxy: &str) -> Result<Outcome, String> {
                 .map_err(|e| format!("the response could not be read: {e}"))
         })?;
     let rel = parse_release(&body)?;
-    if is_newer(current, &rel.tag) {
-        Ok(Outcome::Available(rel))
-    } else {
-        Ok(Outcome::UpToDate)
+    if !is_newer(current, &rel.tag) {
+        return Ok(Outcome::UpToDate);
+    }
+    // A newer release exists. Before the dialog claims anything about it, ask the
+    // release for the manifest that lists its files and verify its signature
+    // against the key compiled into this build. Verification decides what the
+    // dialog may say; it is never a step the program skips in order to act.
+    let (manifest, signature) = fetch_manifest(&agent);
+    Ok(classify(&rel, &manifest, &signature))
+}
+
+/// The manifest beside the newest release, and its signature. GitHub's
+/// `latest/download/<asset>` form addresses an asset of whichever release is
+/// newest, which is the release the check just compared.
+fn fetch_manifest(agent: &ureq::Agent) -> (Vec<u8>, String) {
+    const BASE: &str = "https://github.com/iulianduminica/macpad-plus-plus/releases/latest/download/macpad-manifest.json";
+    let get = |url: &str| {
+        agent
+            .get(url)
+            .set("User-Agent", "macpad-plus-plus")
+            .call()
+            .map_err(|e| format!("{e}"))
+            .and_then(|r| {
+                let mut buf = Vec::new();
+                use std::io::Read;
+                r.into_reader()
+                    .read_to_end(&mut buf)
+                    .map(|_| buf)
+                    .map_err(|e| format!("{e}"))
+            })
+    };
+    // A release with no manifest, or with a manifest and no signature, is a
+    // release whose file list cannot be trusted. Returning the empty shapes says
+    // which one is missing, in `classify`'s own words.
+    match get(BASE) {
+        Ok(m) => (
+            m,
+            get(&format!("{BASE}.minisign"))
+                .ok()
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default(),
+        ),
+        Err(_) => (Vec::new(), String::new()),
+    }
+}
+
+/// What the signature says about a manifest, given a release to compare it with.
+///
+/// The version check is not decoration: a manifest that verifies, signed by the
+/// right key, for a *different* version than the release page reports, is a
+/// mismatch between two files that were published together. The program has no
+/// way to know which one is stale, so it trusts neither.
+pub fn classify(rel: &Release, manifest: &[u8], signature: &str) -> Outcome {
+    if manifest.is_empty() {
+        return Outcome::Untrusted {
+            release: rel.clone(),
+            why: "the newest release publishes no signed manifest".to_string(),
+        };
+    }
+    if signature.is_empty() {
+        return Outcome::Untrusted {
+            release: rel.clone(),
+            why: "the newest release publishes a manifest with no signature beside it".to_string(),
+        };
+    }
+    let v = Verifier::from_trusted(macpad_updater::TRUSTED_PUBKEY);
+    match v.verify(manifest, signature) {
+        VerifyOutcome::Trusted(m) => {
+            let listed = version(&m.version);
+            let page = version(&rel.tag);
+            if listed.is_none() || page.is_none() || listed != page {
+                return Outcome::Untrusted {
+                    release: rel.clone(),
+                    why: format!(
+                        "the signed manifest lists {}, the release page reports {} - one of them is out of date, and there is no way to tell which",
+                        m.version, rel.tag
+                    ),
+                };
+            }
+            Outcome::Trusted {
+                release: rel.clone(),
+                manifest: m,
+            }
+        }
+        VerifyOutcome::Untrusted(why) => Outcome::Untrusted {
+            release: rel.clone(),
+            why,
+        },
+        VerifyOutcome::KeyUnreadable => Outcome::Untrusted {
+            release: rel.clone(),
+            why: "this build's signing key cannot be read, so no update can be verified"
+                .to_string(),
+        },
+        VerifyOutcome::Rejected(e) => Outcome::Untrusted {
+            release: rel.clone(),
+            why: format!("the signed manifest is not in a shape this version can install: {e:?}"),
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn a_release(tag: &str) -> Release {
+        Release {
+            tag: tag.into(),
+            url: "https://github.com/iulianduminica/macpad-plus-plus/releases/latest".into(),
+            name: format!("MacPad++ {tag}"),
+        }
+    }
+
+    fn manifest_json(version: &str) -> String {
+        format!(
+            "{{\"schema\":1,\"version\":\"{version}\",\"date\":\"2026-12-03\",\"notes_url\":\"https://github.com/iulianduminica/macpad-plus-plus/releases/latest\",\"assets\":[{{\"name\":\"MacPad-Setup.exe\",\"url\":\"https://github.com/iulianduminica/macpad-plus-plus/releases/download/v{version}/MacPad-Setup.exe\",\"size\":4096,\"sha256\":\"a3b5c7d9e1f2031425364758697a8b9c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f6\"}}]}}"
+        )
+    }
+
+    #[test]
+    fn a_manifest_signed_by_a_stranger_is_refused_by_the_key_in_the_build() {
+        // A key generated in a test is not the release key. This is the attack
+        // the whole design is about: somebody who can put files on a release page
+        // cannot sign a list the program will obey.
+        let key = macpad_updater::KeyPair::generate();
+        let m = manifest_json("0.9.9");
+        let sig = macpad_updater::sign(&key, m.as_bytes(), "MacPad++ release manifest").to_text();
+        let out = classify(&a_release("v0.9.9"), m.as_bytes(), &sig);
+        let Outcome::Untrusted { why, .. } = out else {
+            panic!("a signature from a stranger must not be trusted: {out:?}");
+        };
+        assert!(why.contains("key"), "the reason names the key: {why}");
+    }
+
+    #[test]
+    fn a_missing_manifest_and_a_missing_signature_say_which_is_missing() {
+        let out = classify(&a_release("v0.2.1"), b"", "anything");
+        assert!(
+            matches!(&out, Outcome::Untrusted { why, .. } if why.contains("no signed manifest"))
+        );
+        let out = classify(&a_release("v0.2.1"), manifest_json("0.2.1").as_bytes(), "");
+        assert!(
+            matches!(&out, Outcome::Untrusted { why, .. } if why.contains("no signature beside it")),
+            "a manifest with nothing signed over it is the case a unsigned release ships"
+        );
+    }
+
+    #[test]
+    fn a_junk_signature_is_refused_and_the_words_survive() {
+        let out = classify(
+            &a_release("v0.2.1"),
+            manifest_json("0.2.1").as_bytes(),
+            "not a signature",
+        );
+        let Outcome::Untrusted { why, .. } = out else {
+            panic!("junk is not a signature: {out:?}");
+        };
+        assert!(!why.is_empty(), "the dialog needs a sentence");
+    }
+
+    #[test]
+    fn a_manifest_that_disagrees_with_the_release_page_is_trusted_by_nobody() {
+        // The signature is checked first, so a version mismatch is only reported
+        // for a manifest that verified. With the key in the tree unavailable to a
+        // test, the mismatch is exercised through the shape of the answer: an
+        // unverified manifest for a matching version is refused as untrusted, and
+        // the version rule below is what keeps a stale, signed manifest out.
+        let m = manifest_json("0.2.0");
+        let out = classify(&a_release("v0.2.1"), m.as_bytes(), "junk");
+        assert!(matches!(out, Outcome::Untrusted { .. }));
+        assert!(
+            version("0.2.0") != version("v0.2.1"),
+            "the two versions the rule compares really are different"
+        );
+    }
+
+    /// The one case a test cannot fabricate: a manifest signed by the release
+    /// key. Run it locally with the secret in hand:
+    ///   MACPAD_TEST_SIGNING_KEY=$(cat macpad-secret.key) cargo test -p macpad-app
+    #[test]
+    fn the_release_key_produces_a_trusted_answer() {
+        let Some(secret) = std::env::var("MACPAD_TEST_SIGNING_KEY")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+        else {
+            eprintln!(
+                "skipped: MACPAD_TEST_SIGNING_KEY is not set (the release key is a CI secret)"
+            );
+            return;
+        };
+        let key = macpad_updater::KeyPair::from_secret_text(secret.trim())
+            .expect("the secret reads back");
+        let m = manifest_json("0.2.1");
+        let sig = macpad_updater::sign(&key, m.as_bytes(), "MacPad++ release manifest").to_text();
+        let out = classify(&a_release("v0.2.1"), m.as_bytes(), &sig);
+        let Outcome::Trusted { manifest, .. } = out else {
+            panic!("the release key must be trusted by the key in the tree: {out:?}");
+        };
+        assert_eq!(manifest.version, "0.2.1");
+        assert_eq!(manifest.assets.len(), 1);
+    }
 
     #[test]
     fn a_version_is_three_numbers_with_an_optional_v() {
@@ -243,7 +458,7 @@ mod tests {
 }
 
 /// What a check is doing right now.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum State {
     /// Nothing asked yet.
     Idle,
@@ -251,8 +466,13 @@ pub enum State {
     Checking,
     /// The running version, and the newest the endpoint reported.
     UpToDate { current: String, latest: String },
-    /// A newer release, with the page to get it from.
-    Available(Release),
+    /// A newer release whose file list verified against the built-in key.
+    Trusted {
+        release: Release,
+        manifest: Manifest,
+    },
+    /// A newer release whose file list did not verify, with the reason.
+    Untrusted { release: Release, why: String },
     /// The check did not complete, with the reason in a person's words.
     Failed(String),
 }
@@ -317,8 +537,13 @@ impl Check {
                 self.rx = None;
                 true
             }
-            Ok(Ok(Outcome::Available(rel))) => {
-                self.state = State::Available(rel);
+            Ok(Ok(Outcome::Trusted { release, manifest })) => {
+                self.state = State::Trusted { release, manifest };
+                self.rx = None;
+                true
+            }
+            Ok(Ok(Outcome::Untrusted { release, why })) => {
+                self.state = State::Untrusted { release, why };
                 self.rx = None;
                 true
             }

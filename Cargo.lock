@@ -2224,6 +2224,7 @@ dependencies = [
  "macpad-scintilla",
  "macpad-search",
  "macpad-syntax",
+ "macpad-updater",
  "raw-window-handle",
  "regex",
  "rfd",

@@ -36,6 +36,7 @@ macpad-plugins = { path = "../crates/plugins" }
 macpad-search = { path = "../crates/search" }
 macpad-scintilla = { path = "../crates/scintilla" }
 macpad-syntax = { path = "../crates/syntax" }
+macpad-updater = { path = "../crates/updater" }
 # Help > Check for Updates. TLS comes from the operating system - schannel on
 # Windows, Security.framework on macOS, OpenSSL on Linux - so no TLS stack is
 # added to the binary; the size of this dependency was measured, not assumed.
