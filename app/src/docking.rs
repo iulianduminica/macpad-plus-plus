@@ -179,6 +179,19 @@ pub struct Docking {
     /// is placed in screen coordinates, so the strip's client rect has to be
     /// converted every frame, not only at registration.
     owner: isize,
+
+    /// The panel records read from the session file. Applied as panels register,
+    /// because a plugin's window handle is new every run and its module name and
+    /// command id are not.
+    saved: Vec<crate::session::PanelState>,
+
+    /// The panels, remembered after the windows have been handed back.
+    ///
+    /// On exit the editor reparents every plugin window to the desktop and
+    /// empties its list, and the session file is written around that teardown in
+    /// an order the teardown does not control. The facts outlive the handles, so
+    /// the snapshot does too.
+    detached: Vec<crate::session::PanelState>,
 }
 
 impl Docking {
@@ -468,7 +481,7 @@ impl Docking {
             show(hwnd, true);
             return Some(at);
         }
-        let panel = DockPanel {
+        let mut panel = DockPanel {
             name: r.name.clone(),
             module: r.module.clone(),
             dlg_id: r.dlg_id,
@@ -481,11 +494,21 @@ impl Docking {
             float_host: 0,
         };
         apply_style(hwnd, parent);
+        let float_rect = self.apply_saved(&mut panel);
         let cont = panel.default_cont;
         let rect = self.rect_for_hwnd(hwnd);
         place(hwnd, rect, cont, self.owner);
-        show(hwnd, true);
+        show(hwnd, panel.visible);
         self.panels.push(panel);
+        if let Some(r) = float_rect {
+            // The panel was floating when the person quit. Float it, then put
+            // the host where it was - kept on screen, because the monitor it
+            // lived on may not be attached today.
+            if self.float_panel(hwnd, self.owner) {
+                let host = self.host_of(hwnd);
+                set_window_rect(host, clamp_rect(r, work_area()));
+            }
+        }
         Some(self.panels.len() - 1)
     }
 
@@ -534,6 +557,68 @@ impl Docking {
     /// currently on. `None` means the layout has not produced that edge yet, and
     /// the window keeps the size it was created with, which is why a plugin that
     /// registers on the first frame is not placed at zero.
+    /// The panels as the session stores them, so the next start puts them back.
+    ///
+    /// Notepad++ writes one `<PluginDlg>` per panel - module name, command id,
+    /// container (`-1` for a float), the container a float returns to, and the
+    /// visibility - and restores them on the next run. These are the same five
+    /// facts plus the float's rectangle.
+    pub fn snapshot(&self) -> Vec<crate::session::PanelState> {
+        if self.panels.is_empty() && !self.detached.is_empty() {
+            return self.detached.clone();
+        }
+        self.panels
+            .iter()
+            .map(|p| {
+                let side = self.side_of_panel(p);
+                let (cont, float) = if p.float_host != 0 {
+                    (-1, window_rect(p.float_host))
+                } else {
+                    (side.container(), None)
+                };
+                crate::session::PanelState {
+                    module: p.module.clone(),
+                    dlg_id: p.dlg_id,
+                    cont,
+                    prev_cont: Side::from_container(p.default_cont).container(),
+                    visible: p.visible,
+                    float,
+                }
+            })
+            .collect()
+    }
+
+    /// The records read from the session, applied as panels register.
+    pub fn set_saved(&mut self, saved: &[crate::session::PanelState]) {
+        self.saved = saved.to_vec();
+    }
+
+    /// Apply the session's record for this panel, if there is one.
+    ///
+    /// A plugin's `DWS_DF_CONT_*` bits are the default, and a person's choice
+    /// from the last run outranks them: the panel comes back where it was left,
+    /// and hidden panels come back hidden. Returns the float rectangle when the
+    /// panel was floating, so the caller can size the host once the panel is in
+    /// the list.
+    fn apply_saved(&mut self, p: &mut DockPanel) -> Option<[i32; 4]> {
+        let key = (p.module.clone(), p.dlg_id);
+        let rec = self.saved.iter().find(|r| r.key() == key).cloned()?;
+        if let Some(cont) = rec.edge() {
+            self.sides.insert(p.hwnd, Side::from_container(cont));
+        }
+        p.visible = rec.visible;
+        if rec.floating() {
+            // A float has no edge of its own; the record's `prev` says where it
+            // goes when the float is closed, and that becomes its home.
+            if rec.prev_cont >= 0 {
+                p.default_cont = rec.prev_cont & 3;
+            }
+            self.sides.insert(p.hwnd, Side::Float);
+            return rec.float;
+        }
+        None
+    }
+
     /// Move one panel into the region its edge occupies, this frame.
     ///
     /// The layout pass does this every frame, and that is enough for a panel that
@@ -602,11 +687,37 @@ impl Docking {
     /// crash in a plugin's teardown that the user sees as "MacPad++ stopped
     /// responding".
     pub fn detach_all(&mut self) {
+        self.detached = self.snapshot();
         for p in self.panels.iter() {
             reparent_out(p.hwnd);
         }
         self.panels.clear();
     }
+}
+
+/// Keep a window rectangle on screen.
+///
+/// A session written on a two-monitor desk restores on a laptop, and the
+/// rectangle a panel's float lived in can be outside every display attached
+/// now. A window placed there is not off to the side: it is unreachable, with
+/// its title bar nowhere and nothing on screen to drag it back. So the
+/// rectangle moves into the work area, and shrinks to it only when it cannot
+/// fit - the panel comes back where it can be seen.
+fn clamp_rect(r: [i32; 4], work: [i32; 4]) -> [i32; 4] {
+    let (l, t) = (r[0], r[1]);
+    let (rr, bb) = (r[2].max(l + 1), r[3].max(t + 1));
+    let (w, h) = (rr - l, bb - t);
+    let (wl, wt, wr, wb) = (work[0], work[1], work[2], work[3]);
+    if wr - wl <= 0 || wb - wt <= 0 {
+        // No work area reported: keep the rectangle as asked. A made-up screen
+        // geometry is how a panel ends up under the taskbar.
+        return [l, t, l + w, t + h];
+    }
+    let w2 = w.min(wr - wl).max(1);
+    let h2 = h.min(wb - wt).max(1);
+    let l2 = l.clamp(wl, (wr - w2).max(wl));
+    let t2 = t.clamp(wt, (wb - h2).max(wt));
+    [l2, t2, l2 + w2, t2 + h2]
 }
 
 /// The container the mask asks for: the `DWS_DF_CONT_*` bits are a container
@@ -915,13 +1026,15 @@ mod float_host {
 #[cfg(windows)]
 mod win32 {
     use std::ffi::c_void;
+    use winapi::shared::windef::RECT;
     use winapi::shared::windef::{HWND, POINT};
     use winapi::um::winuser::{
-        ClientToScreen, GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, HWND_TOP, RDW_INVALIDATE,
-        RDW_UPDATENOW, RedrawWindow, SW_HIDE, SW_SHOWNA, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongW,
-        SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_APPWINDOW,
-        WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW, WS_POPUP, WS_THICKFRAME,
+        ClientToScreen, GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, GetWindowRect, HWND_TOP,
+        RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow, SPI_GETWORKAREA, SW_HIDE, SW_SHOWNA,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
+        SetParent, SetWindowLongW, SetWindowPos, ShowWindow, SystemParametersInfoW, WS_BORDER,
+        WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW,
+        WS_POPUP, WS_THICKFRAME,
     };
     // The owner slot is spelled per pointer width, and SetWindowLongPtrW does not
     // exist on 32-bit at all - the split `user_data` and `set_user_data` use.
@@ -1025,6 +1138,56 @@ mod win32 {
     /// `owner` is the editor's window, carried for the callers that all know it;
     /// a screen-space move needs no conversion, so it is not read here.
     /// The screen point matching (`x`, `y`) in `owner`'s client area.
+    /// A window's rectangle in screen pixels.
+    pub fn window_rect(hwnd: isize) -> Option<[i32; 4]> {
+        if hwnd == 0 {
+            return None;
+        }
+        let mut rc = unsafe { std::mem::zeroed::<RECT>() };
+        unsafe {
+            if GetWindowRect(h(hwnd), &mut rc) == 0 {
+                None
+            } else {
+                Some([rc.left, rc.top, rc.right, rc.bottom])
+            }
+        }
+    }
+
+    /// Move and size a window, leaving the z-order and the focus alone.
+    pub fn set_window_rect(hwnd: isize, r: [i32; 4]) {
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            SetWindowPos(
+                h(hwnd),
+                HWND_TOP,
+                r[0],
+                r[1],
+                r[2] - r[0],
+                r[3] - r[1],
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    /// The screen area a window may be placed in, taskbar excluded.
+    pub fn work_area() -> [i32; 4] {
+        let mut rc = unsafe { std::mem::zeroed::<RECT>() };
+        unsafe {
+            if SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                &mut rc as *mut RECT as *mut winapi::ctypes::c_void,
+                0,
+            ) == 0
+            {
+                return [0, 0, 1920, 1080];
+            }
+        }
+        [rc.left, rc.top, rc.right, rc.bottom]
+    }
+
     pub fn client_to_screen(owner: isize, x: i32, y: i32) -> Option<(i32, i32)> {
         if owner == 0 {
             return None;
@@ -1121,6 +1284,16 @@ mod win32 {
     use std::ffi::c_void;
 
     pub fn apply_style(_hwnd: isize, _parent: Option<*mut c_void>) {}
+    pub fn window_rect(_hwnd: isize) -> Option<[i32; 4]> {
+        None
+    }
+
+    pub fn set_window_rect(_hwnd: isize, _r: [i32; 4]) {}
+
+    pub fn work_area() -> [i32; 4] {
+        [0, 0, 1920, 1080]
+    }
+
     pub fn client_to_screen(_owner: isize, x: i32, y: i32) -> Option<(i32, i32)> {
         Some((x, y))
     }
@@ -1139,7 +1312,7 @@ mod win32 {
     pub fn reparent_out(_hwnd: isize) {}
 }
 
-use win32::{apply_style, place, reparent_out, show};
+use win32::{apply_style, place, reparent_out, set_window_rect, show, window_rect, work_area};
 
 #[cfg(test)]
 mod tests {
@@ -1698,6 +1871,141 @@ mod tests {
             DestroyWindow(plugin as HWND);
             DestroyWindow(owner as HWND);
         }
+    }
+
+    fn saved_rec(
+        module: &str,
+        dlg_id: i32,
+        cont: i32,
+        prev: i32,
+        vis: bool,
+    ) -> crate::session::PanelState {
+        crate::session::PanelState {
+            module: module.into(),
+            dlg_id,
+            cont,
+            prev_cont: prev,
+            visible: vis,
+            float: None,
+        }
+    }
+
+    fn fresh_panel(module: &str, dlg_id: i32, hwnd: isize, home: i32) -> DockPanel {
+        DockPanel {
+            name: "P".into(),
+            module: module.into(),
+            dlg_id,
+            hwnd,
+            visible: true,
+            mask: 0,
+            add_info: String::new(),
+            icon: 0,
+            default_cont: home,
+            float_host: 0,
+        }
+    }
+
+    #[test]
+    fn a_saved_edge_outranks_the_plugins_default_and_hidden_stays_hidden() {
+        let mut d = Docking::default();
+        d.set_saved(&[saved_rec("x.dll", 3, 2, 1, false)]);
+        // The plugin asks for the right edge (home 1); the person left the panel
+        // on the top edge, hidden, last time.
+        let mut p = fresh_panel("x.dll", 3, 11, 1);
+        assert_eq!(
+            d.apply_saved(&mut p),
+            None,
+            "docked, so there is no float rect"
+        );
+        assert!(!p.visible, "a panel hidden at the end comes back hidden");
+        assert_eq!(
+            p.default_cont, 1,
+            "the plugin's home stays for a float to close into"
+        );
+        d.panels.push(p);
+        assert_eq!(
+            d.side_of(11),
+            Side::Top,
+            "and it sits on the edge the person chose, not the plugin's default"
+        );
+    }
+
+    #[test]
+    fn a_record_for_a_different_plugin_changes_nothing() {
+        let mut d = Docking::default();
+        d.set_saved(&[saved_rec("other.dll", 9, 0, -1, false)]);
+        let mut p = fresh_panel("x.dll", 1, 12, 3);
+        assert_eq!(
+            d.apply_saved(&mut p),
+            None,
+            "the (module, id) pair is the key"
+        );
+        assert!(p.visible, "so a stranger's visibility is not touched");
+        assert_eq!(p.default_cont, 3);
+    }
+
+    #[test]
+    fn a_float_comes_back_floating_and_homes_where_it_came_from() {
+        let mut rec = saved_rec("x.dll", 1, -1, 0, true);
+        rec.float = Some([40, 40, 640, 440]);
+        let mut d = Docking::default();
+        d.set_saved(&[rec]);
+        let mut p = fresh_panel("x.dll", 1, 13, 1);
+        assert_eq!(
+            d.apply_saved(&mut p),
+            Some([40, 40, 640, 440]),
+            "the float's rectangle is handed back for the host"
+        );
+        assert_eq!(
+            p.default_cont, 0,
+            "closing the float returns the panel to the container it came from (prev)"
+        );
+        d.panels.push(p);
+        assert_eq!(
+            d.side_of(13),
+            Side::Float,
+            "and the state says it is floating"
+        );
+    }
+
+    #[test]
+    fn a_container_that_is_not_one_of_the_four_is_no_opinion() {
+        let mut d = Docking::default();
+        d.set_saved(&[saved_rec("x.dll", 1, 9, -1, true)]);
+        let mut p = fresh_panel("x.dll", 1, 14, 2);
+        assert_eq!(d.apply_saved(&mut p), None);
+        d.panels.push(p);
+        assert_eq!(
+            d.side_of_panel(&d.panels[0]),
+            Side::Top,
+            "9 is not a container, so the plugin's own default edge stands"
+        );
+    }
+
+    #[test]
+    fn a_rect_from_a_monitor_that_is_gone_is_brought_back_on_screen() {
+        let work = [0, 0, 1920, 1040];
+        assert_eq!(
+            clamp_rect([100, 100, 460, 500], work),
+            [100, 100, 460, 500],
+            "a rect that fits is left exactly as it was"
+        );
+        let r = clamp_rect([3000, 500, 3400, 1000], work);
+        assert!(
+            r[0] >= 0 && r[2] <= 1920 && r[1] >= 0 && r[3] <= 1040,
+            "a float left on the second monitor is moved onto this one: {r:?}"
+        );
+        assert_eq!(r[2] - r[0], 400, "with its width kept");
+        assert_eq!(
+            clamp_rect([-2000, -2000, 5000, 5000], work),
+            [0, 0, 1920, 1040],
+            "a window bigger than the screen is clamped to it, not flung around"
+        );
+        assert_eq!(
+            clamp_rect([10, 10, 410, 410], [0, 0, 0, 0]),
+            [10, 10, 410, 410],
+            "no work area reported: nothing is invented, the asked rect stands"
+        );
     }
 
     #[test]

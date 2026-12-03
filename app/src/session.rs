@@ -46,6 +46,66 @@ pub struct SessionDoc {
     pub syntax_name: String,
 }
 
+/// One docked plugin panel, remembered across restarts the way Notepad++
+/// remembers them as `<PluginDlg pluginName="X.dll" id="16" curr="1" prev="-1"
+/// isVisible="yes" />` in its config.xml.
+///
+/// The key is the module name and the command id, not the window handle: a
+/// plugin's panels are the same two numbers on every run, and its `HWND` is new
+/// every time. `DockedWidgetData::pszModuleName` is documented upstream as "the
+/// plugin's own DLL file name", and that is what is matched.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PanelState {
+    /// Notepad++'s `pluginName`: the plugin's DLL file name.
+    pub module: String,
+    /// The command id the panel was registered under.
+    pub dlg_id: i32,
+    /// Container index: 0 left, 1 right, 2 top, 3 bottom, -1 floating. This is
+    /// Notepad++'s `curr`.
+    pub cont: i32,
+    /// Where a panel returns to when its float is closed (`prev`).
+    pub prev_cont: i32,
+    pub visible: bool,
+    /// The float window's rect in screen pixels (`rcFloat`), when it is one.
+    pub float: Option<[i32; 4]>,
+}
+
+impl PanelState {
+    /// The panel's identity, as the pair the registry looks up.
+    pub fn key(&self) -> (String, i32) {
+        (self.module.clone(), self.dlg_id)
+    }
+
+    /// The edge, when the record can be trusted.
+    ///
+    /// A container index outside 0..=3 - a hand-edited session, a file written
+    /// by a future version - means "no opinion", and the plugin's own
+    /// `DWS_DF_CONT_*` bits win. Placing a panel in a container that does not
+    /// exist is not a fallback: it is a panel that cannot be seen.
+    pub fn edge(&self) -> Option<i32> {
+        match self.cont {
+            0..=3 => Some(self.cont),
+            _ => None,
+        }
+    }
+
+    /// True when the panel was last seen floating.
+    pub fn floating(&self) -> bool {
+        self.cont == -1
+    }
+}
+
+/// The size of a strip at one edge, in points: what the splitter between a
+/// docked column and the text changes. Notepad++ draws that divider
+/// `SPLITTER_WIDTH` (4) pixels wide.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StripSize {
+    pub cont: i32,
+    pub size: f32,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Session {
@@ -55,6 +115,12 @@ pub struct Session {
     /// Split-view layout: which documents sit in which pane.
     #[serde(default)]
     pub split: crate::split::Split,
+    /// Docked plugin panels, so a panel comes back on the edge it was left on.
+    #[serde(default)]
+    pub panels: Vec<PanelState>,
+    /// Strip size per edge, so a column the person widened is still wide.
+    #[serde(default)]
+    pub strips: Vec<StripSize>,
 }
 
 impl Session {
@@ -177,6 +243,7 @@ mod tests {
                 maximized: true,
             },
             split: crate::split::Split::default(),
+            ..Default::default()
         };
         let text = toml::to_string(&s).unwrap();
         let back: Session = toml::from_str(&text).unwrap();

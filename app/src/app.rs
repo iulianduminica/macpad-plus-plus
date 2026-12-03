@@ -1724,6 +1724,11 @@ impl MacPadApp {
             //
             // The failure paths above deliberately do not load: without a real
             // window, a plugin has nothing to talk to.
+            // The panel records are read first: a plugin's window handle is new every
+            // run, so a panel is matched by module and command id as it
+            // registers, and the records must be in place before it does.
+            self.docking
+                .set_saved(&crate::session::Session::load().panels);
             self.load_plugins();
         }
         #[cfg(not(windows))]
@@ -1733,6 +1738,11 @@ impl MacPadApp {
             // the handles it has; loading here rather than in the constructor
             // keeps the one rule in one place: plugins start after the editor
             // does.
+            // The panel records are read first: a plugin's window handle is new every
+            // run, so a panel is matched by module and command id as it
+            // registers, and the records must be in place before it does.
+            self.docking
+                .set_saved(&crate::session::Session::load().panels);
             self.load_plugins();
         }
     }
@@ -5711,6 +5721,8 @@ impl MacPadApp {
             active: self.active,
             window: self.settings.window,
             split: self.split.clone(),
+            panels: self.docking.snapshot(),
+            strips: Vec::new(),
         }
     }
 
