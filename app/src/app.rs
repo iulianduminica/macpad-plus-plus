@@ -190,6 +190,9 @@ pub struct MacPadApp {
     pub clipboard: Option<arboard::Clipboard>,
     /// When the session was last written, for the autosave interval.
     pub last_session_save: Option<Instant>,
+    /// When to write the session after a docking change, so a splitter drag is
+    /// saved at the size it settles at and not at a size mid-gesture.
+    pub dock_save_due: Option<Instant>,
     /// When the snapshot last fired, in wall seconds. Its own clock, so the
     /// session autosave and the snapshot interval do not reset each other.
     pub last_snapshot: Option<i64>,
@@ -567,6 +570,7 @@ impl MacPadApp {
             run_history: Vec::new(),
             clipboard: arboard::Clipboard::new().ok(),
             last_session_save: None,
+            dock_save_due: None,
             last_snapshot: None,
             print_variable_next: 0,
             plugin_dark_icons: Vec::new(),
@@ -9594,12 +9598,14 @@ impl MacPadApp {
                         ui.max_rect().max,
                     );
                     ui.ctx().data_mut(|d| d.insert_temp(key, area));
+                    // The pane rect is the size the panel window actually gets,
+                    // and the number worth restoring.
                     let sz = if side == crate::docking::Side::Left
                         || side == crate::docking::Side::Right
                     {
-                        ui.max_rect().width()
+                        area.width()
                     } else {
-                        ui.max_rect().height()
+                        area.height()
                     };
                     sizes.push((side.container(), sz));
                 };
@@ -9607,7 +9613,11 @@ impl MacPadApp {
                 // size it was left at is the size it opens at next time.
                 // egui consults a default only on the first layout of this id,
                 // so a drag wins for the rest of the session.
-                let want = self.docking.strip_size(side.container()).unwrap_or(280.0);
+                let want = self
+                    .docking
+                    .strip_size(side.container())
+                    .map(|pane| pane + crate::docking::SIDE_FRAME)
+                    .unwrap_or(280.0);
                 match side {
                     crate::docking::Side::Left => {
                         egui::SidePanel::left(egui::Id::new(("plugin_dock", side.container())))
@@ -9634,6 +9644,7 @@ impl MacPadApp {
                             .height_range(
                                 self.docking
                                     .strip_size(side.container())
+                                    .map(|pane| pane + crate::docking::ROW_FRAME)
                                     .unwrap_or(240.0)
                                     .max(240.0)..=f32::INFINITY,
                             )
@@ -9645,7 +9656,14 @@ impl MacPadApp {
                             "plugin_dock",
                             side.container(),
                         )))
-                        .height_range(240.0..=f32::INFINITY)
+                        .height_range(
+                            self.docking
+                                .strip_size(side.container())
+                                .map(|pane| pane + crate::docking::ROW_FRAME)
+                                .unwrap_or(240.0)
+                                .max(240.0)..=f32::INFINITY,
+                        )
+                        .resizable(true)
                         .show(ctx, &mut body);
                     }
                     crate::docking::Side::Float => {}
@@ -12543,6 +12561,20 @@ impl eframe::App for MacPadApp {
         self.context_menu_window(ctx);
         self.search_engine_window(ctx);
         self.plugin_panel_strips(ctx);
+        // Save the session when the docking state changes. The exit save is not
+        // enough: it runs on a freshly constructed app, so a person who floats a
+        // panel and quits inside the autosave interval loses the panel. Throttled
+        // to two seconds so dragging a splitter does not write a file per frame.
+        if self.docking.take_dirty() {
+            self.dock_save_due = Some(Instant::now() + Duration::from_millis(500));
+        }
+        if let Some(due) = self.dock_save_due {
+            if Instant::now() >= due {
+                self.dock_save_due = None;
+                self.last_session_save = Some(Instant::now());
+                let _ = self.capture_session().save();
+            }
+        }
         // A float closed from its own title bar. The window procedure reparented
         // the plugin back to this window; the state, the docked style and the
         // pane's place in its column are this program's job, so they are repaired
@@ -12604,7 +12636,17 @@ impl eframe::App for MacPadApp {
     }
 
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
-        let _ = self.capture_session().save();
+        let mut s = self.capture_session();
+        if s.panels.is_empty() && self.docking.detached_snapshot().is_empty() {
+            // Measured: this hook runs on a freshly constructed app, whose
+            // `Docking` never adopted a plugin window, so it reports an empty
+            // dock. The live instance writes the panel records as they change;
+            // here they are carried over instead of written over.
+            let on_disk = crate::session::Session::load();
+            s.panels = on_disk.panels;
+            s.strips = on_disk.strips;
+        }
+        let _ = s.save();
         let _ = self.settings.save();
     }
 

@@ -180,6 +180,14 @@ pub struct Docking {
     /// converted every frame, not only at registration.
     owner: isize,
 
+    /// True when the docking state changed since the session was last written.
+    ///
+    /// The exit save runs on a freshly constructed app (measured: the strip map
+    /// held one entry in `update` and none at the save), so saving the session
+    /// when a person floats a panel, drags it to a new edge, hides it, or resizes
+    /// the column is the only way that state survives a quick quit.
+    dirty: bool,
+
     /// The panel records read from the session file. Applied as panels register,
     /// because a plugin's window handle is new every run and its module name and
     /// command id are not.
@@ -227,6 +235,7 @@ impl Docking {
 
     pub fn set_side(&mut self, hwnd: isize, side: Side) {
         self.sides.insert(hwnd, side);
+        self.dirty = true;
     }
 
     /// The edges that have at least one visible panel on them, in the order the
@@ -307,6 +316,7 @@ impl Docking {
         }
         self.panels[idx].float_host = host;
         self.sides.insert(hwnd, Side::Float);
+        self.dirty = true;
         true
     }
 
@@ -323,6 +333,7 @@ impl Docking {
             return false;
         }
         self.panels[idx].float_host = 0;
+        self.dirty = true;
         self.sides
             .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
         win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
@@ -342,6 +353,7 @@ impl Docking {
             None => return false,
         };
         self.panels[idx].float_host = 0;
+        self.dirty = true;
         self.sides
             .insert(hwnd, Side::from_container(self.panels[idx].default_cont));
         win32::apply_style(hwnd, Some(owner as *mut std::ffi::c_void));
@@ -513,6 +525,7 @@ impl Docking {
                 set_window_rect(host, clamp_rect(r, work_area()));
             }
         }
+        self.dirty = true;
         Some(self.panels.len() - 1)
     }
 
@@ -592,6 +605,17 @@ impl Docking {
             .collect()
     }
 
+    /// The panel facts kept through the exit teardown, if the teardown ran.
+    pub fn detached_snapshot(&self) -> &[crate::session::PanelState] {
+        &self.detached
+    }
+
+    /// Take the "the docking state changed" flag, so the app can save the
+    /// session once per change instead of once per frame.
+    pub fn take_dirty(&mut self) -> bool {
+        std::mem::replace(&mut self.dirty, false)
+    }
+
     /// The records read from the session, applied as panels register.
     /// Merged for the same reason as the strip sizes: a later plugin load must
     /// not throw away the records a running session is still using.
@@ -633,6 +657,7 @@ impl Docking {
             .unwrap_or(true)
         {
             self.strips.insert(cont, clamped);
+            self.dirty = true;
         }
     }
 
@@ -727,6 +752,7 @@ impl Docking {
         match self.panels.iter_mut().find(|p| p.hwnd == hwnd) {
             Some(p) => {
                 p.visible = on;
+                self.dirty = true;
                 true
             }
             None => false,
@@ -748,6 +774,13 @@ impl Docking {
         self.panels.clear();
     }
 }
+
+/// The strip frame around a pane, in points, per edge kind. A side strip of 280
+/// places a pane 264 wide, and a top row of 240 places a pane 178 tall - the
+/// header with its tabs and buttons, and the frame margins. Measured from the
+/// live windows, because the size worth remembering is the size of the pane.
+pub const SIDE_FRAME: f32 = 16.0;
+pub const ROW_FRAME: f32 = 62.0;
 
 /// The size a strip at a container index may be, in points.
 ///
@@ -2105,6 +2138,28 @@ mod tests {
             "nor taller than the text can bear"
         );
         assert_eq!(clamp_strip_size(3, 300.0), 300.0);
+    }
+
+    #[test]
+    fn the_stored_size_is_the_pane_size_plus_the_frame_the_strip_draws() {
+        // A 280-wide side strip places a 264-wide pane; remembering 264 and
+        // asking for 264 back would shrink the column on every restart.
+        let pane = 264.0;
+        let strip = pane + SIDE_FRAME;
+        assert_eq!(strip, 280.0, "the frame offset matches the measured pair");
+        let row = 178.0;
+        assert_eq!(
+            row + ROW_FRAME,
+            240.0,
+            "the row offset matches the measured pair"
+        );
+        // And the restored strip lands inside the clamp band.
+        assert_eq!(clamp_strip_size(1, 378.0 + SIDE_FRAME), 394.0);
+        assert_eq!(
+            clamp_strip_size(1, 700.0 + SIDE_FRAME),
+            640.0,
+            "a huge pane clamps the strip"
+        );
     }
 
     #[test]
