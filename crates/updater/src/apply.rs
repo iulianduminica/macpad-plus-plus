@@ -213,6 +213,40 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_left_by_a_running_program_does_not_block_the_next_update() {
+        // Seen on a real portable install, applying an update to a program that
+        // was running at the time: the rename of `macpad.exe` to `macpad.exe.old`
+        // succeeded, the new bytes were installed, and the cleanup's delete of the
+        // backup failed - Windows keeps the directory entry of an image that is
+        // mapped, and the process has it mapped. The install folder is left with
+        // a stray `macpad.exe.old` holding the previous binary until the program
+        // exits. The question that decides whether that is a cosmetic wrinkle or a
+        // broken updater is whether the next update can proceed with a backup
+        // already sitting at the name the rename wants to write into - so this is
+        // a test, not a hope. `std::fs::rename` on Windows is `MoveFileExW` with
+        // `MOVEFILE_REPLACE_EXISTING`, which is what makes it work.
+        let staged = dir("stale-staged");
+        let install = dir("stale-install");
+        let new = b"zero-two-one".to_vec();
+        std::fs::write(install.join("macpad.exe"), b"one-oh-two").unwrap();
+        std::fs::write(install.join("macpad.exe.old"), b"a-previous-version").unwrap();
+        std::fs::write(staged.join("macpad.exe"), &new).unwrap();
+        let p = plan(&[asset("macpad.exe", &new)], &staged, &install).unwrap();
+        assert_eq!(
+            apply(&p),
+            ApplyOutcome::Applied,
+            "the rename replaces the stale backup instead of failing"
+        );
+        assert_eq!(std::fs::read(install.join("macpad.exe")).unwrap(), new);
+        assert!(
+            !install.join("macpad.exe.old").exists(),
+            "and the stale backup is removed with the rest, once the update succeeded"
+        );
+        let _ = std::fs::remove_dir_all(staged);
+        let _ = std::fs::remove_dir_all(install);
+    }
+
+    #[test]
     fn a_new_file_with_no_predecessor_needs_no_rename() {
         let staged = dir("new-staged");
         let install = dir("new-install");
