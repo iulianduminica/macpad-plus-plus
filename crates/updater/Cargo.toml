@@ -24,5 +24,9 @@ name = "macpad-sign"
 path = "src/bin/sign.rs"
 
 [[bin]]
+name = "macpad-manifest"
+path = "src/bin/manifest.rs"
+
+[[bin]]
 name = "macpad-check"
 path = "src/bin/check.rs"
