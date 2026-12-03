@@ -28,10 +28,12 @@
 mod base64;
 mod manifest;
 mod sign;
+mod stage;
 mod verify;
 
 pub use manifest::{Asset, Manifest, ManifestError, ParseOutcome, sha256_hex as asset_sha256};
 pub use sign::{KeyPair, Signature, Signed, SignedManifest, sign, verify_signature};
+pub use stage::{PlanError, Replace, backup_path, describe, needs_elevation, plan, staging_dir};
 pub use verify::{Verifier, VerifyOutcome};
 
 /// The public key compiled into the program, in minisign's own text format.
