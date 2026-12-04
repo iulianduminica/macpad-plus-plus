@@ -77,7 +77,7 @@ Then the release's manifest is signed, and CI verifies it before the job passes:
 
 ```
 cargo run --release -p macpad-updater --bin macpad-manifest -- \
-  --dir dist --version 0.2.1 --base-url https://github.com/<owner>/<repo>/releases/download/v0.2.1
+  --dir dist --version "$ver" --base-url https://github.com/<owner>/<repo>/releases/download/v$ver
 cargo run --release -p macpad-updater --bin macpad-sign -- \
   --manifest dist/macpad-manifest.json --key signing.key
 cargo run --release -p macpad-updater --bin macpad-check -- \
